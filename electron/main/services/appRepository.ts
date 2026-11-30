@@ -1526,6 +1526,7 @@ export class AppRepository {
     };
     this.upsertLocalRow("purchase_rate_rules", row);
     await this.recomputePurchaseRateRuleConflictWarnings(data.businessPartnerId);
+    this.repriceOpenPurchaseOperations(data.businessPartnerId);
     return this.getPurchaseRateRule(id);
   }
 
@@ -1541,6 +1542,7 @@ export class AppRepository {
     };
     this.patchLocalRow("purchase_rate_rules", id, row);
     await this.recomputePurchaseRateRuleConflictWarnings(data.businessPartnerId);
+    this.repriceOpenPurchaseOperations(data.businessPartnerId);
     return this.getPurchaseRateRule(id);
   }
 
@@ -1555,6 +1557,7 @@ export class AppRepository {
     });
     transaction();
     await this.recomputePurchaseRateRuleConflictWarnings(rule.businessPartnerId);
+    this.repriceOpenPurchaseOperations(rule.businessPartnerId);
   }
 
   private findPurchaseRateRuleConflicts(
@@ -1659,7 +1662,49 @@ export class AppRepository {
     const patch: DbRecord = { is_active: active, updated_at: new Date().toISOString() };
     this.patchLocalRow("purchase_rate_rules", id, patch);
     await this.recomputePurchaseRateRuleConflictWarnings(rule.businessPartnerId);
+    this.repriceOpenPurchaseOperations(rule.businessPartnerId);
     return this.getPurchaseRateRule(id);
+  }
+
+  // Salvar uma regra de entrada recalcula as compras em aberto do fornecedor
+  // (como ja acontece com as regras de servico na cobranca). Antes o valor
+  // ficava preso ao da importacao: ENTRADAS SP x Grao & Grao SP passou de
+  // R$ 0,01 para R$ 0,50 por saca e as 2.057 compras continuavam a R$ 0,01.
+  // Fica de fora: compra ja em acerto, cancelada, com valor manual, e quando
+  // nenhuma regra (ou regras empatadas) se aplica -- nesse caso o valor atual
+  // e' mantido.
+  private repriceOpenPurchaseOperations(businessPartnerId: string): number {
+    const rows = this.db.prepare(`SELECT * FROM operations
+      WHERE responsible_partner_id = ? AND operation_type = 'PURCHASE' AND status IN ('DRAFT', 'CONFIRMED')
+        AND purchase_settlement_status = 'UNSETTLED' AND COALESCE(rate_was_manually_overridden, 0) = 0`).all(businessPartnerId) as DbRecord[];
+    if (!rows.length) return 0;
+    const now = new Date().toISOString();
+    let changed = 0;
+    const trx = this.db.transaction(() => {
+      for (const operation of rows.map(mapOperation)) {
+        if (operation.manualOverrideReason?.startsWith(PACKAGING_OVERRIDE_PREFIX)) continue;
+        const resolved = this.resolvePurchaseRateRule({
+          organizationId: operation.organizationId,
+          businessPartnerId,
+          ownLegalEntityId: operation.ownLegalEntityId,
+          counterpartyPartnerLegalEntityId: this.getOperationCounterpartyPartnerLegalEntityId(operation.fiscalDocumentId, businessPartnerId),
+          productId: operation.productId,
+          operationScope: operation.operationScope,
+          operationDate: operation.operationDate
+        });
+        if (resolved.status !== "found" || resolved.rateValueCents === null) continue;
+        const rate = resolved.rateValueCents;
+        const amount = multiplyDecimalByCents(operation.quantitySacks, rate);
+        if (rate === operation.appliedRateValueCents && amount === operation.serviceAmountCents && resolved.rule?.id === operation.purchaseRateRuleId) continue;
+        this.db.prepare("UPDATE operations SET purchase_rate_rule_id = ?, applied_rate_value_cents = ?, service_amount_cents = ?, updated_at = ? WHERE id = ?")
+          .run(resolved.rule?.id ?? null, rate, amount, now, operation.id);
+        this.db.prepare(`INSERT INTO operation_rate_history (id, operation_id, previous_service_rate_rule_id, previous_rate_value_cents, previous_service_amount_cents, new_service_rate_rule_id, new_rate_value_cents, new_service_amount_cents, reason, changed_at) VALUES (?, ?, NULL, ?, ?, NULL, ?, ?, ?, ?)`)
+          .run(randomUUID(), operation.id, operation.appliedRateValueCents, operation.serviceAmountCents, rate, amount, "Regra de entrada alterada: compra em aberto recalculada.", now);
+        changed += 1;
+      }
+    });
+    trx();
+    return changed;
   }
 
   // DAE referente a nota fiscal: guardado em fiscal_document_invoice_daes.

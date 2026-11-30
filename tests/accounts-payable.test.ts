@@ -213,4 +213,34 @@ describe("accounts payable", () => {
     expect(resettled.payable.finalAmountCents).toBe(500000);
     db.close();
   });
+
+  // ENTRADAS SP x Grao & Grao SP: a regra passou de R$ 0,01 para R$ 0,50 e as
+  // compras ja importadas continuavam a R$ 0,01.
+  it("recalcula as compras em aberto quando a regra de entrada muda, sem mexer nas ja acertadas", async () => {
+    const { repo, db } = setup();
+    const category = (await repo.listExpenseCategories(villaId))[0];
+    const supplier = await repo.createBusinessPartner({ organizationId: villaId, displayName: "Entradas SP", notes: null, roles: ["SUPPLIER"], isActive: true });
+    const rule = await repo.createPurchaseRateRule({ organizationId: villaId, businessPartnerId: supplier.id, ownLegalEntityId: null, counterpartyPartnerLegalEntityId: null, productId: null, operationScope: "INTERNAL", rateType: "PER_SACK", rateValueCents: 1, effectiveFrom: "1900-01-01", effectiveTo: null, priority: 1, notes: null, isActive: true });
+    const purchase = (number: string) => {
+      const doc = repo.createFiscalDocument({ organizationId: villaId, ownLegalEntityId, responsiblePartnerId: supplier.id, partnerLegalEntityId: null, operationType: "PURCHASE", accessKey: null, documentNumber: number, series: "1", issueDate: "2026-08-04", totalAmountCents: 100000, hasPendingIssues: false, pendingNotes: null, notes: null });
+      const item = repo.addFiscalDocumentItem({ fiscalDocumentId: doc.document.id, productId: null, description: "Cafe", quantity: "500", unit: "SACK", unitPriceDecimal: "2.00", totalAmountCents: 100000, sacksQuantity: "500" });
+      const operation = repo.addOperation({ fiscalDocumentId: doc.document.id, fiscalDocumentItemId: item.id, ownLegalEntityId, responsiblePartnerId: supplier.id, productId: null, operationType: "PURCHASE", operationScope: "INTERNAL", operationDate: "2026-08-04", quantitySacks: "500", manualRateValueCents: null, manualOverrideReason: null, notes: null });
+      repo.confirmFiscalDocument(doc.document.id);
+      return { doc, operation };
+    };
+    const open = purchase("3666");
+    const settled = purchase("3667");
+    expect(open.operation.serviceAmountCents).toBe(500);
+    await repo.generatePurchaseSettlement({ organizationId: villaId, ownLegalEntityId, supplierPartnerId: supplier.id, operationIds: [settled.operation.id], categoryId: category.id, dueDate: "2026-12-10", notes: null });
+
+    await repo.updatePurchaseRateRule(rule.id, { organizationId: villaId, businessPartnerId: supplier.id, ownLegalEntityId: null, counterpartyPartnerLegalEntityId: null, productId: null, operationScope: "INTERNAL", rateType: "PER_SACK", rateValueCents: 50, effectiveFrom: "1900-01-01", effectiveTo: null, priority: 1, notes: null, isActive: true });
+
+    const openAfter = repo.getFiscalDocument(open.doc.document.id).operations[0];
+    expect(openAfter.appliedRateValueCents).toBe(50);
+    expect(openAfter.serviceAmountCents).toBe(25000);
+    const settledAfter = repo.getFiscalDocument(settled.doc.document.id).operations[0];
+    expect(settledAfter.appliedRateValueCents).toBe(1);
+    expect(settledAfter.serviceAmountCents).toBe(500);
+    db.close();
+  });
 });
