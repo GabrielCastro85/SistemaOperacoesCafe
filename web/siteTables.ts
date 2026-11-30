@@ -54,7 +54,9 @@ function divGrids(): Grid[] {
     const existing = [...table.children].find((child) => child.classList.contains(TOTAL_CLASS)) as HTMLElement | undefined;
     return [{
       headers: [...head.children].map((cell) => (cell.textContent ?? "").trim()),
-      rows: rows.map((row) => [...row.children].map((cell) => (cell.textContent ?? "").trim())),
+      // Celula com o valor em negrito e um detalhe embaixo (ex.: "R$ 1.500,00" +
+      // "R$ 1.500,00 x NF 1886" nas notas pagas da cobranca): soma o negrito.
+      rows: rows.map((row) => [...row.children].map((cell) => ((cell.querySelector(":scope > strong") ?? cell).textContent ?? "").trim())),
       existing: existing ?? null,
       build: () => {
         const row = document.createElement("div");
