@@ -1260,17 +1260,37 @@ export function ChargesPage({ data }: { data: BootstrapData }): JSX.Element {
           <DateInput label="Fim" value={periodEnd} onChange={(event) => { setPeriodEnd(event.target.value); void findOperationsForRange(periodStart, event.target.value); }} />
           <DateInput label="Vencimento" value={dueDate} onChange={(event) => setDueDate(event.target.value)} />
         </FormGrid>
-        {!detail && existingClientCharges.length ? (
-          <div className="charge-context-note charge-existing-note">
-            <span>{existingClientCharges.length === 1 ? "Este cliente já tem cobrança gerada neste período" : "Este cliente já tem cobranças geradas neste período"}</span>
-            {existingClientCharges.map((charge) => (
-              <div key={charge.id} className="charge-existing-row">
-                <small>{formatDateOnlyBr(charge.periodStart)} a {formatDateOnlyBr(charge.periodEnd)} · {formatCurrencyFromCents(charge.finalAmountCents)} · {charge.finalAmountCents < 0 ? "Saldo a favor do cliente" : formatStatusLabel(charge.status)}{charge.openAmountCents > 0 && charge.paidAmountCents > 0 ? ` · aberto ${formatCurrencyFromCents(charge.openAmountCents)}` : ""}</small>
-                <button type="button" onClick={() => void openCharge(charge)}>Abrir cobrança já gerada</button>
+        {!detail && existingClientCharges.length ? (() => {
+          // Lista compacta: em aberto primeiro (sempre visiveis), pagas recolhidas
+          // quando passam de 3 (ALCA tinha 17 cobrancas em novembro).
+          const isPaid = (charge: ClientCharge) => charge.status === "PAID";
+          const openCharges = existingClientCharges.filter((charge) => !isPaid(charge));
+          const paidCharges = existingClientCharges.filter(isPaid);
+          const visiblePaid = paidCharges.length > 3 ? [] : paidCharges;
+          const row = (charge: ClientCharge) => (
+            <li key={charge.id} className="charge-existing-row">
+              <span className="charge-existing-period">{formatDateOnlyBr(charge.periodStart)}{charge.periodEnd !== charge.periodStart ? ` a ${formatDateOnlyBr(charge.periodEnd)}` : ""}</span>
+              <span className="charge-existing-amount">{formatCurrencyFromCents(charge.finalAmountCents)}{charge.openAmountCents > 0 && charge.paidAmountCents > 0 ? <small>aberto {formatCurrencyFromCents(charge.openAmountCents)}</small> : null}</span>
+              <span className={`charge-existing-status charge-existing-status--${isPaid(charge) ? "paid" : charge.status === "OVERDUE" ? "overdue" : "open"}`}>{charge.finalAmountCents < 0 ? "Saldo a favor" : formatStatusLabel(charge.status)}</span>
+              <button type="button" onClick={() => void openCharge(charge)}>Abrir</button>
+            </li>
+          );
+          return (
+            <div className="charge-existing-panel">
+              <div className="charge-existing-head">
+                <strong>Cobranças já geradas deste cliente no período</strong>
+                <small>{openCharges.length} em aberto · {paidCharges.length} paga(s)</small>
               </div>
-            ))}
-          </div>
-        ) : null}
+              {openCharges.length || visiblePaid.length ? <ul className="charge-existing-list">{openCharges.map(row)}{visiblePaid.map(row)}</ul> : null}
+              {paidCharges.length > 3 ? (
+                <details className="charge-existing-more">
+                  <summary>Ver as {paidCharges.length} cobranças pagas</summary>
+                  <ul className="charge-existing-list">{paidCharges.map(row)}</ul>
+                </details>
+              ) : null}
+            </div>
+          );
+        })() : null}
         <div className="inline-actions" style={{ marginBottom: "var(--space-4)" }}>
           <span className="muted">Periodicidade:</span>
           <Tabs items={PERIODICITY_ITEMS} active={periodicity} onChange={(next) => void applyPeriodicityFilter(next as BillingPeriodicity)} />

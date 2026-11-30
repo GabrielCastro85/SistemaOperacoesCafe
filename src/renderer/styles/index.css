@@ -7288,14 +7288,66 @@ html.site .content-section .cards.cards--six,
 }
 
 /* Cobrancas > Gerar: atalho para abrir cobranca ja gerada do cliente no periodo. */
-.charge-existing-note .charge-existing-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3, 12px);
-  flex-wrap: wrap;
-  padding-top: 6px;
+.charge-existing-panel {
+  margin: 0 0 var(--space-4, 16px);
+  padding: 12px 14px;
+  border: 1px solid var(--color-border, #e0dbcf);
+  border-radius: var(--radius-md, 10px);
+  background: color-mix(in srgb, var(--brand-surface, #f7f2e8) 60%, #fff);
 }
+.charge-existing-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+.charge-existing-head strong { font-size: 13px; }
+.charge-existing-head small { color: var(--color-text-muted); font-size: 12px; }
+.charge-existing-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(400px, 1fr));
+  gap: 6px 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.charge-existing-row {
+  display: grid;
+  grid-template-columns: minmax(170px, 1fr) minmax(90px, auto) auto auto;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px 6px 10px;
+  border: 1px solid #ece7dd;
+  border-radius: 8px;
+  background: #fff;
+  font-size: 12.5px;
+}
+.charge-existing-period { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.charge-existing-amount { font-weight: 600; white-space: nowrap; }
+.charge-existing-amount small { display: block; font-weight: 400; font-size: 11px; color: #8a5a1f; }
+.charge-existing-status {
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  white-space: nowrap;
+}
+.charge-existing-status--paid { background: #e5f2ea; color: #1f6b43; }
+.charge-existing-status--open { background: #fbf3e4; color: #8a5a1f; }
+.charge-existing-status--overdue { background: #fbe7e4; color: #9b2f22; }
+.charge-existing-row button {
+  min-height: 0;
+  padding: 3px 12px;
+  font-size: 12px;
+}
+.charge-existing-more { margin-top: 8px; }
+.charge-existing-more summary {
+  cursor: pointer;
+  font-size: 12px;
+  color: var(--color-primary, #263238);
+}
+.charge-existing-more[open] summary { margin-bottom: 8px; }
 
 /* Acertos de entrada: emitente e destinatario em linhas curtas (De / Para). */
 /* Sem o min-width: 0, a regra geral .table-row (min-width: 1060px) criava rolagem
