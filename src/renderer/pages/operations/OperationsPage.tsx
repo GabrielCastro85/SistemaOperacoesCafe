@@ -23,7 +23,7 @@ import { FiscalDocumentDetailPanel } from "./components/FiscalDocumentDetailPane
 import { NotesSearchPanel } from "./components/NotesSearchPanel";
 import { useFiscalDocumentDetailState } from "./hooks/useFiscalDocumentDetailState";
 import { FiscalDocumentsTable, type FiscalDocumentRowView } from "./components/FiscalDocumentsTable";
-import { classifyWarehouseXml, inferXmlOperationType, parseNfeExtractedPreview, resolveOwnAndCounterparty, sortXmlQueueByCompanyAndNumber } from "./xmlPreview";
+import { classifyWarehouseXml, inferXmlOperationType, parseNfeExtractedPreview, resolveOwnAndCounterparty, sortXmlQueueByCompanyAndNumber, xmlSkipReason, xmlSkipReasonLabel } from "./xmlPreview";
 import { formatOperationScope, OPERATION_SCOPE_OPTIONS } from "../../../shared/utils/operationLabels";
 import { formatProductUnit } from "../../../shared/utils/productLabels";
 import { formatStatusLabel } from "../../../shared/utils/statusLabels";
@@ -715,8 +715,8 @@ export function OperationsPage({ data }: { data: BootstrapData }): JSX.Element {
         setMessage(`${result.label}: nenhuma NF-e nova aguardando revisao entre ${formatDateOnlyBr(result.periodStart)} e ${formatDateOnlyBr(result.periodEnd)}.`);
         return;
       }
-      await inspectSelectedXmlFiles(result.files, "FOLDER");
-      setMessage(`${result.label}: ${result.pendingReview} NF-e nova(s) carregada(s) para classificacao.`);
+      const skipped = await inspectSelectedXmlFiles(result.files, "FOLDER", true);
+      setMessage(`${result.label}: ${result.pendingReview} NF-e nova(s) carregada(s) para classificacao.${skipped ? ` ${skipped} nota(s) de acréscimo ou de compra de produtor já vieram marcadas para não cadastrar (desmarque se for cobrar).` : ""}`);
     } catch (errorValue) {
       setMessage(`Erro Vulpe: ${errorValue instanceof Error ? errorValue.message : "falha ao buscar notas."}`);
     }
@@ -744,9 +744,10 @@ export function OperationsPage({ data }: { data: BootstrapData }): JSX.Element {
 
   async function inspectSelectedXmlFiles(
     selected: Array<{ token: string; fileName: string; sizeBytes: number }>,
-    sourceType: "FILE" | "MULTIPLE_FILES" | "FOLDER" | "DRAG_DROP"
-  ): Promise<void> {
-    if (selected.length === 0) return;
+    sourceType: "FILE" | "MULTIPLE_FILES" | "FOLDER" | "DRAG_DROP",
+    autoSkipNonBillable = false
+  ): Promise<number> {
+    if (selected.length === 0) return 0;
     const inspections = sortXmlQueueByCompanyAndNumber(
       await window.operationsCafe.inspectXmlFiles(selected.map((file) => file.token)),
       data.legalEntities
@@ -761,7 +762,14 @@ export function OperationsPage({ data }: { data: BootstrapData }): JSX.Element {
     setXmlManualRates({});
     setXmlManualReasons({});
     setXmlPartnerOverrides({});
-    setXmlIgnoredSelections({}); setXmlDeferredSelections({});
+    // Busca da Vulpe: acrescimo e compra de produtor ja vem com "Nao cadastrar"
+    // marcado (ver xmlSkipReason). Arquivo escolhido a mao nao e marcado.
+    const autoSkipped = autoSkipNonBillable
+      ? Object.fromEntries(inspections
+        .filter((file) => file.status !== "ERROR" && !file.xmlType.startsWith("EVENT_") && !xmlInspectionIsWarehouse(file) && xmlSkipReason(file.extractedData))
+        .map((file) => [file.token, true] as const))
+      : {};
+    setXmlIgnoredSelections(autoSkipped); setXmlDeferredSelections({});
     setXmlContractNumbers({});
     setXmlBillingObservations({});
     setXmlFreightDaeEnabled({});
@@ -777,6 +785,7 @@ export function OperationsPage({ data }: { data: BootstrapData }): JSX.Element {
         ? `${inspections.length} XML(s) inspecionado(s). ${invalidCount} arquivo(s) com erro.`
         : `${inspections.length} XML(s) inspecionado(s).`
     );
+    return Object.keys(autoSkipped).length;
   }
 
   async function validateXmlImport(): Promise<void> {
@@ -1496,6 +1505,9 @@ export function OperationsPage({ data }: { data: BootstrapData }): JSX.Element {
                     />
                     Não cadastrar esta nota nem mostrar novamente nas buscas da Vulpe
                   </label>
+                ) : null}
+                {vulpeScan && selectedXmlFile && xmlSkipReason(selectedXmlFile.extractedData) ? (
+                  <small className="muted">Veio marcada: {xmlSkipReasonLabel(xmlSkipReason(selectedXmlFile.extractedData)!)}. Se esta nota for cobrada, desmarque e escolha o cliente.</small>
                 ) : null}
               </>
             )}

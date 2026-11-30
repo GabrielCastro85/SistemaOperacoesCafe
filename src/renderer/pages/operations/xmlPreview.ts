@@ -286,3 +286,38 @@ export function sortXmlQueueByCompanyAndNumber<T extends { status: string; origi
       || left.file.originalFileName.localeCompare(right.file.originalFileName))
     .map((item) => item.file);
 }
+
+// Notas que nao entram na planilha (mesmas regras do app de conferencia,
+// fechamento/app/servidor.cjs > motivoDeExclusao). Na busca da Vulpe elas ja
+// chegam com "Nao cadastrar esta nota nem mostrar novamente" marcada; o Gabriel
+// desmarca e escolhe o cliente nos casos pontuais em que a nota e cobrada.
+// - Acrescimo: decide pelo PRODUTO, nao pela natureza (nota de acrescimo de
+//   peso pode vir com natureza de venda e produto "ACRESCIMO DE VALOR").
+// - Compra de produtor: natureza com PRODUTOR, emitente pessoa fisica, ou
+//   destinatario pessoa fisica com CFOP 1101/1102 ou FUNRURAL na informacao
+//   complementar (ex.: CAFEEIRA ARAUJO NFs 1958, 2134 e 2328).
+export type XmlSkipReason = "ACRESCIMO" | "PRODUTOR";
+
+function normalizeForRule(value: string | null | undefined): string {
+  return (value ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase();
+}
+
+export function xmlSkipReason(extractedData: Record<string, unknown> | null | undefined): XmlSkipReason | null {
+  const preview = parseNfeExtractedPreview(extractedData);
+  if (!preview) return null;
+  const products = preview.items.map((item) => normalizeForRule(item.description));
+  if (products.some((name) => /ACRESCIMO DE (VALOR|PESO)|COMPLEMENTO DE VALOR/.test(name))) return "ACRESCIMO";
+  const nature = normalizeForRule(preview.nature);
+  const issuerDoc = onlyDigits(preview.issuer?.cnpjCpf ?? null) ?? "";
+  const recipientDoc = onlyDigits(preview.recipient?.cnpjCpf ?? null) ?? "";
+  if (nature.includes("PRODUTOR") || issuerDoc.length === 11) return "PRODUTOR";
+  const cfops = preview.items.map((item) => item.cfop ?? "");
+  const additional = asRecord(extractedData?.additionalInfo);
+  const funrural = /FUNRURAL/.test(normalizeForRule(str(additional?.complementary)));
+  if (recipientDoc.length === 11 && (cfops.some((cfop) => /^110[12]$/.test(cfop)) || funrural)) return "PRODUTOR";
+  return null;
+}
+
+export function xmlSkipReasonLabel(reason: XmlSkipReason): string {
+  return reason === "ACRESCIMO" ? "nota de acréscimo (não vai para a planilha)" : "compra de produtor (não vai para a planilha)";
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { classifyWarehouseXml, parseNfeExtractedPreview, resolveOwnAndCounterparty, sortXmlQueueByCompanyAndNumber } from "../src/renderer/pages/operations/xmlPreview";
+import { classifyWarehouseXml, parseNfeExtractedPreview, resolveOwnAndCounterparty, sortXmlQueueByCompanyAndNumber, xmlSkipReason } from "../src/renderer/pages/operations/xmlPreview";
 import type { LegalEntity } from "../src/shared/types/domain";
 
 function legalEntity(overrides: Partial<LegalEntity>): LegalEntity {
@@ -135,5 +135,36 @@ describe("ordem da fila de XMLs", () => {
       file("h", "10000000000001", "", "ERROR")
     ], entities);
     expect(sorted.map((item) => item.originalFileName)).toEqual(["d", "b", "f", "c", "e", "a", "g", "h"]);
+  });
+});
+
+describe("notas que nao vao para a planilha", () => {
+  const nota = (over: { nature?: string; items?: Array<{ description: string; cfop: string }>; issuer?: string; recipient?: string; complementary?: string }) => ({
+    nature: over.nature ?? "VENDA DE MERCADORIA",
+    issuer: { cnpjCpf: over.issuer ?? "44963370000523" },
+    recipient: { cnpjCpf: over.recipient ?? "12826691000247" },
+    items: over.items ?? [{ description: "CAFE EM GRAOS CRU ARABICA", cfop: "5102" }],
+    additionalInfo: { complementary: over.complementary ?? null }
+  });
+
+  it("acrescimo decide pelo produto, mesmo com natureza de venda", () => {
+    expect(xmlSkipReason(nota({ items: [{ description: "ACRESCIMO DE VALOR", cfop: "5102" }] }))).toBe("ACRESCIMO");
+    expect(xmlSkipReason(nota({ nature: "VENDA", items: [{ description: "Acréscimo de peso", cfop: "5102" }] }))).toBe("ACRESCIMO");
+    expect(xmlSkipReason(nota({ items: [{ description: "COMPLEMENTO DE VALOR", cfop: "5102" }] }))).toBe("ACRESCIMO");
+    // NF 2448 Diamante: natureza ACRESCIMO DE PESO, produto cafe -> vai para a planilha
+    expect(xmlSkipReason(nota({ nature: "ACRESCIMO DE PESO" }))).toBeNull();
+  });
+
+  it("compra de produtor", () => {
+    expect(xmlSkipReason(nota({ nature: "COMPRA DE PRODUTOR RURAL" }))).toBe("PRODUTOR");
+    expect(xmlSkipReason(nota({ issuer: "12345678901" }))).toBe("PRODUTOR");
+    expect(xmlSkipReason(nota({ nature: "COMPRA PARA COMERCIALIZACAO", recipient: "12345678901", items: [{ description: "CAFE", cfop: "1102" }] }))).toBe("PRODUTOR");
+    expect(xmlSkipReason(nota({ nature: "ENTRADA", recipient: "12345678901", items: [{ description: "CAFE", cfop: "1949" }], complementary: "Retencao do Funrural 1,5%" }))).toBe("PRODUTOR");
+    // pessoa fisica sem entrada nem FUNRURAL: venda normal para PF
+    expect(xmlSkipReason(nota({ recipient: "12345678901" }))).toBeNull();
+  });
+
+  it("venda normal continua", () => {
+    expect(xmlSkipReason(nota({}))).toBeNull();
   });
 });
