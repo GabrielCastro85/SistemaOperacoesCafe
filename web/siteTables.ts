@@ -22,13 +22,36 @@ function format(value: number, money: boolean): string {
     : value.toLocaleString("pt-BR", { maximumFractionDigits: 3 });
 }
 
-interface Grid { headers: string[]; rows: string[][]; build: (cells: string[], count: number) => HTMLElement | null; existing: HTMLElement | null; place: (row: HTMLElement) => void }
+// Coluna que nao e de valor mas traz as sacas no detalhe (ex.: "Operacao" com
+// "332 sacas · R$ 4,50/saca" na cobranca): o total mostra a soma das sacas.
+const SACKS_IN_TEXT = /([\d.]+(?:,\d+)?)\s*sacas\b/i;
+function sacksTotal(texts: string[]): string {
+  let total = 0;
+  let parsed = 0;
+  for (const text of texts) {
+    const match = SACKS_IN_TEXT.exec(text);
+    if (!match) continue;
+    const value = Number(match[1].replace(/\./g, "").replace(",", "."));
+    if (!Number.isFinite(value)) continue;
+    parsed += 1;
+    total += value;
+  }
+  if (!texts.length || parsed < texts.length * 0.8) return "";
+  return `${format(Math.round(total * 1000) / 1000, false)} sacas`;
+}
+
+interface Grid { details?: string[][]; headers: string[]; rows: string[][]; build: (cells: string[], count: number) => HTMLElement | null; existing: HTMLElement | null; place: (row: HTMLElement) => void }
 
 function computeTotals(grid: Grid): string[] | null {
   if (grid.rows.length < 2) return null;
   let found = false;
   const cells = grid.headers.map((header, index) => {
-    if (index === 0 || !SUMMABLE.test(header)) return "";
+    if (index === 0) return "";
+    if (!SUMMABLE.test(header)) {
+      const sacks = grid.details ? sacksTotal(grid.details.map((row) => row[index] ?? "")) : "";
+      if (sacks) found = true;
+      return sacks;
+    }
     let total = 0;
     let money = false;
     let parsed = 0;
@@ -57,6 +80,7 @@ function divGrids(): Grid[] {
       // Celula com o valor em negrito e um detalhe embaixo (ex.: "R$ 1.500,00" +
       // "R$ 1.500,00 x NF 1886" nas notas pagas da cobranca): soma o negrito.
       rows: rows.map((row) => [...row.children].map((cell) => ((cell.querySelector(":scope > strong") ?? cell).textContent ?? "").trim())),
+      details: rows.map((row) => [...row.children].map((cell) => (cell.textContent ?? "").replace(/\s+/g, " ").trim())),
       existing: existing ?? null,
       build: () => {
         const row = document.createElement("div");
