@@ -8,6 +8,7 @@ import type { Diagnostics } from "../../../src/shared/types/domain.js";
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { buildPartnerPeriodReportPdf, getPartnerPeriodReport } from "../services/partnerPeriodReport.js";
 import { buildChargeControlPrintHtml, buildChargeControlWorkbook } from "../services/chargeControlWorkbook.js";
+import { chargePeriodFileLabel } from "../services/chargePeriodFileLabel.js";
 import { buildPeriodComparisonSvg, periodComparisonInputSchema, periodComparisonThemeForOrganization, renderPeriodComparisonImage } from "../services/periodComparison.js";
 import { basename, dirname, join } from "node:path";
 import { randomUUID } from "node:crypto";
@@ -2074,13 +2075,7 @@ function copyCurrentDealDocumentToPath(repository: AppRepository, documentVersio
 
 function buildChargeExportFileName(clientName: string, periodStart: string, periodEnd: string, kind: "pdf" | "image"): string {
   const extension = kind === "pdf" ? "pdf" : "png";
-  return `${formatExportName(clientName)} ${formatDayMonth(periodStart)}-${periodStart.slice(0, 4)} a ${formatDayMonth(periodEnd)}-${periodEnd.slice(0, 4)}.${extension}`;
-}
-
-function formatDayMonth(value: string): string {
-  const [year, month, day] = value.slice(0, 10).split("-");
-  if (!year || !month || !day) return value.slice(0, 10);
-  return `${day}-${month}`;
+  return `${formatExportName(clientName)} ${chargePeriodFileLabel(periodStart, periodEnd)}.${extension}`;
 }
 
 function formatExportName(value: string): string {
