@@ -530,7 +530,7 @@ describe("deal confirmations", () => {
     db.close();
   });
 
-  it("keeps the compact confirmation PDF in one A4 page with long names and four items", async () => {
+  it("keeps the compact confirmation PDF in one A4 page with long names, six items and the larger signature boxes", async () => {
     const { repo, db, product } = await setup();
     const buyer = await repo.createBusinessPartner({
       organizationId: villaId,
@@ -556,7 +556,7 @@ describe("deal confirmations", () => {
     repo.addDealConfirmationParty({ dealConfirmationId: draft.confirmation.id, partyRole: "SELLER", businessPartnerId: null, partnerLegalEntityId: null, ownLegalEntityId, manualName: null, representativeName: null, sortOrder: 1 });
     repo.addDealConfirmationParty({ dealConfirmationId: draft.confirmation.id, partyRole: "BUYER", businessPartnerId: buyer.id, partnerLegalEntityId: null, ownLegalEntityId: null, manualName: null, representativeName: null, sortOrder: 2 });
     repo.addDealConfirmationParty({ dealConfirmationId: draft.confirmation.id, partyRole: "DELIVERY_RECIPIENT", businessPartnerId: null, partnerLegalEntityId: null, ownLegalEntityId: null, manualName: "ARMAZEM RURAL SERRA ALTA - RODOVIA MG 455 KM 40 ZONA RURAL ANDRADAS MINAS GERAIS", representativeName: null, sortOrder: 3 });
-    ["Cafe arabica bebida dura tipo 6/7 safra 2026 lote longo A", "Cafe arabica bebida dura tipo 6/7 safra 2026 lote longo B", "Cafe arabica bebida dura tipo 6/7 safra 2026 lote longo C", "Cafe arabica bebida dura tipo 6/7 safra 2026 lote longo D"].forEach((label, index) => {
+    ["Cafe arabica bebida dura tipo 6/7 safra 2026 lote longo A", "Cafe arabica bebida dura tipo 6/7 safra 2026 lote longo B", "Cafe arabica bebida dura tipo 6/7 safra 2026 lote longo C", "Cafe arabica bebida dura tipo 6/7 safra 2026 lote longo D", "Cafe arabica bebida dura tipo 6/7 safra 2026 lote longo E", "Cafe arabica bebida dura tipo 6/7 safra 2026 lote longo F"].forEach((label, index) => {
       repo.addDealConfirmationItem(itemInput(draft.confirmation.id, product.id, label, index === 0 ? "310" : "267", index === 0 ? "1710.00" : "1000.0000", index));
     });
     repo.addDealSigner({ dealConfirmationId: draft.confirmation.id, partyRole: "SELLER", name: "Villa Coffee Minas Gerais", documentNumber: null, positionTitle: null, email: null, phone: null, signatureOrder: 1, signatureStatus: "PENDING", signedAt: null, notes: null });

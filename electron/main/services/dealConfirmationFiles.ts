@@ -20,6 +20,11 @@ import type {
 import { addGraonexPdfFooter, GRAONEX_FOOTER_TEXT, GRAONEX_GENERATED_BY } from "./generatedDocumentBranding.js";
 
 export const SIGNED_CONFIRMATION_MAX_BYTES = 20 * 1024 * 1024;
+// Quadro de cada assinatura no PDF da confirmacao: altura total e onde fica a
+// linha (medido do topo). Acima da linha sobram ~72 pt (~2,5 cm) livres para a
+// assinatura digital; nome e papel ficam abaixo da linha.
+const SIGNATURE_BOX_HEIGHT = 120;
+const SIGNATURE_LINE_OFFSET = 90;
 
 export function hashLocalFile(filePath: string): string {
   return createHash("sha256").update(readFileSync(filePath)).digest("hex");
@@ -404,17 +409,20 @@ async function buildCompactConfirmationPdf(input: Parameters<typeof generateDeal
 
   currentY = sectionTitle("Assinaturas", currentY);
   const signerData = confirmationSignatureEntries(detail, seller, buyer);
-  const sigHeight = 70;
+  // Area de assinatura maior (pedido do Gabriel): o carimbo da assinatura
+  // digital nao cabia nos ~26 pt entre o titulo e a linha e encostava nos
+  // textos. Agora ha ~72 pt livres acima da linha; nome e papel ficam abaixo.
+  const sigHeight = SIGNATURE_BOX_HEIGHT;
   const sigGap = 8;
   const sigColWidth = (contentWidth - sigGap * 2) / 3;
   signerData.forEach((signer, index) => {
     const x = margin + index * (sigColWidth + sigGap);
     page.drawRectangle({ x, y: currentY - sigHeight, width: sigColWidth, height: sigHeight, color: rgb(1, 0.995, 0.98), borderColor: border, borderWidth: 0.55 });
-    page.drawText("Área para assinatura", { x: x + 10, y: currentY - 12, size: 6.2, font, color: muted });
-    line(x + 14, x + sigColWidth - 14, currentY - 38, rgb(0.22, 0.2, 0.17));
-    drawTextBox(page, signer.name, x + 10, currentY - 49, sigColWidth - 20, 10, { font, bold, size: 6.8, minSize: 5.2, lineHeight: 1, maxLines: 1, color: ink });
+    page.drawText("Assinatura", { x: x + 8, y: currentY - 9, size: 5.6, font, color: muted });
+    line(x + 12, x + sigColWidth - 12, currentY - SIGNATURE_LINE_OFFSET, rgb(0.22, 0.2, 0.17));
+    drawTextBox(page, signer.name, x + 10, currentY - SIGNATURE_LINE_OFFSET - 4, sigColWidth - 20, 10, { font, bold, size: 6.8, minSize: 5.2, lineHeight: 1, maxLines: 1, color: ink });
     const role = signer.role === "SELLER" ? "Vendedor" : signer.role === "BUYER" ? "Comprador" : PARTY_ROLE_LABELS[signer.role] ?? signer.role;
-    page.drawText(role, { x: x + 10, y: currentY - 64, size: 6.2, font, color: muted });
+    page.drawText(role, { x: x + 10, y: currentY - SIGNATURE_LINE_OFFSET - 22, size: 6.2, font, color: muted });
   });
   currentY -= sigHeight + 5;
 
@@ -692,7 +700,7 @@ export async function buildConfirmationPdf(input: Parameters<typeof generateDeal
 
   // Seller, broker and buyer remain available on every generated confirmation.
   {
-    ensureSpace(92);
+    ensureSpace(SIGNATURE_BOX_HEIGHT + 22);
     drawSectionTitle("Assinaturas");
     const signerData = confirmationSignatureEntries(detail, seller, buyer);
     const sigGap = 8;
@@ -701,13 +709,13 @@ export async function buildConfirmationPdf(input: Parameters<typeof generateDeal
     signerData.forEach((signer, index) => {
       const sigX = margin + index * (sigColWidth + sigGap);
       const boxTop = sigTop;
-      page.drawRectangle({ x: sigX, y: boxTop - 70, width: sigColWidth, height: 70, color: rgb(1, 0.995, 0.98), borderColor: border, borderWidth: 0.6 });
-      page.drawText("Area para assinatura", { x: sigX + 10, y: boxTop - 13, size: 6.2, font, color: muted });
-      line(sigX + 12, sigX + sigColWidth - 12, boxTop - 43, rgb(0.2, 0.2, 0.2));
-      page.drawText(truncate(signer.name, bold, 7, sigColWidth - 20), { x: sigX + 10, y: boxTop - 56, size: 7, font: bold, color: ink });
-      page.drawText(PARTY_ROLE_LABELS[signer.role] ?? signer.role, { x: sigX + 10, y: boxTop - 67, size: 6.4, font, color: muted });
+      page.drawRectangle({ x: sigX, y: boxTop - SIGNATURE_BOX_HEIGHT, width: sigColWidth, height: SIGNATURE_BOX_HEIGHT, color: rgb(1, 0.995, 0.98), borderColor: border, borderWidth: 0.6 });
+      page.drawText("Assinatura", { x: sigX + 8, y: boxTop - 9, size: 5.6, font, color: muted });
+      line(sigX + 12, sigX + sigColWidth - 12, boxTop - SIGNATURE_LINE_OFFSET, rgb(0.2, 0.2, 0.2));
+      page.drawText(truncate(signer.name, bold, 7, sigColWidth - 20), { x: sigX + 10, y: boxTop - SIGNATURE_LINE_OFFSET - 13, size: 7, font: bold, color: ink });
+      page.drawText(PARTY_ROLE_LABELS[signer.role] ?? signer.role, { x: sigX + 10, y: boxTop - SIGNATURE_LINE_OFFSET - 24, size: 6.4, font, color: muted });
     });
-    y = sigTop - 76;
+    y = sigTop - SIGNATURE_BOX_HEIGHT - 6;
   }
 
   await addGraonexPdfFooter(doc, font, { text: GRAONEX_GENERATED_BY, textSize: 7.2, iconSize: 15, opacity: 0.78 });
