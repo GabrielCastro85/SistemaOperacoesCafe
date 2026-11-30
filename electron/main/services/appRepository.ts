@@ -1,3 +1,4 @@
+import { IGNORED_IN_CHARGE_REASON } from "../../../src/shared/utils/operationLabels.js";
 import { chargePeriodLabel } from "../../../src/shared/utils/chargeLabel.js";
 import { chargeIssuerLabelFromNames, isOwnBrandName, ownEntityShortLabel } from "../../../src/shared/utils/chargeIssuerLabel.js";
 import { transferOverLimitMessage } from "../../../src/shared/utils/transferReconciliationUsage.js";
@@ -3130,6 +3131,9 @@ export class AppRepository {
         AND billing_status = 'UNBILLED'
         AND (applied_rate_value_cents > 0 OR rate_was_manually_overridden = 1)
         AND (service_amount_cents > 0 OR rate_was_manually_overridden = 1)
+        -- Nota "Ignorar" (sobra da cobranca anterior marcada para nao cobrar):
+        -- nao entra em cobranca nenhuma, entao nao sai no PDF.
+        AND NOT (rate_was_manually_overridden = 1 AND service_amount_cents = 0 AND manual_override_reason = '${IGNORED_IN_CHARGE_REASON}')
       ORDER BY operation_date,
         CAST((SELECT fd.document_number FROM fiscal_documents fd WHERE fd.id = operations.fiscal_document_id) AS INTEGER),
         (SELECT fd.document_number FROM fiscal_documents fd WHERE fd.id = operations.fiscal_document_id),
@@ -6188,6 +6192,7 @@ export class AppRepository {
       if (operation.responsiblePartnerId !== charge.clientPartnerId) throw new Error("Operacao fora do escopo da cobranca.");
       if (!["DRAFT", "CONFIRMED"].includes(operation.status)) throw new Error("Operacao com pendencias ou cancelada.");
       if (operation.billingStatus !== "UNBILLED" && operation.clientChargeId !== charge.id) throw new Error("Operacao ja reservada ou cobrada.");
+      if (operation.rateWasManuallyOverridden && operation.serviceAmountCents === 0 && operation.manualOverrideReason === IGNORED_IN_CHARGE_REASON) throw new Error("Nota marcada como ignorada na cobranca: coloque o valor por saca nela de novo para cobrar.");
       const doc = this.getFiscalDocument(operation.fiscalDocumentId).document;
       if (!["DRAFT", "CONFIRMED"].includes(doc.status) || doc.hasPendingIssues) throw new Error("Nota com pendencias ou cancelada nao pode ser cobrada.");
       if (this.documentRequiresContract(doc) && !doc.contractNumber) throw new Error("Contrato obrigatorio ausente.");

@@ -8,7 +8,7 @@ import { PartnerQuickSearch } from "../../components/forms/PartnerQuickSearch";
 import { AdminBlock, FormGrid } from "../../components/layout/SectionPrimitives";
 import { requestDecision, requestTextInput } from "../../utils/dialogs";
 import { useAutoScroll } from "../../hooks/useAutoScroll";
-import { formatOperationScope } from "../../../shared/utils/operationLabels";
+import { formatOperationScope, IGNORED_IN_CHARGE_REASON } from "../../../shared/utils/operationLabels";
 import { fiscalDocumentCounterpartyNameFromSnapshot, fiscalDocumentIssuerNameFromSnapshot, fiscalDocumentRecipientNameFromSnapshot } from "../../../shared/utils/fiscalDocumentLabels";
 import { formatCombinedStatusLabel, formatStatusLabel } from "../../../shared/utils/statusLabels";
 import { sumDecimalTexts } from "../../../shared/utils/decimal";
@@ -445,6 +445,8 @@ export function ChargesPage({ data }: { data: BootstrapData }): JSX.Element {
     const leftovers = previousCharge && previousCharge.periodStart <= leftoverEnd
       ? (await window.operationsCafe.findEligibleChargeOperations({ organizationId, ownLegalEntityId, clientPartnerId: selectedClientId, periodStart: previousCharge.periodStart, periodEnd: leftoverEnd, includeAllCompanies }))
         .filter((operation) => !periodFound.some((item) => item.id === operation.id))
+        // "Ignorar" deixa a nota com valor manual R$ 0: ela nao volta como sobra.
+        .filter((operation) => !(operation.rateWasManuallyOverridden && operation.serviceAmountCents === 0 && operation.manualOverrideReason === IGNORED_IN_CHARGE_REASON))
       : [];
     const found = [...leftovers, ...periodFound];
     const related = await window.operationsCafe.listOperations({ responsiblePartnerId: selectedClientId, periodStart: nextPeriodStart, periodEnd: nextPeriodEnd, status: "all", billingStatus: "all" });
@@ -1209,6 +1211,40 @@ export function ChargesPage({ data }: { data: BootstrapData }): JSX.Element {
     }
   }
 
+  // Nota que ficou da cobranca anterior e nao deve ser cobrada: valor manual
+  // R$ 0,00 (da para desfazer pondo um valor por saca na nota). Nao volta como sobra.
+  async function ignoreLeftoverOperation(operation: Operation): Promise<void> {
+    const label = operationNoteLabel(operation);
+    const confirmed = await requestDecision({
+      title: "Ignorar nota",
+      message: `Não cobrar a ${label}? Ela fica com valor R$ 0,00 e não volta nas próximas cobranças. Para cobrar depois, é só colocar o valor por saca na nota de novo.`
+    });
+    if (!confirmed) return;
+    try {
+      await window.operationsCafe.updateOperationManualRate(operation.id, 0, IGNORED_IN_CHARGE_REASON);
+      setMessage(`${label} ignorada: não será cobrada.`);
+      await findOperationsForRange(periodStart, periodEnd);
+    } catch (errorValue) {
+      setMessage(`Erro ao ignorar a nota: ${errorValue instanceof Error ? errorValue.message : "falha inesperada"}`);
+    }
+  }
+
+  async function deleteLeftoverNote(operation: Operation): Promise<void> {
+    const label = operationNoteLabel(operation);
+    const confirmed = await requestDecision({
+      title: "Excluir nota",
+      message: `Excluir a ${label} do sistema? Ela some das notas e das cobranças e não dá para desfazer (só lançando o XML de novo).`
+    });
+    if (!confirmed) return;
+    try {
+      await window.operationsCafe.deleteFiscalDocument(operation.fiscalDocumentId);
+      setMessage(`${label} excluída do sistema.`);
+      await findOperationsForRange(periodStart, periodEnd);
+    } catch (errorValue) {
+      setMessage(`Erro ao excluir a nota: ${errorValue instanceof Error ? errorValue.message : "falha inesperada"}`);
+    }
+  }
+
   async function deleteCharge(charge: ClientCharge): Promise<void> {
     const blockedReason = deleteChargeBlockedReason(charge);
     if (blockedReason) {
@@ -1429,7 +1465,7 @@ export function ChargesPage({ data }: { data: BootstrapData }): JSX.Element {
                   const companyContextLabel = issuerLabel ?? companyLabel;
                   return (
                     <div key={op.id} className={`table-row charge-operation-grid ${chargeCompanyClass(companyLabel, Boolean(issuerLabel))}`}>
-                      <span><label><input type="checkbox" disabled={Boolean(detail) || loadingPeriod} checked={selectedNoteIds.has(op.fiscalDocumentId)} onChange={() => toggleNote(op.fiscalDocumentId)} aria-label={`Selecionar ${operationNoteLabel(op)}`} /> <strong>{operationNoteLabel(op)}</strong></label><small>{formatDateOnlyBr(op.operationDate)}</small>{leftoverOperationIds.has(op.id) ? <small className="charge-leftover-tag" title="Nota com data de um período já cobrado, emitida depois de fechar a cobrança anterior">Ficou da cobrança anterior</small> : null}</span>
+                      <span><label><input type="checkbox" disabled={Boolean(detail) || loadingPeriod} checked={selectedNoteIds.has(op.fiscalDocumentId)} onChange={() => toggleNote(op.fiscalDocumentId)} aria-label={`Selecionar ${operationNoteLabel(op)}`} /> <strong>{operationNoteLabel(op)}</strong></label><small>{formatDateOnlyBr(op.operationDate)}</small>{leftoverOperationIds.has(op.id) ? <small className="charge-leftover-tag" title="Nota com data de um período já cobrado, emitida depois de fechar a cobrança anterior">Ficou da cobrança anterior</small> : null}{leftoverOperationIds.has(op.id) && !detail ? <span className="charge-leftover-actions"><button type="button" disabled={loadingPeriod} title="Não cobrar esta nota: ela fica com valor R$ 0,00 e não volta nas próximas cobranças" onClick={() => void ignoreLeftoverOperation(op)}>Ignorar</button><button type="button" className="danger-action" disabled={loadingPeriod} title="Excluir a nota do sistema" onClick={() => void deleteLeftoverNote(op)}>Excluir nota</button></span> : null}</span>
                       <span><strong>{counterpartyLabel(op)}</strong><small>{companyContextLabel}</small></span>
                       <span><strong>{formatOperationScope(op.operationScope)}</strong><small>{chargeQuantityLabel(op.quantitySacks, op.appliedRateValueCents, op.serviceAmountCents)}</small></span>
                       <span><strong>{formatCurrencyFromCents(op.serviceAmountCents)}</strong><small>{operationValueByNote(op)}</small></span>

@@ -7423,3 +7423,15 @@ html.site .content-section .cards.cards--six,
   font-size: 11px;
   white-space: nowrap;
 }
+
+/* Cobrancas: Ignorar / Excluir nota que ficou da cobranca anterior. */
+.charge-leftover-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 4px;
+}
+.charge-leftover-actions button {
+  min-height: 0;
+  padding: 2px 8px;
+  font-size: 11px;
+}

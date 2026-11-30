@@ -7,6 +7,7 @@ import { initializeDatabase } from "../electron/main/database/database";
 import { AppRepository } from "../electron/main/services/appRepository";
 import { getPartnerPeriodReport } from "../electron/main/services/partnerPeriodReport";
 import { ensureAppDirectories, resolveAppDirectories } from "../electron/main/services/paths";
+import { IGNORED_IN_CHARGE_REASON } from "../src/shared/utils/operationLabels";
 
 const tempDirs: string[] = [];
 const villaId = "11111111-1111-4111-8111-111111111111";
@@ -310,6 +311,25 @@ describe("client charges and ledger", () => {
 
   // NOSSAS VENDAS: adiantamento de 20/10 usado em parte em outubro; o restante
   // entra em novembro com a observacao dizendo de qual planilha ele sobrou.
+  // "Ignorar" na nota que ficou da cobranca anterior: nao entra em cobranca nem no PDF.
+  it("nota ignorada na cobranca nao fica elegivel e nao pode ser reservada", async () => {
+    const { repo, db, partnerId, productId } = await setup();
+    createConfirmedOperation(repo, partnerId, productId, "7201", "10.5");
+    createConfirmedOperation(repo, partnerId, productId, "7202", "8");
+    const period = { organizationId: villaId, ownLegalEntityId, clientPartnerId: partnerId, periodStart: "2026-07-01", periodEnd: "2026-07-31" };
+    const before = repo.findEligibleOperations(period);
+    expect(before).toHaveLength(2);
+    const ignored = before[0];
+    repo.updateOperationManualRate(ignored.id, 0, IGNORED_IN_CHARGE_REASON);
+    const after = repo.findEligibleOperations(period);
+    expect(after.map((item) => item.id)).toEqual([before[1].id]);
+    expect(() => repo.createClientChargeDraft({ ...period, billingProfileId: null, periodicity: "MONTHLY", dueDate: "2026-08-05", notes: null, internalNotes: null, operationIds: [ignored.id] })).toThrow(/ignorada/);
+    // Outro valor manual zero (sem o motivo de ignorar) continua podendo ser cobrado.
+    repo.updateOperationManualRate(before[1].id, 0, "Acordo com o cliente");
+    expect(repo.findEligibleOperations(period).map((item) => item.id)).toEqual([before[1].id]);
+    db.close();
+  });
+
   it("marca o ajuste como restante da cobranca anterior quando o adiantamento ja foi usado em parte", async () => {
     const { repo, db, partnerId, productId } = await setup();
     createConfirmedOperation(repo, partnerId, productId, "7101", "10.5");
