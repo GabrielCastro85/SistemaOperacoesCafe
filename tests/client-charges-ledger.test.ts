@@ -308,6 +308,28 @@ describe("client charges and ledger", () => {
     db.close();
   });
 
+  // NOSSAS VENDAS: adiantamento de 20/10 usado em parte em outubro; o restante
+  // entra em novembro com a observacao dizendo de qual planilha ele sobrou.
+  it("marca o ajuste como restante da cobranca anterior quando o adiantamento ja foi usado em parte", async () => {
+    const { repo, db, partnerId, productId } = await setup();
+    createConfirmedOperation(repo, partnerId, productId, "7101", "10.5");
+    const julho = repo.createClientChargeDraft({ organizationId: villaId, ownLegalEntityId, clientPartnerId: partnerId, billingProfileId: null, periodicity: "MONTHLY", periodStart: "2026-07-01", periodEnd: "2026-07-31", dueDate: "2026-08-05", notes: null, internalNotes: null, operationIds: repo.findEligibleOperations({ organizationId: villaId, ownLegalEntityId, clientPartnerId: partnerId, periodStart: "2026-07-01", periodEnd: "2026-07-31" }).map((item) => item.id) });
+    const advance = repo.createAdvance({ organizationId: villaId, ownLegalEntityId, clientPartnerId: partnerId, clientChargeId: null, entryType: "ADVANCE_RECEIVED", effect: "REDUCE_RECEIVABLE", amountCents: 6000, entryDate: "2026-07-10", description: "Adiantamento recebido", referenceNumber: null, notes: "ADIANTAMENTO", attachmentPath: null, availableAmountCents: 6000 });
+    const first = repo.applyCredit({ ledgerEntryId: advance.id, clientChargeId: julho.charge.id, amountCents: 5250 });
+    expect(first.adjustments.find((item) => item.ledgerEntryId === advance.id)?.reason).toBe("ADIANTAMENTO");
+    await repo.issueClientCharge(julho.charge.id);
+
+    createConfirmedOperation(repo, partnerId, productId, "7102", "10.5", "EXTERNAL", ownLegalEntityId, villaId, "2026-08-10");
+    const agosto = repo.createClientChargeDraft({ organizationId: villaId, ownLegalEntityId, clientPartnerId: partnerId, billingProfileId: null, periodicity: "MONTHLY", periodStart: "2026-08-01", periodEnd: "2026-08-31", dueDate: "2026-09-05", notes: null, internalNotes: null, operationIds: repo.findEligibleOperations({ organizationId: villaId, ownLegalEntityId, clientPartnerId: partnerId, periodStart: "2026-08-01", periodEnd: "2026-08-31" }).map((item) => item.id) });
+    const second = repo.applyCredit({ ledgerEntryId: advance.id, clientChargeId: agosto.charge.id, amountCents: 750 });
+    const reason = second.adjustments.find((item) => item.ledgerEntryId === advance.id)?.reason ?? "";
+    expect(reason).toContain("ADIANTAMENTO");
+    expect(reason).toContain("Restante da cobrança de 01/07/2026 a 31/07/2026");
+    expect(reason).toContain("adiantamento de R$");
+    expect(reason).toContain("de 10/07/2026");
+    db.close();
+  });
+
   it("deleteClientCharge remove a cobranca de vez, libera a operacao, estorna o credito usado e apaga os arquivos gerados", async () => {
     const { repo, db, partnerId, productId } = await setup();
     createConfirmedOperation(repo, partnerId, productId, "7002", "10.5");

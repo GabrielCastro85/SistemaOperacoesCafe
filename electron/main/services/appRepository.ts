@@ -164,7 +164,7 @@ import type {
   Organization,
   OrganizationListItem
 } from "../../../src/shared/types/domain.js";
-import { isValidCnpj } from "../../../src/shared/utils/format.js";
+import { formatCurrencyFromCents, isValidCnpj } from "../../../src/shared/utils/format.js";
 import { CHARGE_BANK_FIELD_LABELS } from "../../../src/shared/utils/chargeBankDetails.js";
 import {
   mapBusinessPartner,
@@ -3524,14 +3524,30 @@ export class AppRepository {
     const isCredit = sourceEntry.effect === "REDUCE_RECEIVABLE";
     const adjustmentType = isCredit ? "CREDIT" : "SURCHARGE";
     const descriptionPrefix = isCredit ? "Credito utilizado" : "Lancamento aplicado";
+    const reason = [sourceEntry.notes?.trim() || null, this.ledgerEntryRemainderNote(sourceEntry, data.clientChargeId)].filter(Boolean).join(" | ") || null;
     const trx = this.db.transaction(() => {
       this.db.prepare("INSERT INTO client_credit_allocations (id, ledger_entry_id, client_charge_id, amount_cents, allocated_at) VALUES (?, ?, ?, ?, ?)").run(id, data.ledgerEntryId, data.clientChargeId, data.amountCents, now);
       this.db.prepare("UPDATE client_ledger_entries SET available_amount_cents = available_amount_cents - ?, updated_at = ? WHERE id = ?").run(data.amountCents, now, data.ledgerEntryId);
-      this.db.prepare("INSERT INTO client_charge_adjustments (id, client_charge_id, ledger_entry_id, adjustment_type, effect, description, reason, amount_cents, sort_order, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 100, ?, ?)").run(randomUUID(), data.clientChargeId, data.ledgerEntryId, adjustmentType, sourceEntry.effect, `${descriptionPrefix}: ${sourceEntry.description}`, sourceEntry.notes?.trim() || null, data.amountCents, now, now);
+      this.db.prepare("INSERT INTO client_charge_adjustments (id, client_charge_id, ledger_entry_id, adjustment_type, effect, description, reason, amount_cents, sort_order, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 100, ?, ?)").run(randomUUID(), data.clientChargeId, data.ledgerEntryId, adjustmentType, sourceEntry.effect, `${descriptionPrefix}: ${sourceEntry.description}`, reason, data.amountCents, now, now);
       this.recalculateClientCharge(data.clientChargeId);
     });
     trx();
     return this.getClientCharge(data.clientChargeId);
+  }
+
+  // Lancamento da conta-corrente ja usado em parte numa cobranca anterior: a
+  // observacao do ajuste diz que e' o restante (pedido do Gabriel, NOSSAS
+  // VENDAS: adiantamento de R$ 53.200,00 de 20/10 usou R$ 45.189,79 em
+  // outubro; os R$ 8.010,21 de novembro sao o restante dessa planilha).
+  private ledgerEntryRemainderNote(entry: ClientLedgerEntry, currentChargeId: string): string | null {
+    const previous = this.db.prepare(`SELECT c.period_start, c.period_end FROM client_credit_allocations a
+      JOIN client_charges c ON c.id = a.client_charge_id
+      WHERE a.ledger_entry_id = ? AND a.client_charge_id <> ? AND a.cancelled_at IS NULL AND c.status NOT IN ('CANCELLED', 'REPLACED')
+      ORDER BY c.period_end DESC, c.created_at DESC LIMIT 1`).get(entry.id, currentChargeId) as { period_start: string; period_end: string } | undefined;
+    if (!previous) return null;
+    const br = (value: string) => value.slice(0, 10).split("-").reverse().join("/");
+    const kind = entry.entryType === "ADVANCE_RECEIVED" ? "adiantamento" : entry.effect === "REDUCE_RECEIVABLE" ? "crédito" : "lançamento";
+    return `Restante da cobrança de ${br(previous.period_start)} a ${br(previous.period_end)} (${kind} de ${formatCurrencyFromCents(entry.amountCents)} de ${br(entry.entryDate)})`;
   }
 
   submitClientChargeForReview(id: string): ClientChargeDetail {
