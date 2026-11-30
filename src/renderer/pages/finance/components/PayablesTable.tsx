@@ -7,6 +7,7 @@ export function PayablesTable({ payables, categories, legalEntities, locations, 
     <div className="finance-payables-table">
       <DataTable
         rows={payables}
+        responsiveCards
         getRowKey={(row) => row.id}
         emptyLabel="Nenhuma conta em aberto."
         columns={[

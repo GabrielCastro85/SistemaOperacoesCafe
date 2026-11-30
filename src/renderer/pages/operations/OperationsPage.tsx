@@ -1261,7 +1261,7 @@ export function OperationsPage({ data }: { data: BootstrapData }): JSX.Element {
   const visibleDocuments = sortedDocuments.slice(0, documentLimit);
 
   return (
-    <section className="content-section settings">
+    <section className="content-section settings web-operations-page">
       <PageHeader
         eyebrow="Operações"
         title="Notas e operações"
@@ -1542,20 +1542,21 @@ export function OperationsPage({ data }: { data: BootstrapData }): JSX.Element {
                 </button>
               </div>
             ) : null}
-            <div className="table">
-              <div className="table-head xml-batch-grid"><span>Arquivo / NF</span><span>Origem</span><span>Destinatário fiscal</span><span>Produto</span><span>Sacas</span><span>UF</span><span>Classificacao</span></div>
+            <div className="table xml-batch-table">
+              <div className="table-head xml-batch-grid"><span>Arquivo / NF</span><span>Origem</span><span>Destinatário fiscal</span><span>Produto</span><span>Sacas</span><span>UF</span><span>Classificação</span></div>
               {xmlBatchRows.map((row) => (
                 <button
                   key={row.file.token}
                   type="button"
                   className={`table-row xml-batch-grid xml-batch-row ${row.file.token === selectedXmlFile?.token ? "active" : ""}`}
+                  aria-pressed={row.file.token === selectedXmlFile?.token}
                   onClick={() => setSelectedXmlToken(row.file.token)}
                 >
-                  <span><strong>{row.file.originalFileName}</strong><small>NF {row.preview?.number ?? "-"} · {row.preview?.issuedAt ? formatDateBr(row.preview.issuedAt) : "data nao lida"}</small></span>
-                  <span><strong>{row.parties.originLabel}</strong><small>{row.parties.isThirdPartyOrigin ? "Terceirizada/externa" : "CNPJ proprio"}</small></span>
-                  <span>{row.parties.recipientLabel ?? row.parties.issuerLabel ?? "Não identificado"}</span>
-                  <span>{row.firstItem?.description ?? "-"}</span>
-                  <span>
+                  <span data-label="Arquivo / NF"><strong>{row.file.originalFileName}</strong><small>NF {row.preview?.number ?? "-"} · {row.preview?.issuedAt ? formatDateBr(row.preview.issuedAt) : "data nao lida"}</small></span>
+                  <span data-label="Origem"><strong>{row.parties.originLabel}</strong><small>{row.parties.isThirdPartyOrigin ? "Terceirizada/externa" : "CNPJ proprio"}</small></span>
+                  <span data-label="Destinatário fiscal">{row.parties.recipientLabel ?? row.parties.issuerLabel ?? "Não identificado"}</span>
+                  <span data-label="Produto">{row.firstItem?.description ?? "-"}</span>
+                  <span data-label="Sacas">
                     {decimalTextBr(
                       xmlQuantityInSacks(
                         row.firstItem?.commercialQuantity,
@@ -1563,8 +1564,8 @@ export function OperationsPage({ data }: { data: BootstrapData }): JSX.Element {
                       )
                     )}
                   </span>
-                  <span>{formatOperationScope(row.operationScope)}</span>
-                  <span><strong>{row.classificationLabel}</strong><small><StatusBadge status={row.file.status} /></small></span>
+                  <span data-label="UF">{formatOperationScope(row.operationScope)}</span>
+                  <span data-label="Classificação"><strong>{row.classificationLabel}</strong><small><StatusBadge status={row.file.status} /></small></span>
                 </button>
               ))}
             </div>
@@ -1585,15 +1586,15 @@ export function OperationsPage({ data }: { data: BootstrapData }): JSX.Element {
         ) : null}
         {visibleXmlJob ? <div className="cards"><article><span>Arquivos</span><strong>{visibleXmlJob.files.length}</strong></article><article><span>Validos</span><strong>{visibleXmlJob.files.filter((file) => file.status === "VALID" || file.status === "IMPORTED").length}</strong></article><article><span>Eventos</span><strong>{visibleXmlJob.job.importedEvents}</strong></article><article><span>Notas</span><strong>{visibleXmlJob.files.filter((file) => file.fiscalDocumentId).length}</strong></article><article><span>Erros</span><strong>{visibleXmlJob.files.filter((file) => file.status === "ERROR").length}</strong></article><article><span>Itens sem operacao</span><strong>{visibleXmlJob.job.itemsWithoutOperation}</strong></article></div> : null}
         {visibleXmlJob ? (
-          <div className="table">
-            <div className="table-head xml-files-grid"><span>Arquivo</span><span>Status</span><span>Tipo</span><span>Chave</span><span>Detalhe</span><span>Acoes</span></div>
+          <div className="table xml-result-table">
+            <div className="table-head xml-files-grid"><span>Arquivo</span><span>Status</span><span>Tipo</span><span>Chave</span><span>Detalhe</span><span>Ações</span></div>
             {visibleXmlJob.files.filter((file) => !xmlFileDeferred(file)).map((file) => (
               <div key={file.id} className="table-row xml-files-grid">
-                <span>{file.originalFileName}</span>
-                <span><StatusBadge status={file.status} label={xmlFileStatusLabel(file)} /></span>
-                <span>{file.xmlType}</span>
-                <span>{file.accessKey ?? "-"}</span>
-                <span>{xmlFileDetailMessage(file)}</span>
+                <span data-label="Arquivo">{file.originalFileName}</span>
+                <span data-label="Situação"><StatusBadge status={file.status} label={xmlFileStatusLabel(file)} /></span>
+                <span data-label="Tipo">{file.xmlType}</span>
+                <span data-label="Chave">{file.accessKey ?? "-"}</span>
+                <span data-label="Detalhe">{xmlFileDetailMessage(file)}</span>
                 <span className="row-actions">
                   {["VALID", "WARNING", "PENDING_REVIEW", "DUPLICATE"].includes(file.status) ? <button onClick={() => void setXmlFileDeferred(file, true)}>Ignorar por enquanto</button> : null}
                   {file.fiscalDocumentId ? <button onClick={() => void window.operationsCafe.getFiscalDocument(file.fiscalDocumentId as string).then((opened) => { setDetail(opened); setPageTab("documents"); scrollTo(manualDetailRef); })}>Abrir nota</button> : <small className="muted">Nota ainda não salva</small>}
@@ -1608,36 +1609,36 @@ export function OperationsPage({ data }: { data: BootstrapData }): JSX.Element {
           </div>
         ) : null}
         {visibleXmlJob && visibleXmlJob.files.some((file) => xmlFileDeferred(file)) ? (
-          <div className="table xml-deferred-block">
+          <div className="table xml-result-table xml-deferred-block">
             <p className="muted">Ignoradas por enquanto ({visibleXmlJob.files.filter((file) => xmlFileDeferred(file)).length}). Restaure para voltar à fila de lançamento.</p>
             <div className="table-head xml-files-grid"><span>Arquivo</span><span>Status</span><span>Tipo</span><span>Chave</span><span>Detalhe</span><span>Acoes</span></div>
             {visibleXmlJob.files.filter((file) => xmlFileDeferred(file)).map((file) => (
               <div key={file.id} className="table-row xml-files-grid xml-row--deferred">
-                <span>{file.originalFileName}</span>
-                <span><StatusBadge status={file.status} label={xmlFileStatusLabel(file)} /></span>
-                <span>{file.xmlType}</span>
-                <span>{file.accessKey ?? "-"}</span>
-                <span>{xmlFileDetailMessage(file)}</span>
+                <span data-label="Arquivo">{file.originalFileName}</span>
+                <span data-label="Situação"><StatusBadge status={file.status} label={xmlFileStatusLabel(file)} /></span>
+                <span data-label="Tipo">{file.xmlType}</span>
+                <span data-label="Chave">{file.accessKey ?? "-"}</span>
+                <span data-label="Detalhe">{xmlFileDetailMessage(file)}</span>
                 <span className="row-actions"><button onClick={() => void setXmlFileDeferred(file, false)}>Restaurar</button></span>
               </div>
             ))}
           </div>
         ) : null}
         {visibleXmlJob && visibleXmlJob.files.some((file) => file.status === "PENDING_REVIEW" && !xmlFileDeferred(file)) ? (
-          <div className="table">
+          <div className="table xml-result-table xml-resolution-table">
             <div className="table-head xml-resolution-grid"><span>Arquivo</span><span>Status</span><span>Emitente</span><span>Destinatário</span><span>Associar cliente/corretor</span><span>Segundo parceiro (nota triangulada)</span><span>Acoes</span></div>
             {visibleXmlJob.files.filter((file) => file.status === "PENDING_REVIEW" && !xmlFileDeferred(file)).map((file) => {
               const { issuer, recipient } = xmlFileParty(file);
               return (
                 <div key={file.id} className="table-row xml-resolution-grid">
-                  <span>{file.originalFileName}</span>
-                  <span>Pendente</span>
-                  <span>{issuer?.legalName ?? issuer?.tradeName ?? "-"}</span>
-                  <span>{recipient?.legalName ?? recipient?.tradeName ?? "-"}</span>
-                  <span>
+                  <span data-label="Arquivo">{file.originalFileName}</span>
+                  <span data-label="Situação">Pendente</span>
+                  <span data-label="Emitente">{issuer?.legalName ?? issuer?.tradeName ?? "-"}</span>
+                  <span data-label="Destinatário">{recipient?.legalName ?? recipient?.tradeName ?? "-"}</span>
+                  <span className="xml-resolution-field">
                     <PartnerQuickSearch label="Cliente/corretor" value={xmlResolutionSelections[file.id] ?? ""} onChange={(value) => setXmlResolutionSelections((current) => ({ ...current, [file.id]: value }))} partners={partners} legalEntities={partnerLegalEntities} />
                   </span>
-                  <span>
+                  <span className="xml-resolution-field">
                     <PartnerQuickSearch
                       label={operationType === "PURCHASE" ? "Corretor/cliente (venda)" : "Fornecedor (compra)"}
                       placeholder="So' se essa nota tambem gerar a outra ponta (compra + venda)"
@@ -1646,7 +1647,7 @@ export function OperationsPage({ data }: { data: BootstrapData }): JSX.Element {
                       partners={secondaryPartners}
                     />
                   </span>
-                  <span>
+                  <span className="xml-resolution-actions">
                     <button disabled={!xmlResolutionSelections[file.id]} onClick={() => void saveXmlFileResolution(file.id)}>Salvar</button>
                     <button disabled={!xmlResolutionSelections[file.id]} onClick={() => void saveXmlFileResolutionAndRegister(file)}>Salvar e cadastrar CNPJ/alias</button>
                   </span>

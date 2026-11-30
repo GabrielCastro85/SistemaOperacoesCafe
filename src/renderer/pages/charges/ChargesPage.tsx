@@ -2,7 +2,7 @@ import { chargePeriodLabel } from "../../../shared/utils/chargeLabel";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { BillingPeriodicity, BillingSummary, BootstrapData, BusinessPartner, BusinessPartnerLegalEntity, ClientCharge, ClientChargeDetail, ClientChargeOperation, ClientLedgerEntry, ClientPayment, FiscalDocument, LegalEntity, Operation, PartnerRateSummaryRow } from "../../../shared/types/domain";
 import { formatCurrencyFromCents, formatCurrencyInput, formatDateOnlyBr, formatDateTimeBr, parseCurrencyToCents } from "../../../shared/utils/format";
-import { DateInput, EmptyState, FilterBar, Input, PageHeader, Select, Tabs } from "../../design-system";
+import { DateInput, EmptyState, FilterBar, Input, LoadingState, PageHeader, Select, Tabs } from "../../design-system";
 import { Feedback } from "../../components/feedback/Feedback";
 import { PartnerQuickSearch } from "../../components/forms/PartnerQuickSearch";
 import { AdminBlock, FormGrid } from "../../components/layout/SectionPrimitives";
@@ -196,6 +196,7 @@ export function ChargesPage({ data }: { data: BootstrapData }): JSX.Element {
   const [chargeReceipts, setChargeReceipts] = useState<ClientPayment[]>([]);
   const [searchedOperations, setSearchedOperations] = useState(false);
   const [chargesTab, setChargesTab] = useState<"gerar" | "resumo" | "historico">("gerar");
+  const [historyLoadState, setHistoryLoadState] = useState<"loading" | "ready" | "error">("loading");
   const scrollTo = useAutoScroll();
   const operationsRef = useRef<HTMLDivElement | null>(null);
   const detailRef = useRef<HTMLDivElement | null>(null);
@@ -264,11 +265,15 @@ export function ChargesPage({ data }: { data: BootstrapData }): JSX.Element {
   }
 
   const load = useCallback(async () => {
-    const [clients, allPartners] = await Promise.all([
+    const [clients, allPartners, ownLegalEntities, chargeList] = await Promise.all([
       window.operationsCafe.listBusinessPartners({ role: "CLIENT", status: "active" }),
-      window.operationsCafe.listBusinessPartners({ status: "active" })
+      window.operationsCafe.listBusinessPartners({ status: "active" }),
+      window.operationsCafe.listLegalEntities({ status: "all" }),
+      window.operationsCafe.listClientCharges({ status: "all" })
     ]);
     setPartners(clients);
+    setLegalEntities(ownLegalEntities);
+    setCharges(chargeList);
     // Empresas/CNPJs sem cliente/corretor dono (cadastradas direto em
     // "Empresas e CNPJs") nao aparecem percorrendo os parceiros -- precisa
     // buscar as soltas separadamente e juntar, senao a coluna "Empresa" desta
@@ -280,18 +285,22 @@ export function ChargesPage({ data }: { data: BootstrapData }): JSX.Element {
     // fornecedor (ex.: NF 8 Agroforte -> Rodrigues, cobrada do SAMUEL), e sem
     // ela a coluna "Empresa" mostrava "Nao identificado". A lista de clientes
     // da busca continua so' com clientes (setPartners acima).
-    const [linkedLegalEntities, unlinkedLegalEntities, ownLegalEntities, chargeList] = await Promise.all([
+    const [linkedLegalEntities, unlinkedLegalEntities] = await Promise.all([
       window.operationsCafe.listPartnerLegalEntitiesForPartners(allPartners.map((partner) => partner.id)),
-      organizationId ? window.operationsCafe.listUnlinkedPartnerLegalEntities(organizationId) : Promise.resolve([]),
-      window.operationsCafe.listLegalEntities({ status: "all" }),
-      window.operationsCafe.listClientCharges({ status: "all" })
+      organizationId ? window.operationsCafe.listUnlinkedPartnerLegalEntities(organizationId) : Promise.resolve([])
     ]);
     setPartnerLegalEntities([...linkedLegalEntities, ...unlinkedLegalEntities]);
-    setLegalEntities(ownLegalEntities);
-    setCharges(chargeList);
   }, [organizationId]);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    let active = true;
+    setHistoryLoadState("loading");
+    void load().then(
+      () => { if (active) setHistoryLoadState("ready"); },
+      () => { if (active) setHistoryLoadState("error"); }
+    );
+    return () => { active = false; };
+  }, [load]);
   const summaryRequestRef = useRef(0);
   useEffect(() => {
     const request = ++summaryRequestRef.current;
@@ -1236,7 +1245,7 @@ export function ChargesPage({ data }: { data: BootstrapData }): JSX.Element {
   });
 
   return (
-    <section className="content-section settings">
+    <section className="content-section settings web-charges-page">
       {detail?.canceledInvoices?.length ? <div className="operation-warning-card" role="alert">
         <strong>Cobranca com nota cancelada: revise os ajustes</strong>
         <span>{detail.canceledInvoices.map((invoice) => `NF ${invoice.documentNumber}: ${formatCurrencyFromCents(invoice.amountCents)}`).join("; ")}. Os valores e pagamentos foram preservados. Confira os ajustes ja registrados; em rascunho, remova as notas canceladas. Se a cobranca foi emitida, registre o ajuste correspondente na conta-corrente.</span>
@@ -1249,10 +1258,10 @@ export function ChargesPage({ data }: { data: BootstrapData }): JSX.Element {
         <article><span>Operacoes nao cobradas</span><strong>{summary?.unbilledOperations ?? 0}</strong></article>
       </div>
 
-      <div className="settings-tabs">
-        <button className={chargesTab === "gerar" ? "active" : ""} onClick={() => setChargesTab("gerar")}>Gerar planilha da cobranca</button>
-        <button className={chargesTab === "resumo" ? "active" : ""} onClick={() => setChargesTab("resumo")}>Resumo do periodo</button>
-        <button className={chargesTab === "historico" ? "active" : ""} onClick={() => setChargesTab("historico")}>Historico</button>
+      <div className="settings-tabs charge-page-tabs" role="group" aria-label="Seções de cobranças">
+        <button type="button" aria-pressed={chargesTab === "gerar"} className={chargesTab === "gerar" ? "active" : ""} onClick={() => setChargesTab("gerar")}>Gerar planilha da cobranca</button>
+        <button type="button" aria-pressed={chargesTab === "resumo"} className={chargesTab === "resumo" ? "active" : ""} onClick={() => setChargesTab("resumo")}>Resumo do periodo</button>
+        <button type="button" aria-pressed={chargesTab === "historico"} className={chargesTab === "historico" ? "active" : ""} onClick={() => setChargesTab("historico")}>Historico</button>
       </div>
 
       {chargesTab === "gerar" && (
@@ -1740,7 +1749,7 @@ export function ChargesPage({ data }: { data: BootstrapData }): JSX.Element {
       </AdminBlock></div> : null}
 
       {chargesTab === "historico" && (
-      <div ref={historyRef}><AdminBlock title="Histórico de cobranças">
+      <div ref={historyRef} className="charge-history"><AdminBlock title="Histórico de cobranças">
         <FilterBar activeCount={historyFilterCount} onClear={clearHistoryFilters}>
           <Input label="Pesquisar" type="search" value={historySearch} placeholder="Cliente, número ou referência" onChange={(event) => setHistorySearch(event.target.value)} />
           <Select label="Situação" value={historyStatus} onChange={(event) => setHistoryStatus(event.target.value)}>
@@ -1778,19 +1787,19 @@ export function ChargesPage({ data }: { data: BootstrapData }): JSX.Element {
             <span className="muted">{printableCharges.length} cobrança(s) incluída(s).</span>
           </div>
         </div>
-        <div className="table">
+        <div className="table charge-history-table" aria-busy={historyLoadState === "loading"}>
           <div className="table-head charge-grid"><span>Criada em</span><span>Cliente/corretor</span><span>Período</span><span>Total</span><span>Pago</span><span>Aberto</span><span>Situação</span><span>Ações</span></div>
           {visibleHistoryCharges.map((charge) => {
             const deleteBlockedReason = deleteChargeBlockedReason(charge);
             return (
               <div key={charge.id} className="table-row charge-grid">
-                <span>{shortDateTime(charge.createdAt)}</span>
-                <span>{partners.find((item) => item.id === charge.clientPartnerId)?.displayName ?? charge.clientPartnerId}</span>
-                <span>{formatDateOnlyBr(charge.periodStart)} a {formatDateOnlyBr(charge.periodEnd)}</span>
-                <span>{formatCurrencyFromCents(charge.finalAmountCents)}</span>
-                <span>{formatCurrencyFromCents(charge.paidAmountCents)}</span>
-                <span>{formatCurrencyFromCents(charge.openAmountCents)}</span>
-                <span>{charge.finalAmountCents < 0 ? "Saldo a favor do cliente" : formatStatusLabel(charge.status)}{isLikelyDuplicateCharge(charge, filteredHistoryCharges) ? <small className="charge-dup-tag">Possível duplicada</small> : null}</span>
+                <span data-label="Criada em">{shortDateTime(charge.createdAt)}</span>
+                <span className="charge-history-customer" data-label="Cliente/corretor">{partners.find((item) => item.id === charge.clientPartnerId)?.displayName ?? charge.clientPartnerId}</span>
+                <span data-label="Período">{formatDateOnlyBr(charge.periodStart)} a {formatDateOnlyBr(charge.periodEnd)}</span>
+                <span data-label="Total">{formatCurrencyFromCents(charge.finalAmountCents)}</span>
+                <span data-label="Pago">{formatCurrencyFromCents(charge.paidAmountCents)}</span>
+                <span data-label="Aberto">{formatCurrencyFromCents(charge.openAmountCents)}</span>
+                <span data-label="Situação">{charge.finalAmountCents < 0 ? "Saldo a favor do cliente" : formatStatusLabel(charge.status)}{isLikelyDuplicateCharge(charge, filteredHistoryCharges) ? <small className="charge-dup-tag">Possível duplicada</small> : null}</span>
                 <span className="row-actions">
                   <button onClick={() => void openCharge(charge)}>Abrir</button>
                   <span className="disabled-action-tip" tabIndex={deleteBlockedReason ? 0 : -1}>
@@ -1801,7 +1810,9 @@ export function ChargesPage({ data }: { data: BootstrapData }): JSX.Element {
               </div>
             );
           })}
-          {filteredHistoryCharges.length === 0 ? <div className="table-row"><span>Nenhuma cobrança encontrada com os filtros selecionados.</span></div> : null}
+          {historyLoadState === "loading" ? <LoadingState label="Carregando histórico de cobranças..." /> : null}
+          {historyLoadState === "error" ? <p className="charge-history-message" role="alert">Não foi possível carregar todos os dados das cobranças.</p> : null}
+          {historyLoadState === "ready" && filteredHistoryCharges.length === 0 ? <p className="charge-history-message">Nenhuma cobrança encontrada com os filtros selecionados.</p> : null}
         </div>
         {filteredHistoryCharges.length > HISTORY_PAGE_SIZE ? (
           <div className="charge-history-more">

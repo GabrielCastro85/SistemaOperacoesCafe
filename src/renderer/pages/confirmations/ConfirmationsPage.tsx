@@ -814,7 +814,17 @@ export function ConfirmationsPage({ data }: { data: BootstrapData }): JSX.Elemen
             <div className="table-head confirmation-grid"><span>Numero</span><span>Comprador / vendedor</span><span>Data</span><span>Sacas</span><span>Valor</span><span>Status</span><span>Assinatura</span><span>Acoes</span></div>
             {visibleConfirmations.map((item) => {
               const canDelete = item.status === "DRAFT" && !item.confirmationNumber;
-              return <div key={item.id} className="table-row confirmation-grid"><span>{confirmationDisplayNumber(item)}</span><span title={item.counterpartyRole === "SELLER" ? "Vendedor" : item.counterpartyRole === "BUYER" ? "Comprador" : undefined}>{item.counterpartyName ?? "Contraparte não identificada"}</span><span>{formatDateBr(item.confirmationDate)}</span><span>{formatSacks(item.totalQuantitySacksDecimal)}</span><span>{formatCurrencyFromCents(item.totalCommercialAmountCents)}</span><span><StatusBadge status={item.status} /></span><span><StatusBadge status={item.signatureStatus} /></span><span className="actions"><button onClick={() => void openConfirmation(item.id)}>Abrir</button>{canDelete ? <button className="danger-action" onClick={() => void deleteDeal(item.id)}>Excluir</button> : null}</span></div>;
+              const partyLabel = item.counterpartyRole === "SELLER" ? "Vendedor" : item.counterpartyRole === "BUYER" ? "Comprador" : "Comprador / vendedor";
+              return <div key={item.id} className="table-row confirmation-grid">
+                <span data-label="Confirmação">{confirmationDisplayNumber(item)}</span>
+                <span data-label={partyLabel} title={partyLabel}>{item.counterpartyName ?? "Contraparte não identificada"}</span>
+                <span data-label="Data">{formatDateBr(item.confirmationDate)}</span>
+                <span data-label="Sacas">{formatSacks(item.totalQuantitySacksDecimal)}</span>
+                <span data-label="Valor">{formatCurrencyFromCents(item.totalCommercialAmountCents)}</span>
+                <span data-label="Situação"><StatusBadge status={item.status} /></span>
+                <span data-label="Assinatura"><StatusBadge status={item.signatureStatus} /></span>
+                <span className="actions"><button onClick={() => void openConfirmation(item.id)}>Abrir</button>{canDelete ? <button className="danger-action" onClick={() => void deleteDeal(item.id)}>Excluir</button> : null}</span>
+              </div>;
             })}
             {visibleConfirmations.length === 0 ? <EmptyState title="Nenhum fechamento encontrado" description="Ajuste os filtros de empresa ou período para consultar outros fechamentos." /> : null}
           </div>

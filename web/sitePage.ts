@@ -149,8 +149,16 @@ function refresh(): void {
 }
 
 export function startSitePage(): void {
-  let timer = 0;
-  const schedule = () => { window.clearTimeout(timer); timer = window.setTimeout(refresh, 150); };
+  let frame = 0;
+  // A barra reserva espaço acima da página. Atualizá-la no próximo quadro
+  // evita deslocar as abas depois que os controles já foram pintados.
+  const schedule = () => {
+    if (frame) return;
+    frame = window.requestAnimationFrame(() => {
+      frame = 0;
+      refresh();
+    });
+  };
   new MutationObserver(schedule).observe(document.body, { subtree: true, childList: true });
   window.addEventListener("resize", schedule);
   window.addEventListener("hashchange", schedule);

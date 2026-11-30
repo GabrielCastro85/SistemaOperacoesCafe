@@ -40,7 +40,7 @@ function sacksTotal(texts: string[]): string {
   return `${format(Math.round(total * 1000) / 1000, false)} sacas`;
 }
 
-interface Grid { details?: string[][]; headers: string[]; rows: string[][]; build: (cells: string[], count: number) => HTMLElement | null; existing: HTMLElement | null; place: (row: HTMLElement) => void }
+interface Grid { details?: string[][]; headers: string[]; rows: string[][]; build: (cells: string[], count: number) => HTMLElement | null; existing: HTMLElement | null; place: (row: HTMLElement) => void; responsiveCards?: boolean }
 
 function computeTotals(grid: Grid): string[] | null {
   if (grid.rows.length < 2) return null;
@@ -100,6 +100,7 @@ function htmlGrids(): Grid[] {
     const existing = table.querySelector<HTMLElement>(`tfoot.${TOTAL_CLASS}`);
     return [{
       headers: [...headRow.cells].map((cell) => (cell.textContent ?? "").trim()),
+      responsiveCards: table.parentElement?.classList.contains("ui-table-wrap--responsive-cards"),
       rows: [...body.rows].filter((row) => row.offsetParent !== null && row.cells.length === headRow.cells.length).map((row) => [...row.cells].map((cell) => (cell.textContent ?? "").trim())),
       existing,
       build: () => {
@@ -123,9 +124,18 @@ function render(grid: Grid): void {
   const label = `Total · ${grid.rows.length} linhas`;
   if (element.tagName === "TFOOT") {
     const tr = document.createElement("tr");
+    const responsive = grid.responsiveCards;
+    if (responsive) {
+      element.setAttribute("role", "rowgroup");
+      tr.setAttribute("role", "row");
+    }
     totals.forEach((value, index) => {
       const td = document.createElement("td");
       td.textContent = index === 0 ? label : value;
+      if (responsive) {
+        td.setAttribute("role", "cell");
+        if (index > 0 && value) td.dataset.label = grid.headers[index];
+      }
       tr.appendChild(td);
     });
     element.replaceChildren(tr);
@@ -133,6 +143,7 @@ function render(grid: Grid): void {
     element.replaceChildren(...totals.map((value, index) => {
       const span = document.createElement("span");
       span.textContent = index === 0 ? label : value;
+      if (index > 0 && value) span.dataset.label = grid.headers[index];
       return span;
     }));
   }

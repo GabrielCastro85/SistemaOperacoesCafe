@@ -10,6 +10,7 @@ export interface UiTheme {
   colors: {
     primary: string;
     primaryText: string;
+    secondary: string;
     accent: string;
     accentText: string;
     sidebar: string;
@@ -53,6 +54,7 @@ export function buildUiTheme(variant: AppVariant, organization?: Organization | 
     colors: {
       primary,
       primaryText: getReadableTextColor(primary),
+      secondary,
       accent,
       accentText: getReadableTextColor(accent),
       sidebar: isVilla ? "#11100d" : isGrao ? "#073f28" : primary,
@@ -75,6 +77,7 @@ export function themeToCssVariables(theme: UiTheme): CSSProperties {
   return {
     "--color-primary": theme.colors.primary,
     "--color-primary-text": theme.colors.primaryText,
+    "--color-secondary": theme.colors.secondary,
     "--color-accent": theme.colors.accent,
     "--color-accent-text": theme.colors.accentText,
     "--color-sidebar": theme.colors.sidebar,

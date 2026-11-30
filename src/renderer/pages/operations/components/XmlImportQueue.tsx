@@ -49,7 +49,7 @@ export function XmlImportQueue({ pageTab, includeXmlSubfolders, setIncludeXmlSub
                     const party = xmlPartySummary(file, pageTab === "received" ? "INBOUND" : "OUTBOUND");
                     return (
                   <li key={file.token} className={xmlDeferredSelections[file.token] ? "xml-queue-item--deferred" : undefined}>
-                    <button type="button" className={file.token === selectedXmlFile?.token ? "active" : ""} onClick={() => setSelectedXmlToken(file.token)}>
+                    <button type="button" aria-pressed={file.token === selectedXmlFile?.token} className={file.token === selectedXmlFile?.token ? "active" : ""} onClick={() => setSelectedXmlToken(file.token)}>
                       <span className="xml-queue-party"><strong>{party.title}</strong><small>{xmlQueueSummaryLine(file)}</small></span>
                       <StatusBadge status={file.status} />
                       {file.errorMessage ? <small className="xml-queue-file" title={file.errorMessage}>{file.errorMessage}</small> : null}

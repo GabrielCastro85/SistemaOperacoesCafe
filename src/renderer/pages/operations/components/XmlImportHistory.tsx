@@ -15,7 +15,22 @@ export function XmlImportHistory({ jobs, limit, canRevert, onShowMore, onDetail,
 }): JSX.Element {
   return (
     <AdminBlock title="Historico de XML">
-      <div className="table"><div className="table-head xml-history-grid"><span>Data</span><span>Status</span><span>Arquivos</span><span>Notas</span><span>Operacoes</span><span>Sem operacao</span><span>Eventos</span><span>Erros</span><span>Acoes</span></div>{jobs.slice(0, limit).map((job) => <div key={job.id} className="table-row xml-history-grid"><span>{formatDateBr(job.createdAt)}</span><span><StatusBadge status={job.status} /></span><span>{job.totalFiles}</span><span>{job.importedNotes}</span><span>{job.createdOperations}</span><span>{job.itemsWithoutOperation}</span><span>{job.importedEvents}</span><span>{job.errorFiles}</span><span className="row-actions"><button onClick={() => onDetail(job.id)}>Detalhar</button><button className="danger" disabled={!canRevert(job)} onClick={() => onRevert(job.id)}>Excluir/Reverter</button></span></div>)}</div>
+      <div className="table xml-result-table">
+        <div className="table-head xml-history-grid"><span>Data</span><span>Status</span><span>Arquivos</span><span>Notas</span><span>Operações</span><span>Sem operação</span><span>Eventos</span><span>Erros</span><span>Ações</span></div>
+        {jobs.slice(0, limit).map((job) => (
+          <div key={job.id} className="table-row xml-history-grid">
+            <span data-label="Data">{formatDateBr(job.createdAt)}</span>
+            <span data-label="Situação"><StatusBadge status={job.status} /></span>
+            <span data-label="Arquivos">{job.totalFiles}</span>
+            <span data-label="Notas">{job.importedNotes}</span>
+            <span data-label="Operações">{job.createdOperations}</span>
+            <span data-label="Sem operação">{job.itemsWithoutOperation}</span>
+            <span data-label="Eventos">{job.importedEvents}</span>
+            <span data-label="Erros">{job.errorFiles}</span>
+            <span className="row-actions"><button onClick={() => onDetail(job.id)}>Detalhar</button><button className="danger" disabled={!canRevert(job)} onClick={() => onRevert(job.id)}>Excluir/Reverter</button></span>
+          </div>
+        ))}
+      </div>
       {jobs.length > limit ? <div className="toolbar"><button onClick={() => onShowMore()}>Mostrar mais ({jobs.length - limit} restantes)</button></div> : null}
     </AdminBlock>
   );

@@ -7,29 +7,29 @@ export interface DataTableColumn<T> {
   render: (row: T) => ReactNode;
 }
 
-export function DataTable<T>({ columns, rows, getRowKey, emptyLabel = "Nenhum registro encontrado." }: { columns: Array<DataTableColumn<T>>; rows: T[]; getRowKey: (row: T) => string; emptyLabel?: string }): JSX.Element {
+export function DataTable<T>({ columns, rows, getRowKey, emptyLabel = "Nenhum registro encontrado.", responsiveCards = false }: { columns: Array<DataTableColumn<T>>; rows: T[]; getRowKey: (row: T) => string; emptyLabel?: string; responsiveCards?: boolean }): JSX.Element {
   return (
-    <div className="ui-table-wrap">
-      <table className="ui-table">
-        <thead>
-          <tr>
+    <div className={responsiveCards ? "ui-table-wrap ui-table-wrap--responsive-cards" : "ui-table-wrap"}>
+      <table className="ui-table" role={responsiveCards ? "table" : undefined}>
+        <thead role={responsiveCards ? "rowgroup" : undefined}>
+          <tr role={responsiveCards ? "row" : undefined}>
             {columns.map((column) => (
-              <th key={column.key} className={column.align ? `align-${column.align}` : undefined}>
+              <th key={column.key} scope="col" role={responsiveCards ? "columnheader" : undefined} className={column.align ? `align-${column.align}` : undefined}>
                 {column.header}
               </th>
             ))}
           </tr>
         </thead>
-        <tbody>
+        <tbody role={responsiveCards ? "rowgroup" : undefined}>
           {rows.length === 0 ? (
-            <tr>
-              <td colSpan={columns.length}>{emptyLabel}</td>
+            <tr role={responsiveCards ? "row" : undefined}>
+              <td role={responsiveCards ? "cell" : undefined} colSpan={columns.length}>{emptyLabel}</td>
             </tr>
           ) : (
             rows.map((row) => (
-              <tr key={getRowKey(row)}>
+              <tr key={getRowKey(row)} role={responsiveCards ? "row" : undefined}>
                 {columns.map((column) => (
-                  <td key={column.key} className={column.align ? `align-${column.align}` : undefined}>
+                  <td key={column.key} role={responsiveCards ? "cell" : undefined} data-column={responsiveCards ? column.key : undefined} data-label={responsiveCards ? column.header : undefined} className={column.align ? `align-${column.align}` : undefined}>
                     {column.render(row)}
                   </td>
                 ))}
