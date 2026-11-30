@@ -614,10 +614,18 @@ export function ChargesPage({ data }: { data: BootstrapData }): JSX.Element {
     const charge = charges.find((item) => item.id === chargeId);
     return total + (charge?.openAmountCents ?? 0);
   }, 0);
-  const paidOperations = diagnosticOperations.filter((operation) => {
-    const charge = charges.find((item) => item.id === operation.clientChargeId);
-    return Boolean(charge && charge.status === "PAID" && charge.openAmountCents === 0);
-  });
+  // Ordem pedida pelo Gabriel: dia de emissao crescente (dia 1, dia 2...) e,
+  // dentro do mesmo dia, numero da nota crescente.
+  const noteNumberOf = (operation: Operation): number => {
+    const parsed = Number.parseInt(operationDocument(operation)?.documentNumber ?? "", 10);
+    return Number.isFinite(parsed) ? parsed : Number.MAX_SAFE_INTEGER;
+  };
+  const paidOperations = diagnosticOperations
+    .filter((operation) => {
+      const charge = charges.find((item) => item.id === operation.clientChargeId);
+      return Boolean(charge && charge.status === "PAID" && charge.openAmountCents === 0);
+    })
+    .sort((left, right) => left.operationDate.localeCompare(right.operationDate) || noteNumberOf(left) - noteNumberOf(right));
   const paidChargeIds = Array.from(new Set(paidOperations.map((operation) => operation.clientChargeId).filter(Boolean)));
   const paidReceivedCents = paidChargeIds.reduce((total, chargeId) => {
     const charge = charges.find((item) => item.id === chargeId);
