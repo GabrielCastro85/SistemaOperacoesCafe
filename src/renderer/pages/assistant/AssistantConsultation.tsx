@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import type { BusinessPartner, CompanyPeriodNotesResult, FiscalDocument, Operation } from "../../../shared/types/domain";
+import type { BusinessPartner, ClientBillingProfile, CompanyPeriodNotesResult, FiscalDocument, Operation } from "../../../shared/types/domain";
+import { billingPeriodicityLabels } from "../../../shared/utils/billingPeriodicityLabels";
 import { sumDecimalTexts } from "../../../shared/utils/decimal";
 import { formatCnpj, formatCurrencyFromCents, formatDateOnlyBr, formatSacks } from "../../../shared/utils/format";
 import { FormGrid } from "../../components/layout/SectionPrimitives";
@@ -13,7 +14,7 @@ const titles = {
 };
 
 type OperationRow = { operation: Operation; document: FiscalDocument };
-type SalesResult = { rows: OperationRow[]; partnerNames: Map<string, string>; closing: boolean };
+type SalesResult = { rows: OperationRow[]; partnerNames: Map<string, string>; closing: boolean; billingProfiles: Map<string, ClientBillingProfile>; billingProfilesIncomplete: boolean };
 type Result = { label: string } & ({ supplier: CompanyPeriodNotesResult; sourceHref: string } | { sales: SalesResult });
 
 function sumSacks(values: string[]): string {
@@ -59,7 +60,7 @@ function SalesRows({ rows }: { rows: OperationRow[] }): JSX.Element {
 }
 
 function ClosingResult({ result }: { result: SalesResult }): JSX.Element {
-  const [perNote, setPerNote] = useState<string[]>([]);
+  const [perNote, setPerNote] = useState(() => new Set([...result.billingProfiles].filter(([, profile]) => profile.settlesPerNote).map(([id]) => id)));
   const groups = new Map<string, OperationRow[]>();
   for (const row of result.rows) {
     const id = row.operation.responsiblePartnerId;
@@ -67,24 +68,36 @@ function ClosingResult({ result }: { result: SalesResult }): JSX.Element {
     if (group) group.push(row);
     else groups.set(id, [row]);
   }
-  const toReview = result.rows.filter(({ operation }) => !perNote.includes(operation.responsiblePartnerId));
+  const toReview = result.rows.filter(({ operation }) => !perNote.has(operation.responsiblePartnerId));
   return (
     <>
       <p><strong>{toReview.length} operação(ões) a conferir</strong> · {formatCurrencyFromCents(toReview.reduce((sum, { operation }) => sum + operation.serviceAmountCents, 0))} em serviços</p>
       {result.rows.length === 0 && <p>Nenhuma venda sem cobrança vinculada neste período.</p>}
-      <p className="muted">Vendas sem cobrança vinculada. Use a marcação para separar clientes que acertam nota por nota nesta conferência.</p>
+      <p className="muted">Vendas sem cobrança vinculada. O Assistente aplica a forma de cobrança cadastrada. Você pode ajustar a separação para esta conferência.</p>
+      {result.billingProfilesIncomplete && <Alert tone="warning">Algumas formas de cobrança não puderam ser carregadas. Confira esses clientes antes de usar o total.</Alert>}
+      {perNote.size > 0 && <p>{result.rows.length - toReview.length} operação(ões) separada(s) para acerto nota por nota.</p>}
       {Array.from(groups, ([id, rows]) => {
         const label = result.partnerNames.get(id) ?? "Cliente sem nome";
+        const profile = result.billingProfiles.get(id);
+        const cadence = profile ? profile.settlesPerNote ? "Nota por nota" : billingPeriodicityLabels[profile.periodicity] : "Forma de cobrança não definida";
         const missingRates = rows.filter(({ operation }) => operation.appliedRateValueCents === 0 && !operation.rateWasManuallyOverridden).length;
         const pending = rows.filter(({ operation, document }) => document.hasPendingIssues || document.status === "PENDING" || operation.status === "PENDING").length;
         return (
           <div key={id} className="assistant-closing-group">
             <label>
-              <input type="checkbox" checked={perNote.includes(id)} onChange={(event) => setPerNote(event.target.checked ? [...perNote, id] : perNote.filter((item) => item !== id))} />
+              <input type="checkbox" checked={perNote.has(id)} onChange={(event) => {
+                const checked = event.target.checked;
+                setPerNote((current) => {
+                  const next = new Set(current);
+                  if (checked) next.add(id);
+                  else next.delete(id);
+                  return next;
+                });
+              }} />
               {" "} {label} acerta nota por nota
             </label>
             <details>
-              <summary>{label} · {new Set(rows.map(({ document }) => document.id)).size} nota(s){missingRates ? ` · ${missingRates} sem tarifa` : ""}{pending ? ` · ${pending} com pendência` : ""}</summary>
+              <summary>{label} · {cadence} · {new Set(rows.map(({ document }) => document.id)).size} nota(s){missingRates ? ` · ${missingRates} sem tarifa` : ""}{pending ? ` · ${pending} com pendência` : ""}</summary>
               <SalesRows rows={rows} />
               <a href={`#/charges?tab=history&search=${encodeURIComponent(label)}`}>Ver histórico de cobranças</a>
             </details>
@@ -160,7 +173,23 @@ export function AssistantConsultation({ request, organizationId, ownLegalEntityI
         rows.push({ operation, document });
       }
       const partnerNames = new Map(clients.map((client) => [client.id, client.displayName]));
-      setResult({ label: isClient ? `${label} · ${partnerNames.get(partnerId) ?? ""}` : label, sales: { rows, partnerNames, closing } });
+      const billingProfiles = new Map<string, ClientBillingProfile>();
+      let billingProfilesIncomplete = false;
+      if (closing) {
+        const partnerIds = [...new Set(rows.map(({ operation }) => operation.responsiblePartnerId))];
+        const profiles = await Promise.allSettled(partnerIds.map((id) => window.operationsCafe.getBillingProfile(id)));
+        for (const outcome of profiles) {
+          if (outcome.status === "rejected") {
+            billingProfilesIncomplete = true;
+            continue;
+          }
+          const profile = outcome.value;
+          if (profile?.isActive && profile.organizationId === organizationId && (!profile.ownLegalEntityId || profile.ownLegalEntityId === ownLegalEntityId)) {
+            billingProfiles.set(profile.businessPartnerId, profile);
+          }
+        }
+      }
+      setResult({ label: isClient ? `${label} · ${partnerNames.get(partnerId) ?? ""}` : label, sales: { rows, partnerNames, closing, billingProfiles, billingProfilesIncomplete } });
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Não foi possível concluir a consulta.");
     } finally {
