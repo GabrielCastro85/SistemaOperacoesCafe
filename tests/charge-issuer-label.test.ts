@@ -87,6 +87,32 @@ describe("emitente curto na cobranca", () => {
     }
   });
 
+  it("previa interna sem nota em aberto (cliente que paga nota por nota) mostra so' as notas pagas", async () => {
+    const operation = (number: string) => ({
+      operationDateSnapshot: "2026-11-02", fiscalDocumentNumberSnapshot: number, fiscalDocumentSeriesSnapshot: "1", issuerNameSnapshot: "VILLA COFFEE COMERCIO E EXP. LTDA", destinationNameSnapshot: "FRANCA CAFE LTDA",
+      ownLegalEntityNameSnapshot: "VILLA COFFEE COMERCIO E EXP. LTDA", issuerShortLabel: "VILLA MG", productNameSnapshot: "CAFE", operationScopeSnapshot: "INTERNAL", quantitySacksDecimalSnapshot: "430", serviceRateCentsSnapshot: 500,
+      serviceAmountCentsSnapshot: 215000, contractNumberSnapshot: null, billingObservationsSnapshot: null
+    });
+    const charge = (start: string, end: string, paid: number, notes: string | null) => ({ status: paid ? "PAID" : "DRAFT", notes, createdAt: end, issueDate: end, dueDate: end, periodStart: start, periodEnd: end, periodicity: "MONTHLY", openAmountCents: 0, finalAmountCents: paid, subtotalServicesCents: paid, additionsCents: 0, deductionsCents: 0, paidAmountCents: paid });
+    const paidNote = (number: string, day: string) => ({ charge: charge(`2026-11-${day}`, `2026-11-${day}`, 215000, null), operations: [operation(number)], adjustments: [], payments: [{ amountCents: 215000, paymentDate: `2026-11-${day}`, allocatedAt: `2026-11-${day}T12:00:00Z` }] });
+    const input = {
+      organization: { slug: "villa", displayName: "Villa Coffee", appDisplayName: "Villa Coffee Operacoes", logoPath: null },
+      ownLegalEntity: { tradeName: "Villa Coffee Minas Gerais", legalName: "VILLA COFFEE COMERCIO E EXP. LTDA", cnpj: "44963370000523" },
+      client: { displayName: "KATUAI" },
+      detail: { charge: charge("2026-11-01", "2026-11-30", 0, "PREVIA INTERNA"), operations: [], payments: [], adjustments: [] },
+      relatedPaidChargeDetails: [paidNote("839", "04"), paidNote("840", "06")]
+    } as unknown as ChargeDocumentsInput;
+    const draw = vi.spyOn(PDFPage.prototype, "drawText");
+    await buildChargePdf(input);
+    const text = draw.mock.calls.map(([value]) => String(value)).join(" | ");
+    expect(text).toContain("PRÉVIA INTERNA - FECHAMENTO");
+    expect(text).toContain("Notas já pagas no período");
+    expect(text).toContain("TOTAL SACAS: 860 - R$ 5,00/saca");
+    expect(text).toContain("TOTAL JÁ PAGO NO PERÍODO: R$ 4.300,00");
+    expect(text).not.toContain("Nenhuma operação vinculada");
+    expect(text).not.toContain("Notas desta cobrança");
+  });
+
   it("notas ja pagas mostram quanto e quando foi pago; resumo conta as notas; TIPO some quando e tudo igual", async () => {
     const operation = (number: string) => ({
       operationDateSnapshot: "2026-11-02", fiscalDocumentNumberSnapshot: number, fiscalDocumentSeriesSnapshot: "1", issuerNameSnapshot: "VILLA COFFEE COMERCIO E EXP. LTDA", destinationNameSnapshot: "FRANCA CAFE LTDA",

@@ -152,8 +152,11 @@ export async function buildChargePdf(input: ChargeDocumentsInput): Promise<Uint8
   y -= infoHeight + 14;
   const chargeCount = 1;
   const totalOpenCents = detail.charge.openAmountCents;
-  drawSectionTitle(page, detail.charge.openAmountCents > 0 ? "Notas em aberto desta cobrança" : detail.charge.finalAmountCents < 0 ? "Notas desta cobrança" : "Notas desta cobrança (pagas)", margin, y, bold, ink, green);
-  y -= 16;
+  // Previa de controle interno sem nota em aberto (cliente que paga nota por
+  // nota): pula a tabela vazia e comeca pelas notas ja pagas no periodo.
+  const skipEmptyOwnSection = isInternalPreview && detail.operations.length === 0 && detail.adjustments.length === 0 && (input.relatedPaidChargeDetails ?? []).length > 0;
+  if (!skipEmptyOwnSection) drawSectionTitle(page, detail.charge.openAmountCents > 0 ? "Notas em aberto desta cobrança" : detail.charge.finalAmountCents < 0 ? "Notas desta cobrança" : "Notas desta cobrança (pagas)", margin, y, bold, ink, green);
+  if (!skipEmptyOwnSection) y -= 16;
   const sections = summaryImageSections({ ...input, relatedOpenChargeDetails: [] });
   const columns = [
     { title: "DATA NF", x: margin + 8, width: 50 },
@@ -172,7 +175,7 @@ export async function buildChargePdf(input: ChargeDocumentsInput): Promise<Uint8
     columns[3] = { ...columns[3], title: "" };
     columns[2] = { ...columns[2], width: columns[4].x - columns[2].x - 8 };
   }
-  ({ page, y } = drawChargeOperationSectionsPdf(doc, page, sections, detail.adjustments, chargePeriodLabel(charge, true), columns, margin, y, contentWidth, {
+  if (!skipEmptyOwnSection) ({ page, y } = drawChargeOperationSectionsPdf(doc, page, sections, detail.adjustments, chargePeriodLabel(charge, true), columns, margin, y, contentWidth, {
     font,
     bold,
     ink,

@@ -703,6 +703,13 @@ export function ChargesPage({ data }: { data: BootstrapData }): JSX.Element {
   const hasPendingAdjustments = hasPendingManualAdjustments;
   const visibleFinalCents = previewFinalCents;
   const draftDisabledReason = draftGenerationBlockedReason();
+  const previewDisabledReason = !clientId
+    ? "Selecione um cliente/corretor."
+    : !periodStart || !periodEnd || !dueDate
+      ? "Informe inicio, fim e vencimento."
+      : !searchedOperations
+        ? "Clique em 'Buscar operacoes' para carregar as notas do periodo."
+        : null;
   const missingRateOperations = diagnosticOperations.filter((operation) => operation.status === "CONFIRMED" && operation.billingStatus === "UNBILLED" && !isOperationInOpenCharge(operation) && !operation.rateWasManuallyOverridden && (operation.appliedRateValueCents === 0 || operation.serviceAmountCents === 0));
   const missingRateScopes = Array.from(new Set(missingRateOperations.map((operation) => formatOperationScope(operation.operationScope))));
   const detailSacks = detail?.operations.length ? sumDecimalTexts(detail.operations.map((operation) => operation.quantitySacksDecimalSnapshot)) : "0";
@@ -1086,8 +1093,11 @@ export function ChargesPage({ data }: { data: BootstrapData }): JSX.Element {
 
   async function generateInternalPreview(kind: "pdf" | "image"): Promise<void> {
     if (generatingPreview) return;
-    if (!clientId || selectedOperations.length === 0) {
-      setMessage("Selecione o cliente e marque as notas antes de gerar a previa.");
+    // A previa e' o PDF de controle interno: pode sair sem nota em aberto
+    // marcada (cliente que paga nota por nota), mostrando so' as notas pagas,
+    // as cobrancas abertas e a conta-corrente do periodo. Nao fica cobranca.
+    if (previewDisabledReason) {
+      setMessage(previewDisabledReason);
       return;
     }
     if (missingAdjustmentReason) {
@@ -1610,10 +1620,10 @@ export function ChargesPage({ data }: { data: BootstrapData }): JSX.Element {
               {!detail ? (
                 <>
                   <div className="inline-actions">
-                    <button onClick={() => void generateInternalPreview("pdf")} disabled={Boolean(draftDisabledReason) || Boolean(generatingPreview)}>{generatingPreview === "pdf" ? "Gerando PDF..." : "Previa interna PDF"}</button>
-                    <button onClick={() => void generateInternalPreview("image")} disabled={Boolean(draftDisabledReason) || Boolean(generatingPreview)}>{generatingPreview === "image" ? "Gerando imagem..." : "Previa interna imagem"}</button>
+                    <button onClick={() => void generateInternalPreview("pdf")} disabled={Boolean(previewDisabledReason) || Boolean(generatingPreview)}>{generatingPreview === "pdf" ? "Gerando PDF..." : "Previa interna PDF"}</button>
+                    <button onClick={() => void generateInternalPreview("image")} disabled={Boolean(previewDisabledReason) || Boolean(generatingPreview)}>{generatingPreview === "image" ? "Gerando imagem..." : "Previa interna imagem"}</button>
                   </div>
-                  {draftDisabledReason ? <small className="charge-disabled-reason">Previas indisponiveis: {draftDisabledReason}</small> : null}
+                  {previewDisabledReason ? <small className="charge-disabled-reason">Previas indisponiveis: {previewDisabledReason}</small> : <small>Prévia = PDF de controle interno: notas do período, notas já pagas, sacas e lançamentos do cliente. Não cria cobrança.</small>}
                   {generatingPreview ? <small role="status">Preparando o arquivo. A janela para escolher onde salvar aparecera em seguida.</small> : null}
                   <span className="disabled-action-tip" tabIndex={draftDisabledReason ? 0 : -1}>
                     <button className="primary" onClick={() => void createDraft()} disabled={Boolean(draftDisabledReason)}>Preparar cobranca definitiva</button>
