@@ -332,13 +332,19 @@ export function refreshedOperationSnapshots(
   if (document.secondary_responsible_partner_id && text(source.operation_type) === "SALE") {
     return { issuer, destination: nullableText(partners.get(text(source.responsible_partner_id))?.display_name) ?? nullableText(row.destination_name_snapshot) };
   }
-  const linked = partnerEntities.get(text(document.partner_legal_entity_id));
-  if (linked) return { issuer, destination: nullableText(linked.legal_name) ?? nullableText(linked.trade_name) };
   const issuerDocument = digits(issuerParty?.cnpjCpf) || text(document.access_key).slice(6, 20);
   const recipientDocument = digits(recipientParty?.cnpjCpf);
   const ownDocument = digits(own.cnpj);
   const issuerName = partyName(issuerParty);
   const recipientName = partyName(recipientParty);
+  // Venda emitida por outra empresa para a nossa (ex.: FRANCA x VILLA): o
+  // EMITENTE ja mostra a FRANCA, entao a EMPRESA e' a destinataria (VILLA),
+  // e nao a FRANCA de novo pelo cadastro ligado a nota.
+  if (text(source.operation_type) === "SALE" && ownDocument && recipientDocument === ownDocument && issuerDocument && issuerDocument !== ownDocument && recipientName) {
+    return { issuer, destination: recipientName };
+  }
+  const linked = partnerEntities.get(text(document.partner_legal_entity_id));
+  if (linked) return { issuer, destination: nullableText(linked.legal_name) ?? nullableText(linked.trade_name) };
   let destination: string | null;
   if (ownDocument && issuerDocument === ownDocument) destination = recipientName ?? issuerName;
   else if (ownDocument && recipientDocument === ownDocument) destination = issuerName ?? recipientName;

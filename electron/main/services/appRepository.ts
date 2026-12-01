@@ -3969,6 +3969,7 @@ export class AppRepository {
         const ownLegalEntity = this.getLegalEntity(sourceOperation.ownLegalEntityId);
         operation.operationDateSnapshot = document.issueDate;
         const mustRefreshDestination = document.secondaryResponsiblePartnerId
+          || this.isSaleIssuedByThirdPartyToOwn(document, sourceOperation, ownLegalEntity)
           || !operation.destinationNameSnapshot
           || operation.destinationNameSnapshot === operation.ownLegalEntityNameSnapshot;
         if (mustRefreshDestination) {
@@ -6162,7 +6163,18 @@ export class AppRepository {
       return this.fiscalSnapshotPartyName(document, "recipient")
         ?? this.fiscalDocumentCompanyName(document, ownLegalEntity);
     }
+    if (this.isSaleIssuedByThirdPartyToOwn(document, operation, ownLegalEntity)) return this.fiscalSnapshotPartyName(document, "recipient");
     return this.fiscalDocumentCompanyName(document, ownLegalEntity);
+  }
+
+  // Venda emitida por outra empresa para a nossa (ex.: FRANCA x VILLA): o
+  // EMITENTE da cobranca ja mostra a FRANCA, entao a EMPRESA e' a destinataria.
+  private isSaleIssuedByThirdPartyToOwn(document: FiscalDocument, operation: Operation, ownLegalEntity: LegalEntity): boolean {
+    if (operation.operationType !== "SALE") return false;
+    const ownDocument = this.onlyDigits(ownLegalEntity.cnpj);
+    const issuerDocument = this.fiscalSnapshotPartyDocument(document, "issuer") ?? (document.accessKey ? document.accessKey.slice(6, 20) : null);
+    const recipientDocument = this.fiscalSnapshotPartyDocument(document, "recipient");
+    return Boolean(ownDocument && recipientDocument === ownDocument && issuerDocument && issuerDocument !== ownDocument && this.fiscalSnapshotPartyName(document, "recipient"));
   }
 
   private reserveOperationsForCharge(clientChargeId: string, operationIds: string[]): void {
