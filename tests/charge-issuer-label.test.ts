@@ -57,6 +57,36 @@ describe("emitente curto na cobranca", () => {
     expect(buildChargeSummarySvg(input).svg).toContain("VILLA ES");
   });
 
+  it("o TOTAL SACAS do grupo nunca fica sozinho na pagina seguinte", async () => {
+    const operation = (number: number) => ({
+      operationDateSnapshot: "2026-11-04", fiscalDocumentNumberSnapshot: String(number), fiscalDocumentSeriesSnapshot: "1", issuerNameSnapshot: "VILLA COFFEE COMERCIO E EXP. LTDA", destinationNameSnapshot: "CLIENTE LTDA",
+      ownLegalEntityNameSnapshot: "VILLA COFFEE COMERCIO E EXP. LTDA", issuerShortLabel: "VILLA MG", productNameSnapshot: "CAFE", operationScopeSnapshot: "EXTERNAL", quantitySacksDecimalSnapshot: "300", serviceRateCentsSnapshot: 800,
+      serviceAmountCentsSnapshot: 240000, contractNumberSnapshot: null, billingObservationsSnapshot: null
+    });
+    for (let count = 1; count <= 60; count++) {
+      const operations = Array.from({ length: count }, (_, index) => operation(1000 + index));
+      const input = {
+        organization: { slug: "villa", displayName: "Villa Coffee", appDisplayName: "Villa Coffee Operacoes", logoPath: null },
+        ownLegalEntity: { tradeName: "Villa Coffee Minas Gerais", legalName: "VILLA COFFEE COMERCIO E EXP. LTDA", cnpj: "44963370000523" },
+        client: { displayName: "NETO" },
+        detail: { charge: { status: "DRAFT", notes: null, createdAt: "2026-11-30", dueDate: "2026-11-30", periodStart: "2026-11-01", periodEnd: "2026-11-30", periodicity: "MONTHLY", openAmountCents: 0, finalAmountCents: 0, subtotalServicesCents: 0, additionsCents: 0, deductionsCents: 0, paidAmountCents: 0 }, operations, payments: [], adjustments: [] }
+      } as unknown as ChargeDocumentsInput;
+      const draw = vi.spyOn(PDFPage.prototype, "drawText");
+      await buildChargePdf(input);
+      const pages: unknown[] = [];
+      const calls = draw.mock.calls.map(([value], index) => {
+        const context = draw.mock.contexts[index];
+        if (!pages.includes(context)) pages.push(context);
+        return { value: String(value), page: pages.indexOf(context) + 1 };
+      });
+      const lastRow = calls.filter((call) => call.value === String(1000 + count - 1)).at(-1);
+      const total = calls.find((call) => call.value.startsWith("TOTAL SACAS:"));
+      expect(total, `${count} notas`).toBeDefined();
+      expect(total!.page, `${count} notas`).toBe(lastRow!.page);
+      draw.mockRestore();
+    }
+  });
+
   it("notas ja pagas mostram quanto e quando foi pago; resumo conta as notas; TIPO some quando e tudo igual", async () => {
     const operation = (number: string) => ({
       operationDateSnapshot: "2026-11-02", fiscalDocumentNumberSnapshot: number, fiscalDocumentSeriesSnapshot: "1", issuerNameSnapshot: "VILLA COFFEE COMERCIO E EXP. LTDA", destinationNameSnapshot: "FRANCA CAFE LTDA",

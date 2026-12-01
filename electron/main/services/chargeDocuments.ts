@@ -415,10 +415,14 @@ function drawChargeOperationSectionsPdf(
     currentPage.drawText(truncate(`${section.title}${sectionTitleSuffix}`, style.bold, 6.8, contentWidth - 20), { x: margin + 10, y: cursorY - 1, size: 6.8, font: style.bold, color: style.ink });
     cursorY -= 13;
 
-    section.rows.forEach((row) => {
+    section.rows.forEach((row, rowIndex) => {
       const item = row.operation;
       const contract = contractLines(item.contractNumberSnapshot, item.billingObservationsSnapshot);
-      ensureSpace(18 + Math.min(contract.length, 8) * 11);
+      // A ultima nota do grupo vai junto com a linha "TOTAL SACAS ... R$/saca":
+      // sem isso o total podia ficar sozinho no topo da pagina seguinte.
+      const isLastRow = rowIndex === section.rows.length - 1;
+      const rowHeight = isLastRow && contract.length <= 8 ? 14 + contract.length * 11 + 18 : 18 + Math.min(contract.length, 8) * 11;
+      ensureSpace(rowHeight);
       const companyName = chargeOperationCompanyName(item);
       const brandColors = chargeBrandPdfColors(item.issuerNameSnapshot || item.ownLegalEntityNameSnapshot);
       if (brandColors) {
