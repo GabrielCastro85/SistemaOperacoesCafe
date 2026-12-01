@@ -2531,8 +2531,14 @@ export class AppRepository {
     if (searchDigits.length < 8 && searchName.length < 3) throw new Error("Digite pelo menos 3 letras do nome ou 8 numeros do CNPJ.");
     if (!/^\d{4}-\d{2}-\d{2}$/.test(input.periodStart) || !/^\d{4}-\d{2}-\d{2}$/.test(input.periodEnd) || input.periodStart > input.periodEnd) throw new Error("Informe um periodo valido.");
     if (input.organizationId) this.assertOrganizationWritable(input.organizationId);
-    const operations = this.listOperations({ organizationId: input.organizationId ?? undefined, ownLegalEntityId: input.ownLegalEntityId ?? undefined, periodStart: input.periodStart, periodEnd: input.periodEnd, status: "all" })
-      .filter((operation) => operation.status !== "CANCELED");
+    // Nota de terceiro para terceiro (ex.: PRIME -> MASSIMO ZANETE) fica gravada
+    // com o cadastro do proprio terceiro no lugar da "nossa empresa": no filtro
+    // "so a empresa em que estou operando" ela entra junto, desde que seja do
+    // mesmo grupo (Villa ou Grao).
+    const thirdPartyEntityIds = new Set(this.listLegalEntities({ status: "all" }).filter((entity) => this.isThirdPartyLegalEntity(entity)).map((entity) => entity.id));
+    const operations = this.listOperations({ organizationId: input.organizationId ?? undefined, periodStart: input.periodStart, periodEnd: input.periodEnd, status: "all" })
+      .filter((operation) => operation.status !== "CANCELED")
+      .filter((operation) => !input.ownLegalEntityId || operation.ownLegalEntityId === input.ownLegalEntityId || thirdPartyEntityIds.has(operation.ownLegalEntityId));
     const byDocument = new Map<string, Operation[]>();
     for (const operation of operations) byDocument.set(operation.fiscalDocumentId, [...(byDocument.get(operation.fiscalDocumentId) ?? []), operation]);
     const ids = [...byDocument.keys()];
@@ -2571,7 +2577,10 @@ export class AppRepository {
     const ownLabels = new Map<string, string>();
     const ownLabel = (id: string): string => {
       if (!ownLabels.has(id)) {
-        try { ownLabels.set(id, ownEntityShortLabel(this.getLegalEntity(id))); } catch { ownLabels.set(id, "-"); }
+        try {
+          const entity = this.getLegalEntity(id);
+          ownLabels.set(id, this.isThirdPartyLegalEntity(entity) ? "Terceiro" : ownEntityShortLabel(entity));
+        } catch { ownLabels.set(id, "-"); }
       }
       return ownLabels.get(id)!;
     };

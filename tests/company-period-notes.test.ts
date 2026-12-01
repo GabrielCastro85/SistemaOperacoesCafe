@@ -42,6 +42,11 @@ describe("Notas por fornecedor", () => {
     note("900", "2026-11-20", "40", 400000, villa, PRIME, "SALE"); // Villa -> PRIME: saida, fica fora
     note("501", "2026-11-21", "70", 700000, PRIME, villa, "PURCHASE"); // entrada de outro dia
     note("503", "2026-11-20", "55", 550000, PRIME, { legalName: "MASSIMO ZANETE CAFE LTDA", cnpjCpf: "55666777000188" }, "SALE"); // PRIME -> MASSIMO: outras empresas
+    // Como no sistema: nota de terceiro para terceiro fica com o cadastro do terceiro (TERC-XML) no lugar da nossa empresa.
+    const primeEntity = (repo as unknown as { getOrCreateThirdPartyLegalEntityFromXml: (organizationId: string, party: unknown, fallbackOwn: unknown) => { id: string } })
+      .getOrCreateThirdPartyLegalEntityFromXml(villaId, PRIME, repo.listLegalEntities({ status: "all" }).find((entity) => entity.id === villaMgId));
+    db.prepare("UPDATE fiscal_documents SET own_legal_entity_id = ? WHERE document_number = '503'").run(primeEntity.id);
+    db.prepare("UPDATE operations SET own_legal_entity_id = ? WHERE fiscal_document_id = (SELECT id FROM fiscal_documents WHERE document_number = '503')").run(primeEntity.id);
 
     const day = repo.listCompanyPeriodNotes({ organizationId: villaId, ownLegalEntityId: villaMgId, search: "prime", periodStart: "2026-11-20", periodEnd: "2026-11-20" });
     expect(day.rows.map((row) => [row.documentNumber, row.toOwnCompany, row.operationLabel, row.scopeLabel, row.sacksDecimal, row.totalAmountCents])).toEqual([
@@ -55,6 +60,7 @@ describe("Notas por fornecedor", () => {
       toOthers: { documents: 1, sacksDecimal: "55", totalAmountCents: 550000 }
     });
     expect(day.rows[2].recipientLabel).toBe("MASSIMO ZANETE");
+    expect(day.rows.map((row) => row.ownEntityLabel)).toEqual(["VILLA MG", "VILLA MG", "Terceiro"]);
     expect(day.matchedNames).toEqual([PRIME.legalName]);
     expect([day.rows[0].issuerLabel, day.rows[0].recipientLabel]).toEqual(["PRIME COFFEE", "VILLA MG"]);
 
