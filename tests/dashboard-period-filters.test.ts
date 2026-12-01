@@ -72,6 +72,27 @@ afterEach(() => {
 });
 
 describe("filtros de periodo e cliente do Dashboard", () => {
+  it("sacas vendidas somam so' notas emitidas pela Villa/Grao: fora nota de terceiro e copia manual", async () => {
+    const { repo, db, productId, partnerAId, partnerBId } = await setup();
+    const ownCnpj = repo.listLegalEntities({ status: "all" }).find((entity) => entity.id === ownLegalEntityId)!.cnpj!.replace(/D/g, "");
+    const key = (cnpj: string, number: string) => `312612${cnpj}55001${number.padStart(9, "0")}1123456780`;
+    const sale = (partnerId: string, number: string, accessKey: string | null, sacks: string) => {
+      const doc = repo.createFiscalDocument({ ...sampleDocument(partnerId, number, "2026-12-01"), accessKey });
+      const item = repo.addFiscalDocumentItem({ fiscalDocumentId: doc.document.id, productId, description: "Cafe", quantity: sacks, unit: "SACK", unitPriceDecimal: "100", totalAmountCents: 100000, sacksQuantity: sacks });
+      repo.addOperation({ fiscalDocumentId: doc.document.id, fiscalDocumentItemId: item.id, ownLegalEntityId, responsiblePartnerId: partnerId, productId, operationType: "SALE", operationScope: "EXTERNAL", operationDate: "2026-12-01", quantitySacks: sacks, manualRateValueCents: null, manualOverrideReason: null, notes: null });
+      repo.confirmFiscalDocument(doc.document.id);
+    };
+    sale(partnerAId, "700", key(ownCnpj, "700"), "10"); // emitida pela Villa MG
+    sale(partnerAId, "164", key("70286146000120", "164"), "20"); // emitida por terceiro
+    sale(partnerBId, "700", null, "30"); // copia manual da NF 700 para outro cliente
+    sale(partnerAId, "800", null, "40"); // nota manual propria, sem copia com chave
+    const indicators = repo.getOperationalIndicators({ organizationId: villaId, ownLegalEntityId, periodStart: "2026-12-01", periodEnd: "2026-12-01" });
+    expect(indicators.sacksDecimal).toBe("50");
+    expect(indicators.serviceAmountCents).toBe(50000);
+    expect(repo.getMonthlyOperationTotals(villaId, 2026, ownLegalEntityId)[11]).toMatchObject({ sacksDecimal: "50", amountCents: 50000, operationCount: 4 });
+    db.close();
+  });
+
   it("soma no card bruto servicos cobrados e nao cobrados de todas as empresas", async () => {
     const { repo, db, productId, partnerAId } = await setup();
     const villaDoc = repo.createFiscalDocument(sampleDocument(partnerAId, "490", "2026-06-10"));

@@ -2456,7 +2456,9 @@ export class AppRepository {
       operations: operations.length,
       // O card principal representa o volume vendido. Compras aparecem nos
       // fluxos proprios, mas nao devem aumentar o total comercial de sacas.
-      sacksDecimal: activeSales.length ? sumDecimalTexts(activeSales.map((operation) => operation.quantitySacks)) : "0",
+      // So' notas emitidas pela Villa ou pela Grao: nota de terceiro (triangulada,
+      // externa) e copia manual sem emitente nao somam sacas vendidas.
+      sacksDecimal: this.sumOwnIssuedSacks(activeSales),
       fiscalAmountCents: activeDocs.reduce((sum, doc) => sum + doc.totalAmountCents, 0),
       // So' soma o lado de venda -- serviceAmountCents de uma operacao de
       // COMPRA guarda o que devemos ao fornecedor, nao receita de comissao;
@@ -2519,14 +2521,14 @@ export class AppRepository {
     this.assertOrganizationWritable(organizationId);
     this.refreshOperationServiceRates({ organizationId, ownLegalEntityId: ownLegalEntityId ?? undefined, periodStart: `${year}-01-01`, periodEnd: `${year}-12-31` });
     const rows = this.withoutCanceledDocuments(this.listOperations({ organizationId, ownLegalEntityId: ownLegalEntityId ?? undefined, status: "CONFIRMED", periodStart: `${year}-01-01`, periodEnd: `${year}-12-31` }))
-      .filter((operation) => operation.operationType !== "PURCHASE")
-      .map((operation) => ({ operationDate: operation.operationDate, sacks: operation.quantitySacks, amountCents: operation.serviceAmountCents }));
+      .filter((operation) => operation.operationType !== "PURCHASE");
+    const ownIssued = this.ownIssuedDocumentIds(rows);
     const byMonth = new Map<number, { sacks: string[]; amountCents: number; count: number }>();
     for (const row of rows) {
       const month = Number(row.operationDate.slice(5, 7));
       const bucket = byMonth.get(month) ?? { sacks: [], amountCents: 0, count: 0 };
-      bucket.sacks.push(row.sacks);
-      bucket.amountCents += row.amountCents;
+      if (ownIssued.has(row.fiscalDocumentId)) bucket.sacks.push(row.quantitySacks);
+      bucket.amountCents += row.serviceAmountCents;
       bucket.count += 1;
       byMonth.set(month, bucket);
     }
@@ -8814,6 +8816,51 @@ export class AppRepository {
 
   // A sincronizacao entre computadores pode deixar a operacao ativa numa nota ja
   // cancelada (cada linha sincroniza sozinha). Vale o status da nota nos totais.
+  // Notas cujo emitente e' uma empresa propria (Villa ou Grao): CNPJ do emitente
+  // no XML guardado ou, sem ele, o CNPJ dentro da chave de acesso. Nota de
+  // terceiro fica de fora. Nota manual sem emitente conta como propria, menos
+  // quando e' copia (ex.: nota da Villa lancada tambem para outro cliente): ja
+  // existe, na mesma empresa, uma nota com chave e o mesmo numero.
+  private ownIssuedDocumentIds(operations: Operation[]): Set<string> {
+    const ids = [...new Set(operations.map((operation) => operation.fiscalDocumentId))];
+    if (!ids.length) return new Set();
+    const ownCnpjs = new Set(this.listLegalEntities({ status: "all" })
+      .filter((entity) => !this.isThirdPartyLegalEntity(entity))
+      .map((entity) => this.onlyDigits(entity.cnpj ?? ""))
+      .filter(Boolean));
+    const own = new Set<string>();
+    for (let index = 0; index < ids.length; index += 500) {
+      const chunk = ids.slice(index, index + 500);
+      const rows = this.db.prepare(`
+        SELECT d.id, d.access_key, d.fiscal_snapshot_json,
+          EXISTS (
+            SELECT 1 FROM fiscal_documents original
+            WHERE original.id <> d.id AND original.own_legal_entity_id = d.own_legal_entity_id
+              AND original.document_number = d.document_number AND original.access_key IS NOT NULL
+          ) AS has_keyed_original
+        FROM fiscal_documents d WHERE d.id IN (${chunk.map(() => "?").join(",")})
+      `).all(...chunk) as Array<{ id: string; access_key: string | null; fiscal_snapshot_json: string | null; has_keyed_original: number | boolean }>;
+      for (const row of rows) {
+        let issuerCnpj = "";
+        try {
+          const snapshot = row.fiscal_snapshot_json ? JSON.parse(row.fiscal_snapshot_json) as { issuer?: { cnpjCpf?: unknown } } : null;
+          issuerCnpj = this.onlyDigits(String(snapshot?.issuer?.cnpjCpf ?? ""));
+        } catch {
+          issuerCnpj = "";
+        }
+        if (!issuerCnpj) issuerCnpj = this.issuerCnpjFromAccessKey(row.access_key) ?? "";
+        if (issuerCnpj ? ownCnpjs.has(issuerCnpj) : !Number(row.has_keyed_original)) own.add(row.id);
+      }
+    }
+    return own;
+  }
+
+  private sumOwnIssuedSacks(operations: Operation[]): string {
+    const own = this.ownIssuedDocumentIds(operations);
+    const sacks = operations.filter((operation) => own.has(operation.fiscalDocumentId)).map((operation) => operation.quantitySacks);
+    return sacks.length ? sumDecimalTexts(sacks) : "0";
+  }
+
   private withoutCanceledDocuments(operations: Operation[]): Operation[] {
     const canceled = new Set((this.db.prepare("SELECT id FROM fiscal_documents WHERE status = 'CANCELED'").all() as Array<{ id: string }>).map((row) => row.id));
     return operations.filter((operation) => !canceled.has(operation.fiscalDocumentId));
