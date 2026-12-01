@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Alert, Button, Card, PageHeader, Textarea } from "../../design-system";
 
+import { AssistantFinance, financeQuestion, type FinanceRequest } from "./AssistantFinance";
 import { AssistantConsultation } from "./AssistantConsultation";
 import { consultationFromQuestion, type ConsultationRequest } from "./consultationPeriod";
 
@@ -53,11 +54,11 @@ export function AssistantPage({ organizationId, ownLegalEntityId, companyName, o
   companyName: string;
   openClosing: boolean;
 }): JSX.Element {
-  const [consultation, setConsultation] = useState<ConsultationRequest | null>(openClosing ? { kind: "closing" } : null);
+  const [consultation, setConsultation] = useState<ConsultationRequest | FinanceRequest | null>(openClosing ? { kind: "closing" } : null);
   const [consultationVersion, setConsultationVersion] = useState(0);
   const consultationRef = useRef<HTMLDivElement>(null);
 
-  function openConsultation(request: ConsultationRequest): void {
+  function openConsultation(request: ConsultationRequest | FinanceRequest): void {
     setConsultation(request);
     setConsultationVersion((version) => version + 1);
   }
@@ -82,7 +83,7 @@ export function AssistantPage({ organizationId, ownLegalEntityId, companyName, o
   async function send(text = question, options?: { retry?: boolean }): Promise<void> {
     const clean = text.trim();
     if (!organizationId || clean.length < 2 || loading) return;
-    const directRequest = consultationFromQuestion(clean);
+    const directRequest = financeQuestion(clean) ?? consultationFromQuestion(clean);
     if (directRequest) {
       setQuestion("");
       setError(null);
@@ -122,11 +123,17 @@ export function AssistantPage({ organizationId, ownLegalEntityId, companyName, o
           <Button onClick={() => openConsultation({ kind: "closing" })}>Conferir fechamento</Button>
           <Button onClick={() => openConsultation({ kind: "client" })}>Sacas por cliente</Button>
           <Button onClick={() => openConsultation({ kind: "supplier" })}>Sacas por fornecedor</Button>
+          <Button onClick={() => openConsultation({ kind: "due" })}>Vencimentos da semana</Button>
+          <Button onClick={() => openConsultation({ kind: "balance" })}>Cobranças em aberto por cliente</Button>
         </div>
       </Card>
       {consultation && (
         <div ref={consultationRef} tabIndex={-1}>
-          <AssistantConsultation key={consultationVersion} request={consultation} organizationId={organizationId} ownLegalEntityId={ownLegalEntityId} companyName={companyName} />
+          {consultation.kind === "due" || consultation.kind === "balance" ? (
+            <AssistantFinance key={consultationVersion} request={consultation} organizationId={organizationId} ownLegalEntityId={ownLegalEntityId} companyName={companyName} />
+          ) : (
+            <AssistantConsultation key={consultationVersion} request={consultation} organizationId={organizationId} ownLegalEntityId={ownLegalEntityId} companyName={companyName} />
+          )}
         </div>
       )}
       <div className="assistant-layout">

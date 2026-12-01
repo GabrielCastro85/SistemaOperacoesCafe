@@ -200,7 +200,7 @@ export function AssistantConsultation({ request, organizationId, ownLegalEntityI
   return (
     <Card title={titles[request.kind]}>
       <form onSubmit={(event) => { event.preventDefault(); void consult(); }}>
-        {request.asksForOrders && <Alert tone="info">A consulta disponível soma as sacas das notas registradas. A quantidade pedida depende de registros de pedidos.</Alert>}
+        {request.asksForOrders && <Alert tone="info">O Assistente ainda não tem uma fonte de pedidos de fornecedores. Você pode consultar as sacas das notas registradas para esse fornecedor.</Alert>}
         <FormGrid>
           <Input type="month" label="Mês" value={month} onChange={(event) => setMonth(event.target.value)} required disabled={loading} />
           {isSupplier && <Input label="Fornecedor" placeholder="Nome ou CNPJ do emitente" value={name} onChange={(event) => setName(event.target.value)} required minLength={3} disabled={loading} />}
