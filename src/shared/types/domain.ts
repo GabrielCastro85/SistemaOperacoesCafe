@@ -2049,6 +2049,15 @@ export interface TransferReconciliationClientBalance {
   openReconciliations: number;
 }
 
+// Nota da busca da Vulpe marcada "Nao cadastrar esta nota nem mostrar novamente".
+export interface SkippedXmlNote {
+  accessKey: string;
+  originalFileName: string;
+  issueDate: string | null;
+  skippedAt: string;
+  extractedData: Record<string, unknown> | null;
+}
+
 // Tela "Notas de entrada": notas que um fornecedor emitiu num periodo, para a
 // Villa/Grao ou para outras empresas.
 export interface CompanyPeriodNoteRow {

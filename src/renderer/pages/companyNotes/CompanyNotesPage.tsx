@@ -35,13 +35,31 @@ function csvCell(value: string | number): string {
   return /[";\n]/.test(text) ? `"${text.replace(/"/g, "\"\"")}"` : text;
 }
 
+// Card de um tipo (Interno / Externo) dentro do bloco: sacas, notas e valor.
+function ScopeCard({ label, rows }: { label: string; rows: CompanyPeriodNoteRow[] }): JSX.Element {
+  const total = sumRows(rows);
+  return (
+    <article className={`company-notes__card company-notes__card--scope company-notes__card--${label === "Interno" ? "internal" : "external"}`}>
+      <span>Sacas {label === "Interno" ? "internas" : label === "Externo" ? "externas" : "interno/externo"}</span>
+      <strong>{formatSacks(total.sacksDecimal)}</strong>
+      <small>{total.documents} nota(s) · {formatCurrencyFromCents(total.totalAmountCents)}</small>
+    </article>
+  );
+}
+
 function NotesGroup({ title, rows, total, emptyLabel }: { title: string; rows: CompanyPeriodNoteRow[]; total: CompanyPeriodNotesTotal; emptyLabel: string }): JSX.Element {
+  const internal = rows.filter((row) => row.scopeLabel === "Interno");
+  const external = rows.filter((row) => row.scopeLabel === "Externo");
+  const mixed = rows.filter((row) => row.scopeLabel === "Interno/Externo");
   return (
     <AdminBlock title={title}>
       {rows.length ? (
         <>
           <div className="company-notes__cards">
-            <article className="company-notes__card"><span>Quantidade de sacas</span><strong>{formatSacks(total.sacksDecimal)}</strong><small>{total.documents} nota(s)</small></article>
+            <article className="company-notes__card company-notes__card--total"><span>Total de sacas</span><strong>{formatSacks(total.sacksDecimal)}</strong><small>{total.documents} nota(s)</small></article>
+            <ScopeCard label="Interno" rows={internal} />
+            <ScopeCard label="Externo" rows={external} />
+            {mixed.length ? <ScopeCard label="Interno/Externo" rows={mixed} /> : null}
             <article className="company-notes__card"><span>Valor total das notas</span><strong>{formatCurrencyFromCents(total.totalAmountCents)}</strong><small>{total.documents} nota(s)</small></article>
           </div>
           <div className="ui-table-wrap company-notes__table">
@@ -95,6 +113,8 @@ export function CompanyNotesPage({ data }: { data: BootstrapData }): JSX.Element
   const [result, setResult] = useState<CompanyPeriodNotesResult | null>(null);
   // Unidade do fornecedor (CNPJ emitente): "" = todas (ex.: PRIME COFFEE MG e SP).
   const [unitCnpj, setUnitCnpj] = useState("");
+  // Tipo da nota (controle de internas x externas): "" = todos.
+  const [scopeFilter, setScopeFilter] = useState<"" | "Interno" | "Externo">("");
   const [searchedLabel, setSearchedLabel] = useState("");
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState("");
@@ -113,6 +133,7 @@ export function CompanyNotesPage({ data }: { data: BootstrapData }): JSX.Element
       });
       setResult(next);
       setUnitCnpj("");
+      setScopeFilter("");
       setSearchedLabel(`${search.trim()} · ${periodStart === periodEnd ? formatDateBr(periodStart) : `${formatDateBr(periodStart)} a ${formatDateBr(periodEnd)}`} · ${scope === "CURRENT" ? ownLegalEntity?.tradeName ?? "empresa atual" : "todas as empresas"}`);
       if (!next.rows.length) setMessage("Nenhuma nota emitida por essa empresa no período.");
     } catch (error) {
@@ -123,7 +144,10 @@ export function CompanyNotesPage({ data }: { data: BootstrapData }): JSX.Element
     }
   }
 
-  const visibleRows = useMemo(() => (result?.rows ?? []).filter((row) => !unitCnpj || row.issuerCnpj === unitCnpj), [result, unitCnpj]);
+  const visibleRows = useMemo(() => (result?.rows ?? [])
+    .filter((row) => !unitCnpj || row.issuerCnpj === unitCnpj)
+    .filter((row) => !scopeFilter || row.scopeLabel === scopeFilter), [result, unitCnpj, scopeFilter]);
+  const unitRows = (result?.rows ?? []).filter((row) => !unitCnpj || row.issuerCnpj === unitCnpj);
   const ownRows = visibleRows.filter((row) => row.toOwnCompany);
   const otherRows = visibleRows.filter((row) => !row.toOwnCompany);
 
@@ -131,7 +155,7 @@ export function CompanyNotesPage({ data }: { data: BootstrapData }): JSX.Element
     if (!visibleRows.length) return;
     const header = ["Grupo", "Data", "NF", "Emitente", "CNPJ emitente", "Destinatario", "Nossa empresa", "Cliente/corretor", "Operacao", "Tipo", "Produto", "Sacas", "Valor da nota"];
     const lines = [...visibleRows].sort((left, right) => Number(right.toOwnCompany) - Number(left.toOwnCompany)).map((row) => [
-      row.toOwnCompany ? "Para Villa/Grao" : "Para outras empresas", formatDateBr(row.issueDate), row.documentNumber, row.issuerLabel ?? row.issuerName ?? "", row.issuerCnpj ? formatCnpj(row.issuerCnpj) : "", row.recipientName ?? "", row.ownEntityLabel,
+      row.toOwnCompany ? "Destinatario Villa/Grao" : "Servico terceirizado", formatDateBr(row.issueDate), row.documentNumber, row.issuerLabel ?? row.issuerName ?? "", row.issuerCnpj ? formatCnpj(row.issuerCnpj) : "", row.recipientName ?? "", row.ownEntityLabel,
       row.responsiblePartnerName ?? "", row.operationLabel, row.scopeLabel, row.productNames.join(", "), formatSacks(row.sacksDecimal),
       (row.totalAmountCents / 100).toFixed(2).replace(".", ",")
     ].map(csvCell).join(";"));
@@ -139,7 +163,7 @@ export function CompanyNotesPage({ data }: { data: BootstrapData }): JSX.Element
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.download = `Notas ${search.trim() || "fornecedor"} ${periodStart} a ${periodEnd}.csv`;
+    link.download = `Notas ${search.trim() || "fornecedor"}${scopeFilter ? ` ${scopeFilter.toLowerCase()}` : ""} ${periodStart} a ${periodEnd}.csv`;
     document.body.appendChild(link);
     link.click();
     link.remove();
@@ -148,7 +172,7 @@ export function CompanyNotesPage({ data }: { data: BootstrapData }): JSX.Element
 
   return (
     <section className="content-section settings company-notes">
-      <PageHeader eyebrow="Operações" title="Notas por fornecedor" description="Escolha o fornecedor e o período: veja as notas que ele emitiu para a Villa ou a Grão e para outras empresas, com sacas e valor de cada uma." />
+      <PageHeader eyebrow="Operações" title="Notas por fornecedor" description="Escolha o fornecedor e o período: veja as notas que ele emitiu para a Villa ou a Grão e as de serviços terceirizados, com sacas internas, externas e valor." />
 
       <AdminBlock title="Busca">
         <form className="company-notes__filters" onSubmit={(event) => { event.preventDefault(); void find(); }}>
@@ -180,12 +204,20 @@ export function CompanyNotesPage({ data }: { data: BootstrapData }): JSX.Element
             ))}
           </div>
         ) : null}
+        {result && result.rows.length ? (
+          <div className="company-notes__units" role="group" aria-label="Tipo da nota">
+            <span>Tipo:</span>
+            <button type="button" className={!scopeFilter ? "active" : ""} onClick={() => setScopeFilter("")}>Todos ({unitRows.length})</button>
+            <button type="button" className={scopeFilter === "Interno" ? "active" : ""} onClick={() => setScopeFilter("Interno")}>Interno ({unitRows.filter((row) => row.scopeLabel === "Interno").length})</button>
+            <button type="button" className={scopeFilter === "Externo" ? "active" : ""} onClick={() => setScopeFilter("Externo")}>Externo ({unitRows.filter((row) => row.scopeLabel === "Externo").length})</button>
+          </div>
+        ) : null}
       </AdminBlock>
 
       {result && result.rows.length ? (
         <>
-          <NotesGroup title="Para a Villa / Grão (entrada)" rows={ownRows} total={sumRows(ownRows)} emptyLabel="Nenhuma nota desse fornecedor (ou dessa unidade) para a Villa ou a Grão no período." />
-          <NotesGroup title="Para outras empresas" rows={otherRows} total={sumRows(otherRows)} emptyLabel="Nenhuma nota desse fornecedor (ou dessa unidade) para outras empresas no período." />
+          <NotesGroup title="Destinatário Villa / Grão" rows={ownRows} total={sumRows(ownRows)} emptyLabel="Nenhuma nota desse fornecedor (ou dessa unidade) para a Villa ou a Grão no período." />
+          <NotesGroup title="Serviços terceirizados (para outras empresas)" rows={otherRows} total={sumRows(otherRows)} emptyLabel="Nenhuma nota desse fornecedor (ou dessa unidade) para outras empresas no período." />
         </>
       ) : !result ? (
         <EmptyState title="Escolha o fornecedor e o período" description="Digite o nome ou o CNPJ do fornecedor, as datas e clique em Buscar notas." />

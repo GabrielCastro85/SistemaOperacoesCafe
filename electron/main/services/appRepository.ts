@@ -165,7 +165,8 @@ import type {
   Organization,
   OrganizationListItem,
   CompanyPeriodNoteRow,
-  CompanyPeriodNotesResult
+  CompanyPeriodNotesResult,
+  SkippedXmlNote
 } from "../../../src/shared/types/domain.js";
 import { formatCurrencyFromCents, isValidCnpj } from "../../../src/shared/utils/format.js";
 import { CHARGE_BANK_FIELD_LABELS } from "../../../src/shared/utils/chargeBankDetails.js";
@@ -3028,6 +3029,51 @@ export class AppRepository {
   }
 
   // Ignorar por enquanto: a nota fica fora da importacao, mas nao vira ignorada de forma permanente.
+  // Notas da busca da Vulpe marcadas "Nao cadastrar esta nota nem mostrar
+  // novamente" (acrescimo, compra de produtor...), uma por chave, para a lista
+  // com o botao "Voltar a mostrar". Filtra pela data de emissao da nota.
+  listSkippedXmlNotes(input: { organizationId: string; periodStart?: string | null; periodEnd?: string | null }): SkippedXmlNote[] {
+    this.assertOrganizationWritable(input.organizationId);
+    const rows = this.db.prepare(`
+      SELECT f.access_key, f.original_file_name, f.extracted_data_json, f.updated_at
+      FROM xml_import_files f JOIN xml_import_jobs j ON j.id = f.import_job_id
+      WHERE j.organization_id = ? AND f.status = 'SKIPPED' AND f.access_key IS NOT NULL
+        AND json_extract(f.resolution_data_json, '$.ignore') = 1
+      ORDER BY f.updated_at DESC
+    `).all(input.organizationId) as Array<{ access_key: string; original_file_name: string; extracted_data_json: string | null; updated_at: string }>;
+    const byKey = new Map<string, SkippedXmlNote>();
+    for (const row of rows) {
+      if (byKey.has(row.access_key)) continue;
+      let extracted: Record<string, unknown> | null = null;
+      try { extracted = row.extracted_data_json ? JSON.parse(row.extracted_data_json) as Record<string, unknown> : null; } catch { extracted = null; }
+      const issueDate = String(extracted?.issuedAt ?? "").slice(0, 10) || null;
+      if (input.periodStart && (!issueDate || issueDate < input.periodStart)) continue;
+      if (input.periodEnd && (!issueDate || issueDate > input.periodEnd)) continue;
+      byKey.set(row.access_key, { accessKey: row.access_key, originalFileName: row.original_file_name, issueDate, skippedAt: row.updated_at, extractedData: extracted });
+    }
+    return [...byKey.values()].sort((left, right) => String(left.issueDate).localeCompare(String(right.issueDate)) || left.accessKey.localeCompare(right.accessKey));
+  }
+
+  // "Voltar a mostrar": tira a marca de "nao cadastrar" desta chave neste banco
+  // (o arquivo do coletor volta a ficar pendente no servidor, ver handlers).
+  restoreSkippedXmlNote(accessKey: string): { restored: number } {
+    const key = this.onlyDigits(accessKey);
+    if (key.length !== 44) throw new Error("Chave de acesso invalida.");
+    const rows = this.db.prepare(`
+      SELECT f.id, f.resolution_data_json, j.organization_id
+      FROM xml_import_files f JOIN xml_import_jobs j ON j.id = f.import_job_id
+      WHERE f.access_key = ? AND f.status = 'SKIPPED' AND json_extract(f.resolution_data_json, '$.ignore') = 1
+    `).all(key) as Array<{ id: string; resolution_data_json: string | null; organization_id: string }>;
+    const now = new Date().toISOString();
+    for (const row of rows) {
+      this.assertOrganizationWritable(row.organization_id);
+      const current = row.resolution_data_json ? JSON.parse(row.resolution_data_json) as Record<string, unknown> : {};
+      this.db.prepare("UPDATE xml_import_files SET resolution_data_json = ?, updated_at = ? WHERE id = ?")
+        .run(JSON.stringify({ ...current, ignore: false, restoredAt: now }), now, row.id);
+    }
+    return { restored: rows.length };
+  }
+
   setXmlImportFileDeferred(jobId: string, fileId: string, deferred: boolean): { job: XmlImportJob; files: XmlImportFile[] } {
     this.getXmlImportJob(jobId);
     const row = this.db.prepare("SELECT status, resolution_data_json FROM xml_import_files WHERE id = ? AND import_job_id = ?").get(fileId, jobId) as DbRecord | undefined;

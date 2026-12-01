@@ -156,6 +156,8 @@ export const IPC_CHANNELS = {
   getPartnerPeriodSackSummary: "operations:partnerPeriodSackSummary",
   getCompanyPeriodSackSummary: "operations:companyPeriodSackSummary",
   listCompanyPeriodNotes: "operations:companyPeriodNotes",
+  listSkippedXmlNotes: "xmlImport:listSkippedNotes",
+  restoreSkippedXmlNote: "xmlImport:restoreSkippedNote",
   listWarehouseMovements: "warehouseStock:listMovements",
   getWarehouseSummary: "warehouseStock:summary",
   reviewWarehouseMovement: "warehouseStock:updateMovementReview",

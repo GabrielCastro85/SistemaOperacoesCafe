@@ -232,6 +232,14 @@ export class CentralSyncService {
     return Buffer.from(response.xmlBase64, "base64");
   }
 
+  // Devolve para a fila (PENDING) os XMLs desta chave marcados como IGNORED.
+  async reopenCollectorInboxFiles(accessKey: string): Promise<{ reopened: number }> {
+    return this.request("/v1/collector/inbox/reopen", {
+      method: "PATCH",
+      body: JSON.stringify({ accessKey })
+    });
+  }
+
   async resolveCollectorInboxFile(id: string, status: "IMPORTED" | "IGNORED", note: string | null = null): Promise<void> {
     await this.request(`/v1/collector/inbox/${encodeURIComponent(id)}/resolve`, {
       method: "PATCH",

@@ -24,7 +24,8 @@ import { NotesSearchPanel } from "./components/NotesSearchPanel";
 import { useFiscalDocumentDetailState } from "./hooks/useFiscalDocumentDetailState";
 import { FiscalDocumentsTable, type FiscalDocumentRowView } from "./components/FiscalDocumentsTable";
 import { classifyWarehouseXml, inferXmlOperationType, parseNfeExtractedPreview, resolveOwnAndCounterparty, sortXmlQueueByCompanyAndNumber, xmlSkipReason, xmlSkipReasonLabel } from "./xmlPreview";
-import { formatOperationScope, OPERATION_SCOPE_OPTIONS } from "../../../shared/utils/operationLabels";
+import { formatOperationScope, IGNORED_IN_CHARGE_REASON, OPERATION_SCOPE_OPTIONS } from "../../../shared/utils/operationLabels";
+import { SkippedXmlNotesPanel } from "./components/SkippedXmlNotesPanel";
 import { formatProductUnit } from "../../../shared/utils/productLabels";
 import { formatStatusLabel } from "../../../shared/utils/statusLabels";
 
@@ -123,6 +124,7 @@ export function OperationsPage({ data }: { data: BootstrapData }): JSX.Element {
     xmlManualReasons, setXmlManualReasons,
     xmlPartnerOverrides, setXmlPartnerOverrides,
     xmlIgnoredSelections, setXmlIgnoredSelections,
+    xmlNoChargeSelections, setXmlNoChargeSelections,
     xmlDeferredSelections, setXmlDeferredSelections,
     xmlContractNumbers, setXmlContractNumbers,
     xmlBillingObservations, setXmlBillingObservations,
@@ -716,7 +718,7 @@ export function OperationsPage({ data }: { data: BootstrapData }): JSX.Element {
         return;
       }
       const skipped = await inspectSelectedXmlFiles(result.files, "FOLDER", true);
-      setMessage(`${result.label}: ${result.pendingReview} NF-e nova(s) carregada(s) para classificacao.${skipped ? ` ${skipped} nota(s) de acréscimo ou de compra de produtor já vieram marcadas para não cadastrar (desmarque se for cobrar).` : ""}`);
+      setMessage(`${result.label}: ${result.pendingReview} NF-e nova(s) carregada(s) para classificacao.${skipped ? ` ${skipped} nota(s) de acréscimo (não cadastrar) ou de compra de produtor (lançar sem cobrar) já vieram marcadas; desmarque se for cobrar.` : ""}`);
     } catch (errorValue) {
       setMessage(`Erro Vulpe: ${errorValue instanceof Error ? errorValue.message : "falha ao buscar notas."}`);
     }
@@ -764,12 +766,15 @@ export function OperationsPage({ data }: { data: BootstrapData }): JSX.Element {
     setXmlPartnerOverrides({});
     // Busca da Vulpe: acrescimo e compra de produtor ja vem com "Nao cadastrar"
     // marcado (ver xmlSkipReason). Arquivo escolhido a mao nao e marcado.
-    const autoSkipped = autoSkipNonBillable
-      ? Object.fromEntries(inspections
-        .filter((file) => file.status !== "ERROR" && !file.xmlType.startsWith("EVENT_") && !xmlInspectionIsWarehouse(file) && xmlSkipReason(file.extractedData))
-        .map((file) => [file.token, true] as const))
-      : {};
-    setXmlIgnoredSelections(autoSkipped); setXmlDeferredSelections({});
+    // Compra de produtor vem "Lancar sem cobrar": entra no cliente com valor 0 e
+    // o motivo de nao cobrar (fica fora da cobranca e do PDF); se for cobrar,
+    // desmarca e informa o valor.
+    const autoMarked = autoSkipNonBillable
+      ? inspections.filter((file) => file.status !== "ERROR" && !file.xmlType.startsWith("EVENT_") && !xmlInspectionIsWarehouse(file) && xmlSkipReason(file.extractedData))
+      : [];
+    const autoSkipped = Object.fromEntries(autoMarked.filter((file) => xmlSkipReason(file.extractedData) === "ACRESCIMO").map((file) => [file.token, true] as const));
+    const autoNoCharge = Object.fromEntries(autoMarked.filter((file) => xmlSkipReason(file.extractedData) === "PRODUTOR").map((file) => [file.token, true] as const));
+    setXmlIgnoredSelections(autoSkipped); setXmlNoChargeSelections(autoNoCharge); setXmlDeferredSelections({});
     setXmlContractNumbers({});
     setXmlBillingObservations({});
     setXmlFreightDaeEnabled({});
@@ -785,7 +790,7 @@ export function OperationsPage({ data }: { data: BootstrapData }): JSX.Element {
         ? `${inspections.length} XML(s) inspecionado(s). ${invalidCount} arquivo(s) com erro.`
         : `${inspections.length} XML(s) inspecionado(s).`
     );
-    return Object.keys(autoSkipped).length;
+    return autoMarked.length;
   }
 
   async function validateXmlImport(): Promise<void> {
@@ -863,10 +868,12 @@ export function OperationsPage({ data }: { data: BootstrapData }): JSX.Element {
         const manualRateText = xmlManualRates[inspected.token];
         // O campo guarda so os digitos, em centavos (ex.: "150000" = R$ 1.500,00).
         const parsedManualRate = manualRateText?.trim() ? Number(manualRateText) : NaN;
+        // "Lancar sem cobrar": valor 0 com o motivo que tira a nota da cobranca e do PDF.
+        const noCharge = !ignore && xmlNoChargeSelections[inspected.token] === true;
         // Zero e um valor valido (ex.: nota sem cobranca); so vazio conta como "usar a regra do cliente".
-        const manualRateValueCents = Number.isFinite(parsedManualRate) && parsedManualRate >= 0 ? parsedManualRate : null;
-        const manualOverrideReason = manualRateValueCents !== null ? xmlManualReasons[inspected.token]?.trim() || null : null;
-        if (contractNumber || billingObservations || selectedPartnerId || ignore || deferred || freightDaeAmountCents > 0 || invoiceDaeAmountCents > 0 || hasFinancialService || fileOperationType !== operationType || manualRateText !== undefined) {
+        const manualRateValueCents = noCharge ? 0 : Number.isFinite(parsedManualRate) && parsedManualRate >= 0 ? parsedManualRate : null;
+        const manualOverrideReason = noCharge ? IGNORED_IN_CHARGE_REASON : manualRateValueCents !== null ? xmlManualReasons[inspected.token]?.trim() || null : null;
+        if (contractNumber || billingObservations || selectedPartnerId || ignore || noCharge || deferred || freightDaeAmountCents > 0 || invoiceDaeAmountCents > 0 || hasFinancialService || fileOperationType !== operationType || manualRateText !== undefined) {
           await window.operationsCafe.updateXmlImportFileResolution(file.id, {
             operationType: fileOperationType,
             manualRateValueCents,
@@ -1096,6 +1103,8 @@ export function OperationsPage({ data }: { data: BootstrapData }): JSX.Element {
           ? `${warehouseMovement.movementType === "RETURN" ? "Retorno" : "Remessa"} ${warehouseMovement.movementKind === "SYMBOLIC" ? "simbolica" : "fisica"}`
         : xmlIgnoredSelections[file.token]
           ? "Não cadastrar"
+          : xmlNoChargeSelections[file.token]
+            ? `${assignedPartner?.displayName ?? "Escolher cliente"} · sem cobrar`
           : assignedPartner?.displayName ?? "Escolher cliente"
     };
   });
@@ -1500,14 +1509,35 @@ export function OperationsPage({ data }: { data: BootstrapData }): JSX.Element {
                         const checked = event.target.checked;
                         setXmlJob(null);
                         setXmlIgnoredSelections((current) => ({ ...current, [selectedXmlFile.token]: checked }));
+                        if (checked) setXmlNoChargeSelections((current) => ({ ...current, [selectedXmlFile.token]: false }));
                         if (checked) setXmlPartnerOverrides((current) => ({ ...current, [selectedXmlFile.token]: "" }));
                       }}
                     />
                     Não cadastrar esta nota nem mostrar novamente nas buscas da Vulpe
                   </label>
                 ) : null}
+                {vulpeScan && selectedXmlFile && !xmlInspectionIsWarehouse(selectedXmlFile) ? (
+                  <label className="inline-check">
+                    <input
+                      type="checkbox"
+                      checked={xmlNoChargeSelections[selectedXmlFile.token] === true}
+                      onChange={(event) => {
+                        const checked = event.target.checked;
+                        setXmlJob(null);
+                        setXmlNoChargeSelections((current) => ({ ...current, [selectedXmlFile.token]: checked }));
+                        if (checked) setXmlIgnoredSelections((current) => ({ ...current, [selectedXmlFile.token]: false }));
+                      }}
+                    />
+                    Lançar sem cobrar (fica no cliente, mas não entra na cobrança nem no PDF)
+                  </label>
+                ) : null}
                 {vulpeScan && selectedXmlFile && xmlSkipReason(selectedXmlFile.extractedData) ? (
-                  <small className="muted">Veio marcada: {xmlSkipReasonLabel(xmlSkipReason(selectedXmlFile.extractedData)!)}. Se esta nota for cobrada, desmarque e escolha o cliente.</small>
+                  <small className="muted">
+                    Veio marcada: {xmlSkipReasonLabel(xmlSkipReason(selectedXmlFile.extractedData)!)}.{" "}
+                    {xmlSkipReason(selectedXmlFile.extractedData) === "PRODUTOR"
+                      ? "Escolha o cliente: ela é lançada sem cobrar. Se for cobrar, desmarque \"Lançar sem cobrar\" e informe o valor por saca (vazio = regra do cliente)."
+                      : "Se esta nota for cobrada, desmarque e escolha o cliente."}
+                  </small>
                 ) : null}
               </>
             )}
@@ -1517,7 +1547,7 @@ export function OperationsPage({ data }: { data: BootstrapData }): JSX.Element {
             <div className="xml-action-footer">
               <span className="muted">{xmlQueue.length} nota(s) na fila{selectedXmlFile && xmlFileDeferredSelected(selectedXmlFile) ? " · nota selecionada adiada por enquanto" : ""}</span>
               <div className="xml-action-footer__buttons">
-              <button onClick={() => { setXmlSelections([]); setXmlQueue([]); setXmlJob(null); setXmlScopeOverrides({}); setXmlManualRates({}); setXmlManualReasons({}); setXmlPartnerOverrides({}); setXmlIgnoredSelections({}); setXmlDeferredSelections({}); setXmlContractNumbers({}); setXmlBillingObservations({}); setXmlFreightDaeEnabled({}); setXmlFreightDaeReferences({}); setXmlFreightDaeAmounts({}); setXmlFinancialServiceEnabled({}); setXmlInvoiceDaeEnabled({}); setXmlInvoiceDaeReferences({}); setXmlInvoiceDaeAmounts({}); setSelectedXmlToken(null); setVulpeScan(null); }} disabled={xmlQueue.length === 0}>Cancelar importação</button>
+              <button onClick={() => { setXmlSelections([]); setXmlQueue([]); setXmlJob(null); setXmlScopeOverrides({}); setXmlManualRates({}); setXmlManualReasons({}); setXmlPartnerOverrides({}); setXmlIgnoredSelections({}); setXmlNoChargeSelections({}); setXmlDeferredSelections({}); setXmlContractNumbers({}); setXmlBillingObservations({}); setXmlFreightDaeEnabled({}); setXmlFreightDaeReferences({}); setXmlFreightDaeAmounts({}); setXmlFinancialServiceEnabled({}); setXmlInvoiceDaeEnabled({}); setXmlInvoiceDaeReferences({}); setXmlInvoiceDaeAmounts({}); setSelectedXmlToken(null); setVulpeScan(null); }} disabled={xmlQueue.length === 0}>Cancelar importação</button>
               <button className="primary" onClick={() => void executeXmlImport()} disabled={!xmlJob || xmlQueueMissingPartner}>
                 {xmlQueueHasWarehouseMovement && !xmlQueueRequiresCommercialPartner ? "Importar movimentação" : "Importar XMLs"}
               </button>
@@ -1624,6 +1654,7 @@ export function OperationsPage({ data }: { data: BootstrapData }): JSX.Element {
             ))}
           </div>
         ) : null}
+        {organizationId ? <SkippedXmlNotesPanel organizationId={organizationId} /> : null}
         {visibleXmlJob && visibleXmlJob.files.some((file) => file.status === "PENDING_REVIEW" && !xmlFileDeferred(file)) ? (
           <div className="table xml-result-table xml-resolution-table">
             <div className="table-head xml-resolution-grid"><span>Arquivo</span><span>Status</span><span>Emitente</span><span>Destinatário</span><span>Associar cliente/corretor</span><span>Segundo parceiro (nota triangulada)</span><span>Acoes</span></div>

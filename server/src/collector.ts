@@ -308,6 +308,19 @@ export function registerCollectorRoutes(app: FastifyInstance, pool: pg.Pool, con
     return { xmlBase64: result.rows[0].xml_content.toString("base64") };
   });
 
+  // "Voltar a mostrar" no site: a nota marcada como nao cadastrar volta para a
+  // fila (PENDING) e aparece de novo na busca da Vulpe.
+  app.patch("/v1/collector/inbox/reopen", async (request, reply) => {
+    const session = await resolveSession(pool, request);
+    if (!session) return reply.code(401).send({ error: "UNAUTHORIZED" });
+    const input = z.object({ accessKey: z.string().regex(/^\d{44}$/) }).parse(request.body);
+    const result = await pool.query(`
+      UPDATE collector_inbox_files SET status = 'PENDING', resolution_note = NULL, resolved_at = NULL, resolved_by_user_id = NULL
+      WHERE access_key = $1 AND status = 'IGNORED' RETURNING id
+    `, [input.accessKey]);
+    return { reopened: result.rowCount ?? 0 };
+  });
+
   app.patch("/v1/collector/inbox/:id/resolve", async (request, reply) => {
     const session = await resolveSession(pool, request);
     if (!session) return reply.code(401).send({ error: "UNAUTHORIZED" });

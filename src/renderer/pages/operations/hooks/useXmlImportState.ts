@@ -19,6 +19,8 @@ export function useXmlImportState() {
   const [xmlManualReasons, setXmlManualReasons] = useState<Record<string, string>>({});
   const [xmlPartnerOverrides, setXmlPartnerOverrides] = useState<Record<string, string>>({});
   const [xmlIgnoredSelections, setXmlIgnoredSelections] = useState<Record<string, boolean>>({});
+  // Lancar a nota no cliente sem cobrar (compra de produtor): valor 0 com o motivo de "nao cobrar".
+  const [xmlNoChargeSelections, setXmlNoChargeSelections] = useState<Record<string, boolean>>({});
   const [xmlDeferredSelections, setXmlDeferredSelections] = useState<Record<string, boolean>>({});
   const [xmlContractNumbers, setXmlContractNumbers] = useState<Record<string, string>>({});
   const [xmlBillingObservations, setXmlBillingObservations] = useState<Record<string, string>>({});
@@ -47,6 +49,7 @@ export function useXmlImportState() {
     xmlManualReasons, setXmlManualReasons,
     xmlPartnerOverrides, setXmlPartnerOverrides,
     xmlIgnoredSelections, setXmlIgnoredSelections,
+    xmlNoChargeSelections, setXmlNoChargeSelections,
     xmlDeferredSelections, setXmlDeferredSelections,
     xmlContractNumbers, setXmlContractNumbers,
     xmlBillingObservations, setXmlBillingObservations,

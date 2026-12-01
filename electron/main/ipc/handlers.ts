@@ -1188,6 +1188,26 @@ export function registerIpcHandlers(ipcMain: IpcMain, context: AppContext, repos
     await Promise.allSettled(resolutions);
     return result;
   });
+  handle(IPC_CHANNELS.listSkippedXmlNotes, (_event, payload: unknown) => {
+    const data = z.object({ organizationId: z.string().uuid(), periodStart: z.string().nullable().optional(), periodEnd: z.string().nullable().optional() }).parse(payload);
+    return repository.listSkippedXmlNotes(data);
+  });
+  // "Voltar a mostrar": tira a marca neste banco e devolve o XML do coletor para
+  // a fila (pendente) no servidor, para a nota aparecer na proxima busca da Vulpe.
+  handle(IPC_CHANNELS.restoreSkippedXmlNote, async (_event, payload: unknown) => {
+    const accessKey = z.string().regex(/^\d{44}$/).parse(payload);
+    const { restored } = repository.restoreSkippedXmlNote(accessKey);
+    let collectorReopened = 0;
+    let warning: string | null = null;
+    if (centralSync.hasSession()) {
+      try {
+        collectorReopened = (await centralSync.reopenCollectorInboxFiles(accessKey)).reopened;
+      } catch (error) {
+        warning = `A marca foi tirada, mas o arquivo do coletor nao voltou para a fila: ${error instanceof Error ? error.message : "erro desconhecido"}.`;
+      }
+    }
+    return { restored, collectorReopened, warning };
+  });
   handle(IPC_CHANNELS.setXmlImportFileDeferred, (_event, payload: unknown) => {
     const data = z.object({ jobId: z.string().uuid(), fileId: z.string().uuid(), deferred: z.boolean() }).parse(payload);
     return repository.setXmlImportFileDeferred(data.jobId, data.fileId, data.deferred);

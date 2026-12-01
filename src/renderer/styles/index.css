@@ -7442,7 +7442,7 @@ html.site .content-section .cards.cards--six,
 .company-notes__scope legend { font-size: 0.78rem; font-weight: 600; margin-bottom: 4px; }
 .company-notes__scope label { display: inline-flex; align-items: center; gap: 6px; }
 .company-notes__filters > button { justify-self: start; }
-.company-notes__cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 320px)); gap: 12px; margin: 8px 0 14px; }
+.company-notes__cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin: 8px 0 14px; }
 .company-notes__card { display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; border: 1px solid var(--color-border, #d9cdb8); border-radius: 12px; background: var(--color-surface, #fffdf8); }
 .company-notes__card span { font-size: 0.76rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; opacity: 0.75; }
 .company-notes__card strong { font-size: 1.35rem; }
@@ -7451,7 +7451,19 @@ html.site .content-section .cards.cards--six,
 .company-notes__units { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-top: 12px; }
 .company-notes__units > span { font-size: 0.78rem; font-weight: 600; }
 .company-notes__units button.active { font-weight: 700; outline: 2px solid currentColor; }
+.company-notes__card--internal { border-left: 4px solid #2f6b4f; }
+.company-notes__card--external { border-left: 4px solid #b0712c; }
+.company-notes__card--total { border-left: 4px solid #3b2a1a; }
 .company-notes__table { overflow-x: auto; }
 .company-notes__table td { white-space: nowrap; }
 .company-notes__table td:nth-child(3) { white-space: normal; min-width: 200px; }
 @media (max-width: 760px) { .company-notes__filters { grid-template-columns: 1fr; } }
+
+/* Notas marcadas para nao cadastrar (busca da Vulpe) */
+.skipped-xml-notes { margin-top: 16px; border: 1px solid var(--color-border, #d9cdb8); border-radius: 12px; padding: 10px 14px; background: var(--color-surface, #fffdf8); }
+.skipped-xml-notes > summary { cursor: pointer; font-weight: 600; }
+.skipped-xml-notes__filters { display: flex; flex-wrap: wrap; align-items: end; gap: 10px 14px; margin: 8px 0; }
+.skipped-xml-notes__filters label { display: inline-flex; align-items: center; gap: 6px; }
+.skipped-xml-notes .ui-table td { vertical-align: top; }
+.skipped-xml-notes .ui-table td:nth-child(3), .skipped-xml-notes .ui-table td:nth-child(4) { min-width: 200px; }
+.skipped-xml-notes .ui-table td:nth-child(1), .skipped-xml-notes .ui-table td:nth-child(2), .skipped-xml-notes .ui-table td:nth-child(5), .skipped-xml-notes .ui-table td:nth-child(6), .skipped-xml-notes .ui-table td:nth-child(7) { white-space: nowrap; }
