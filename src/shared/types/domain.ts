@@ -2048,3 +2048,37 @@ export interface TransferReconciliationClientBalance {
   netBalanceCents: number;
   openReconciliations: number;
 }
+
+// Tela "Notas de entrada": notas que um fornecedor emitiu num periodo, para a
+// Villa/Grao ou para outras empresas.
+export interface CompanyPeriodNoteRow {
+  documentId: string;
+  organizationId: string;
+  documentNumber: string;
+  series: string | null;
+  issueDate: string;
+  status: FiscalDocumentStatus;
+  issuerName: string | null;
+  recipientName: string | null;
+  // Nome curto para a tabela: VILLA MG, GRAO SP, PRIME COFFEE.
+  issuerLabel: string | null;
+  recipientLabel: string | null;
+  toOwnCompany: boolean;
+  ownEntityLabel: string;
+  operationLabel: "Venda" | "Compra" | "Triangulada";
+  scopeLabel: "Interno" | "Externo" | "Interno/Externo";
+  responsiblePartnerName: string | null;
+  productNames: string[];
+  sacksDecimal: string;
+  totalAmountCents: number;
+  serviceAmountCents: number;
+  billingLabel: string;
+}
+
+export interface CompanyPeriodNotesResult {
+  rows: CompanyPeriodNoteRow[];
+  matchedNames: string[];
+  totals: CompanyPeriodNotesTotal & { toOwn: CompanyPeriodNotesTotal; toOthers: CompanyPeriodNotesTotal };
+}
+
+export interface CompanyPeriodNotesTotal { documents: number; sacksDecimal: string; totalAmountCents: number }

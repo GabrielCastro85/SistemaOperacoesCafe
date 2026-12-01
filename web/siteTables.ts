@@ -97,6 +97,8 @@ function htmlGrids(): Grid[] {
     const headRow = table.tHead?.rows[0];
     const body = table.tBodies[0];
     if (!headRow || !body || table.offsetParent === null) return [];
+    // Tabela que ja traz o proprio total (ex.: Notas por fornecedor).
+    if (table.hasAttribute("data-no-site-total")) return [];
     const existing = table.querySelector<HTMLElement>(`tfoot.${TOTAL_CLASS}`);
     return [{
       headers: [...headRow.cells].map((cell) => (cell.textContent ?? "").trim()),

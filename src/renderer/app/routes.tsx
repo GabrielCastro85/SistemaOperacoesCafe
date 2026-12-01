@@ -4,6 +4,7 @@ export type AppRouteId =
   | "periodComparison"
   | "invoices"
   | "warehouseStock"
+  | "companyNotes"
   | "productAliases"
   | "partners"
   | "products"
@@ -31,6 +32,7 @@ export const routeTitleById: Record<AppRouteId, string> = {
   assistant: "Assistente",
   invoices: "Notas e operações",
   warehouseStock: "Cafés armazenados",
+  companyNotes: "Notas por fornecedor",
   productAliases: "Aliases de produto",
   partners: "Cadastros comerciais",
   products: "Produtos",

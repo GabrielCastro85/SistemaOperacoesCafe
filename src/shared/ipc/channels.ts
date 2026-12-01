@@ -155,6 +155,7 @@ export const IPC_CHANNELS = {
   getMonthlyOperationTotals: "operations:monthlyTotals",
   getPartnerPeriodSackSummary: "operations:partnerPeriodSackSummary",
   getCompanyPeriodSackSummary: "operations:companyPeriodSackSummary",
+  listCompanyPeriodNotes: "operations:companyPeriodNotes",
   listWarehouseMovements: "warehouseStock:listMovements",
   getWarehouseSummary: "warehouseStock:summary",
   reviewWarehouseMovement: "warehouseStock:updateMovementReview",

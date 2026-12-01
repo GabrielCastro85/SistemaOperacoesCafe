@@ -77,6 +77,7 @@ function renderNavigationIcon(item: NavigationItem): JSX.Element {
       return <WalletIcon />;
     case "reports":
     case "periodComparison":
+    case "companyNotes":
       return <ReportIcon />;
     case "users":
       return <UserAdminIcon />;

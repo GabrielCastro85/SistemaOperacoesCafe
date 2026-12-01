@@ -1,6 +1,6 @@
 import { IGNORED_IN_CHARGE_REASON } from "../../../src/shared/utils/operationLabels.js";
 import { chargePeriodLabel } from "../../../src/shared/utils/chargeLabel.js";
-import { chargeIssuerLabelFromNames, isOwnBrandName, ownEntityShortLabel } from "../../../src/shared/utils/chargeIssuerLabel.js";
+import { chargeIssuerLabelFromNames, isOwnBrandName, ownEntityShortLabel, thirdPartyShortName } from "../../../src/shared/utils/chargeIssuerLabel.js";
 import { transferOverLimitMessage } from "../../../src/shared/utils/transferReconciliationUsage.js";
 import type Database from "better-sqlite3";
 import log from "electron-log/main.js";
@@ -163,7 +163,9 @@ import type {
   DealPartyRole,
   DealPartySnapshot,
   Organization,
-  OrganizationListItem
+  OrganizationListItem,
+  CompanyPeriodNoteRow,
+  CompanyPeriodNotesResult
 } from "../../../src/shared/types/domain.js";
 import { formatCurrencyFromCents, isValidCnpj } from "../../../src/shared/utils/format.js";
 import { CHARGE_BANK_FIELD_LABELS } from "../../../src/shared/utils/chargeBankDetails.js";
@@ -2514,6 +2516,144 @@ export class AppRepository {
       operationCount: rows.length,
       documentCount: new Set(rows.map((operation) => operation.fiscalDocumentId)).size,
       serviceAmountCents: rows.filter((operation) => operation.operationType !== "PURCHASE").reduce((sum, operation) => sum + operation.serviceAmountCents, 0)
+    };
+  }
+
+  // Notas emitidas por um fornecedor num periodo (controle do que foi pedido):
+  // busca pelo nome ou CNPJ do emitente da nota e separa as que foram para a
+  // Villa/Grao das que foram para outras empresas (ex.: PRIME -> MASSIMO
+  // ZANETE), com sacas, valor e interno/externo. Pode olhar so a empresa em
+  // que se esta operando ou todas (Villa e Grao).
+  listCompanyPeriodNotes(input: { organizationId?: string | null; ownLegalEntityId?: string | null; search: string; periodStart: string; periodEnd: string }): CompanyPeriodNotesResult {
+    const search = String(input.search ?? "").trim();
+    const searchDigits = this.onlyDigits(search);
+    const searchName = this.normalizeName(search).trim();
+    if (searchDigits.length < 8 && searchName.length < 3) throw new Error("Digite pelo menos 3 letras do nome ou 8 numeros do CNPJ.");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(input.periodStart) || !/^\d{4}-\d{2}-\d{2}$/.test(input.periodEnd) || input.periodStart > input.periodEnd) throw new Error("Informe um periodo valido.");
+    if (input.organizationId) this.assertOrganizationWritable(input.organizationId);
+    const operations = this.listOperations({ organizationId: input.organizationId ?? undefined, ownLegalEntityId: input.ownLegalEntityId ?? undefined, periodStart: input.periodStart, periodEnd: input.periodEnd, status: "all" })
+      .filter((operation) => operation.status !== "CANCELED");
+    const byDocument = new Map<string, Operation[]>();
+    for (const operation of operations) byDocument.set(operation.fiscalDocumentId, [...(byDocument.get(operation.fiscalDocumentId) ?? []), operation]);
+    const ids = [...byDocument.keys()];
+    const emptyTotal = () => ({ documents: 0, sacksDecimal: "0", totalAmountCents: 0 });
+    if (!ids.length) return { rows: [], matchedNames: [], totals: { ...emptyTotal(), toOwn: emptyTotal(), toOthers: emptyTotal() } };
+
+    const matchesParty = (name: string | null, document: string | null): boolean => {
+      if (searchDigits.length >= 8 && document && document.startsWith(searchDigits)) return true;
+      return searchName.length >= 3 && Boolean(name) && this.normalizeName(name!).includes(searchName);
+    };
+    // So Villa e Grao: empresas de terceiros cadastradas pelo XML nao contam como nossas.
+    const ownCnpjs = new Map([...this.ownEntitiesByCnpj()].filter(([, entity]) => !this.isThirdPartyLegalEntity(entity)));
+    const shortName = (name: string | null, cnpj: string | null): string | null => {
+      const own = cnpj ? ownCnpjs.get(cnpj) : undefined;
+      if (own) return ownEntityShortLabel(own);
+      return name ? thirdPartyShortName(name) || name : null;
+    };
+    const partnerNames = new Map<string, string>();
+    const partnerName = (id: string | null): string | null => {
+      if (!id) return null;
+      if (!partnerNames.has(id)) {
+        const row = this.db.prepare("SELECT display_name FROM business_partners WHERE id = ?").get(id) as { display_name?: string } | undefined;
+        partnerNames.set(id, row?.display_name ? String(row.display_name) : "");
+      }
+      return partnerNames.get(id) || null;
+    };
+    const productNames = new Map<string, string>();
+    const productName = (id: string | null): string | null => {
+      if (!id) return null;
+      if (!productNames.has(id)) {
+        const row = this.db.prepare("SELECT name FROM products WHERE id = ?").get(id) as { name?: string } | undefined;
+        productNames.set(id, row?.name ? String(row.name) : "");
+      }
+      return productNames.get(id) || null;
+    };
+    const ownLabels = new Map<string, string>();
+    const ownLabel = (id: string): string => {
+      if (!ownLabels.has(id)) {
+        try { ownLabels.set(id, ownEntityShortLabel(this.getLegalEntity(id))); } catch { ownLabels.set(id, "-"); }
+      }
+      return ownLabels.get(id)!;
+    };
+
+    type DocRow = { id: string; document_number: string | null; series: string | null; issue_date: string; status: string; total_amount_cents: number | null; access_key: string | null; fiscal_snapshot_json: string | null; partner_legal_entity_id: string | null; secondary_responsible_partner_id: string | null; own_legal_entity_id: string; organization_id: string };
+    const documents: DocRow[] = [];
+    for (let index = 0; index < ids.length; index += 500) {
+      const chunk = ids.slice(index, index + 500);
+      documents.push(...this.db.prepare(`
+        SELECT d.id, d.document_number, d.series, d.issue_date, d.status, d.total_amount_cents, d.access_key, d.fiscal_snapshot_json,
+          d.partner_legal_entity_id, d.secondary_responsible_partner_id, d.own_legal_entity_id, d.organization_id
+        FROM fiscal_documents d WHERE d.id IN (${chunk.map(() => "?").join(",")}) AND d.status <> 'CANCELED'
+      `).all(...chunk) as DocRow[]);
+    }
+
+    const rows: CompanyPeriodNoteRow[] = [];
+    const matchedNames = new Set<string>();
+    const partyName = (party?: Record<string, unknown>): string | null => this.stringOrNull(party?.legalName) ?? this.stringOrNull(party?.tradeName);
+    for (const document of documents) {
+      let snapshot: { issuer?: Record<string, unknown>; recipient?: Record<string, unknown> } | null = null;
+      try { snapshot = document.fiscal_snapshot_json ? JSON.parse(document.fiscal_snapshot_json) : null; } catch { snapshot = null; }
+      const issuerName = partyName(snapshot?.issuer);
+      const recipientName = partyName(snapshot?.recipient);
+      const issuerCnpj = this.onlyDigits(String(snapshot?.issuer?.cnpjCpf ?? "")) || this.issuerCnpjFromAccessKey(document.access_key) || null;
+      const recipientCnpj = this.onlyDigits(String(snapshot?.recipient?.cnpjCpf ?? "")) || null;
+      let linkedName: string | null = null;
+      let linkedCnpj: string | null = null;
+      if (document.partner_legal_entity_id) {
+        try {
+          const linked = this.getPartnerLegalEntity(document.partner_legal_entity_id);
+          linkedName = linked.legalName || linked.tradeName || null;
+          linkedCnpj = linked.cnpj ? this.onlyDigits(linked.cnpj) : null;
+        } catch { /* cadastro removido */ }
+      }
+      // So notas de entrada: a empresa buscada e' a emitente (nunca a Villa/Grao).
+      // Sem o XML guardado, vale o CNPJ do emitente na chave + o cadastro ligado.
+      const issuerIsOwn = Boolean(issuerCnpj && ownCnpjs.has(issuerCnpj));
+      const issuerDisplayName = issuerName ?? (linkedCnpj && linkedCnpj === issuerCnpj ? linkedName : null);
+      if (issuerIsOwn || !matchesParty(issuerDisplayName, issuerCnpj)) continue;
+      matchedNames.add(issuerDisplayName ?? issuerCnpj ?? "");
+
+      const documentOperations = byDocument.get(document.id) ?? [];
+      const sales = documentOperations.filter((operation) => operation.operationType === "SALE");
+      const purchases = documentOperations.filter((operation) => operation.operationType === "PURCHASE");
+      // Nota triangulada tem compra e venda das mesmas sacas: conta uma vez.
+      const counted = sales.length ? sales : purchases;
+      const scopes = new Set(documentOperations.map((operation) => operation.operationScope));
+      const billing = new Set(counted.map((operation) => operation.billingStatus));
+      rows.push({
+        documentId: document.id,
+        organizationId: document.organization_id,
+        documentNumber: document.document_number ?? "-",
+        series: document.series,
+        issueDate: document.issue_date,
+        status: document.status as FiscalDocumentStatus,
+        issuerName: issuerDisplayName,
+        recipientName,
+        issuerLabel: shortName(issuerDisplayName, issuerCnpj),
+        recipientLabel: shortName(recipientName, recipientCnpj),
+        // Para a Villa/Grao (entrada) ou para outra empresa (ex.: PRIME -> MASSIMO ZANETE).
+        toOwnCompany: Boolean(recipientCnpj && ownCnpjs.has(recipientCnpj)),
+        ownEntityLabel: ownLabel(document.own_legal_entity_id),
+        operationLabel: document.secondary_responsible_partner_id || (sales.length && purchases.length) ? "Triangulada" : sales.length ? "Venda" : "Compra",
+        scopeLabel: scopes.size > 1 ? "Interno/Externo" : scopes.has("EXTERNAL") ? "Externo" : "Interno",
+        responsiblePartnerName: partnerName(counted[0]?.responsiblePartnerId ?? null),
+        productNames: [...new Set(counted.map((operation) => productName(operation.productId)).filter(Boolean) as string[])],
+        sacksDecimal: counted.length ? sumDecimalTexts(counted.map((operation) => operation.quantitySacks)) : "0",
+        totalAmountCents: Number(document.total_amount_cents ?? 0),
+        serviceAmountCents: sales.reduce((sum, operation) => sum + operation.serviceAmountCents, 0),
+        billingLabel: billing.has("BILLED") ? "Cobrada" : billing.has("RESERVED") ? "Em cobrança" : sales.length ? "Não cobrada" : "-"
+      });
+    }
+    rows.sort((left, right) => left.issueDate.localeCompare(right.issueDate) || (Number(left.documentNumber) || 0) - (Number(right.documentNumber) || 0) || left.documentNumber.localeCompare(right.documentNumber));
+    const total = (list: CompanyPeriodNoteRow[]) => ({
+      documents: list.length,
+      sacksDecimal: list.length ? sumDecimalTexts(list.map((row) => row.sacksDecimal)) : "0",
+      totalAmountCents: list.reduce((sum, row) => sum + row.totalAmountCents, 0)
+    });
+    return {
+      rows,
+      matchedNames: [...matchedNames].filter(Boolean).sort(),
+      totals: { ...total(rows), toOwn: total(rows.filter((row) => row.toOwnCompany)), toOthers: total(rows.filter((row) => !row.toOwnCompany)) }
     };
   }
 

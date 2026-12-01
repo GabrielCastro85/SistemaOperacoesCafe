@@ -7435,3 +7435,20 @@ html.site .content-section .cards.cards--six,
   padding: 2px 8px;
   font-size: 11px;
 }
+
+/* Notas por fornecedor */
+.company-notes__filters { display: grid; grid-template-columns: minmax(220px, 2fr) repeat(2, minmax(150px, 1fr)); gap: 12px 16px; align-items: end; }
+.company-notes__scope { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px 20px; border: 0; padding: 0; margin: 0; }
+.company-notes__scope legend { font-size: 0.78rem; font-weight: 600; margin-bottom: 4px; }
+.company-notes__scope label { display: inline-flex; align-items: center; gap: 6px; }
+.company-notes__filters > button { justify-self: start; }
+.company-notes__cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 320px)); gap: 12px; margin: 8px 0 14px; }
+.company-notes__card { display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; border: 1px solid var(--color-border, #d9cdb8); border-radius: 12px; background: var(--color-surface, #fffdf8); }
+.company-notes__card span { font-size: 0.76rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; opacity: 0.75; }
+.company-notes__card strong { font-size: 1.35rem; }
+.company-notes__card small { opacity: 0.75; }
+.company-notes__toolbar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; margin-top: 12px; }
+.company-notes__table { overflow-x: auto; }
+.company-notes__table td { white-space: nowrap; }
+.company-notes__table td:nth-child(3) { white-space: normal; min-width: 200px; }
+@media (max-width: 760px) { .company-notes__filters { grid-template-columns: 1fr; } }

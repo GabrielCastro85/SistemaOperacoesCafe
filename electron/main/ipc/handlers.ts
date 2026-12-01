@@ -628,6 +628,10 @@ export function registerIpcHandlers(ipcMain: IpcMain, context: AppContext, repos
     const data = z.object({ organizationId: z.string().uuid(), ownLegalEntityId: z.string().uuid().nullable().optional(), partnerLegalEntityId: z.string().uuid(), periodStart: z.string().nullable().optional(), periodEnd: z.string().nullable().optional() }).parse(payload);
     return repository.getCompanyPeriodSackSummary(data);
   });
+  handle(IPC_CHANNELS.listCompanyPeriodNotes, (_event, payload: unknown) => {
+    const data = z.object({ organizationId: z.string().uuid().nullable().optional(), ownLegalEntityId: z.string().uuid().nullable().optional(), search: z.string().max(120), periodStart: z.string(), periodEnd: z.string() }).parse(payload);
+    return repository.listCompanyPeriodNotes(data);
+  });
   handle(IPC_CHANNELS.listWarehouseMovements, (_event, payload: unknown) => repository.listWarehouseMovements(
     z.object({
       organizationId: z.string().uuid(), ownLegalEntityId: z.string().uuid().nullable().optional(),
