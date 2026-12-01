@@ -1307,7 +1307,8 @@ export class AppRepository {
 
   async upsertBillingProfile(input: unknown): Promise<ClientBillingProfile> {
     const data = billingProfileInputSchema.parse(input);
-    this.assertClientPartner(data.businessPartnerId, data.organizationId);
+    const partner = this.assertClientPartner(data.businessPartnerId, data.organizationId);
+    if (partner.organizationId !== data.organizationId) throw new Error("Cliente pertence a outra organizacao.");
     if (data.ownLegalEntityId) {
       const own = this.getLegalEntity(data.ownLegalEntityId);
       if (own.organizationId !== data.organizationId) throw new Error("CNPJ proprio pertence a outra organizacao.");
@@ -1319,6 +1320,7 @@ export class AppRepository {
       id, organization_id: data.organizationId, business_partner_id: data.businessPartnerId, own_legal_entity_id: data.ownLegalEntityId,
       periodicity: data.periodicity, closing_weekday: data.closingWeekday, closing_day_of_month: data.closingDayOfMonth,
       due_days_after_closing: data.dueDaysAfterClosing, auto_include_unbilled_operations: data.autoIncludeUnbilledOperations,
+      settles_per_note: data.settlesPerNote === undefined ? existing?.settlesPerNote ?? null : data.settlesPerNote,
       notes: data.notes, is_active: data.isActive, created_at: existing?.createdAt ?? now, updated_at: now
     };
     this.upsertLocalRow("client_billing_profiles", row);

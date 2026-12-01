@@ -532,6 +532,7 @@ export interface Product {
 }
 
 export interface ClientBillingProfile {
+  settlesPerNote?: boolean | null;
   id: string;
   organizationId: string;
   businessPartnerId: string;
