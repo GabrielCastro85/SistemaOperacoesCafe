@@ -1,6 +1,6 @@
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import type { BootstrapData, CompanyPeriodNoteRow, CompanyPeriodNotesResult, CompanyPeriodNotesTotal } from "../../../shared/types/domain";
-import { formatCurrencyFromCents, formatDateBr } from "../../../shared/utils/format";
+import { formatCnpj, formatCurrencyFromCents, formatDateBr } from "../../../shared/utils/format";
 import { DateInput, EmptyState, Input, PageHeader } from "../../design-system";
 import { AdminBlock } from "../../components/layout/SectionPrimitives";
 
@@ -22,6 +22,12 @@ function formatSacks(value: string | number): string {
 function errorText(error: unknown): string {
   const message = error instanceof Error ? error.message : "Falha ao buscar as notas.";
   return message.replace(/^Error invoking remote method '[^']+': (Error: )?/, "");
+}
+
+// Totais de um grupo de notas (depois do filtro de unidade).
+function sumRows(rows: CompanyPeriodNoteRow[]): CompanyPeriodNotesTotal {
+  const sacks = rows.reduce((sum, row) => sum + Number(row.sacksDecimal || 0), 0);
+  return { documents: rows.length, sacksDecimal: String(Math.round(sacks * 10000) / 10000), totalAmountCents: rows.reduce((sum, row) => sum + row.totalAmountCents, 0) };
 }
 
 function csvCell(value: string | number): string {
@@ -87,6 +93,8 @@ export function CompanyNotesPage({ data }: { data: BootstrapData }): JSX.Element
   const [periodEnd, setPeriodEnd] = useState(today);
   const [scope, setScope] = useState<"CURRENT" | "ALL">("CURRENT");
   const [result, setResult] = useState<CompanyPeriodNotesResult | null>(null);
+  // Unidade do fornecedor (CNPJ emitente): "" = todas (ex.: PRIME COFFEE MG e SP).
+  const [unitCnpj, setUnitCnpj] = useState("");
   const [searchedLabel, setSearchedLabel] = useState("");
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState("");
@@ -104,6 +112,7 @@ export function CompanyNotesPage({ data }: { data: BootstrapData }): JSX.Element
         periodEnd
       });
       setResult(next);
+      setUnitCnpj("");
       setSearchedLabel(`${search.trim()} · ${periodStart === periodEnd ? formatDateBr(periodStart) : `${formatDateBr(periodStart)} a ${formatDateBr(periodEnd)}`} · ${scope === "CURRENT" ? ownLegalEntity?.tradeName ?? "empresa atual" : "todas as empresas"}`);
       if (!next.rows.length) setMessage("Nenhuma nota emitida por essa empresa no período.");
     } catch (error) {
@@ -114,11 +123,15 @@ export function CompanyNotesPage({ data }: { data: BootstrapData }): JSX.Element
     }
   }
 
+  const visibleRows = useMemo(() => (result?.rows ?? []).filter((row) => !unitCnpj || row.issuerCnpj === unitCnpj), [result, unitCnpj]);
+  const ownRows = visibleRows.filter((row) => row.toOwnCompany);
+  const otherRows = visibleRows.filter((row) => !row.toOwnCompany);
+
   function downloadCsv(): void {
-    if (!result?.rows.length) return;
-    const header = ["Grupo", "Data", "NF", "Emitente", "Destinatario", "Nossa empresa", "Cliente/corretor", "Operacao", "Tipo", "Produto", "Sacas", "Valor da nota"];
-    const lines = [...result.rows].sort((left, right) => Number(right.toOwnCompany) - Number(left.toOwnCompany)).map((row) => [
-      row.toOwnCompany ? "Para Villa/Grao" : "Para outras empresas", formatDateBr(row.issueDate), row.documentNumber, row.issuerName ?? "", row.recipientName ?? "", row.ownEntityLabel,
+    if (!visibleRows.length) return;
+    const header = ["Grupo", "Data", "NF", "Emitente", "CNPJ emitente", "Destinatario", "Nossa empresa", "Cliente/corretor", "Operacao", "Tipo", "Produto", "Sacas", "Valor da nota"];
+    const lines = [...visibleRows].sort((left, right) => Number(right.toOwnCompany) - Number(left.toOwnCompany)).map((row) => [
+      row.toOwnCompany ? "Para Villa/Grao" : "Para outras empresas", formatDateBr(row.issueDate), row.documentNumber, row.issuerLabel ?? row.issuerName ?? "", row.issuerCnpj ? formatCnpj(row.issuerCnpj) : "", row.recipientName ?? "", row.ownEntityLabel,
       row.responsiblePartnerName ?? "", row.operationLabel, row.scopeLabel, row.productNames.join(", "), formatSacks(row.sacksDecimal),
       (row.totalAmountCents / 100).toFixed(2).replace(".", ",")
     ].map(csvCell).join(";"));
@@ -156,12 +169,23 @@ export function CompanyNotesPage({ data }: { data: BootstrapData }): JSX.Element
             <button type="button" onClick={downloadCsv}>Baixar planilha (CSV)</button>
           </div>
         ) : null}
+        {result && result.issuers.length > 1 ? (
+          <div className="company-notes__units" role="group" aria-label="Unidade do fornecedor">
+            <span>Unidade:</span>
+            <button type="button" className={!unitCnpj ? "active" : ""} onClick={() => setUnitCnpj("")}>Todas ({result.rows.length})</button>
+            {result.issuers.map((unit) => (
+              <button key={unit.cnpj} type="button" className={unitCnpj === unit.cnpj ? "active" : ""} onClick={() => setUnitCnpj(unit.cnpj)} title={unit.name ?? undefined}>
+                {unit.label} · {formatCnpj(unit.cnpj)} ({unit.documents})
+              </button>
+            ))}
+          </div>
+        ) : null}
       </AdminBlock>
 
       {result && result.rows.length ? (
         <>
-          <NotesGroup title="Para a Villa / Grão (entrada)" rows={result.rows.filter((row) => row.toOwnCompany)} total={result.totals.toOwn} emptyLabel="Nenhuma nota desse fornecedor para a Villa ou a Grão no período." />
-          <NotesGroup title="Para outras empresas" rows={result.rows.filter((row) => !row.toOwnCompany)} total={result.totals.toOthers} emptyLabel="Nenhuma nota desse fornecedor para outras empresas no período." />
+          <NotesGroup title="Para a Villa / Grão (entrada)" rows={ownRows} total={sumRows(ownRows)} emptyLabel="Nenhuma nota desse fornecedor (ou dessa unidade) para a Villa ou a Grão no período." />
+          <NotesGroup title="Para outras empresas" rows={otherRows} total={sumRows(otherRows)} emptyLabel="Nenhuma nota desse fornecedor (ou dessa unidade) para outras empresas no período." />
         </>
       ) : !result ? (
         <EmptyState title="Escolha o fornecedor e o período" description="Digite o nome ou o CNPJ do fornecedor, as datas e clique em Buscar notas." />

@@ -239,6 +239,13 @@ import type { AppDirectories, DealConfirmationSequenceStatus } from "../../../sr
 const LEGAL_ENTITY_CHARGE_BANK_COLUMNS = CHARGE_BANK_FIELD_LABELS.map(([field]) => [field, field.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`)] as const);
 
 type DbRecord = Record<string, unknown>;
+
+// Codigo IBGE da UF (2 primeiros numeros da chave de acesso da NF-e).
+const UF_BY_IBGE_CODE: Record<string, string> = {
+  "11": "RO", "12": "AC", "13": "AM", "14": "RR", "15": "PA", "16": "AP", "17": "TO", "21": "MA", "22": "PI", "23": "CE", "24": "RN",
+  "25": "PB", "26": "PE", "27": "AL", "28": "SE", "29": "BA", "31": "MG", "32": "ES", "33": "RJ", "35": "SP", "41": "PR", "42": "SC",
+  "43": "RS", "50": "MS", "51": "MT", "52": "GO", "53": "DF"
+};
 type DealItemInput = ReturnType<typeof dealConfirmationItemInputSchema.parse> & { totalAmountCents?: number | null };
 
 export class AppRepository {
@@ -2543,7 +2550,7 @@ export class AppRepository {
     for (const operation of operations) byDocument.set(operation.fiscalDocumentId, [...(byDocument.get(operation.fiscalDocumentId) ?? []), operation]);
     const ids = [...byDocument.keys()];
     const emptyTotal = () => ({ documents: 0, sacksDecimal: "0", totalAmountCents: 0 });
-    if (!ids.length) return { rows: [], matchedNames: [], totals: { ...emptyTotal(), toOwn: emptyTotal(), toOthers: emptyTotal() } };
+    if (!ids.length) return { rows: [], matchedNames: [], issuers: [], totals: { ...emptyTotal(), toOwn: emptyTotal(), toOthers: emptyTotal() } };
 
     const matchesParty = (name: string | null, document: string | null): boolean => {
       if (searchDigits.length >= 8 && document && document.startsWith(searchDigits)) return true;
@@ -2598,6 +2605,7 @@ export class AppRepository {
 
     const rows: CompanyPeriodNoteRow[] = [];
     const matchedNames = new Set<string>();
+    const issuers = new Map<string, CompanyPeriodNotesResult["issuers"][number]>();
     const partyName = (party?: Record<string, unknown>): string | null => this.stringOrNull(party?.legalName) ?? this.stringOrNull(party?.tradeName);
     for (const document of documents) {
       let snapshot: { issuer?: Record<string, unknown>; recipient?: Record<string, unknown> } | null = null;
@@ -2621,6 +2629,16 @@ export class AppRepository {
       const issuerDisplayName = issuerName ?? (linkedCnpj && linkedCnpj === issuerCnpj ? linkedName : null);
       if (issuerIsOwn || !matchesParty(issuerDisplayName, issuerCnpj)) continue;
       matchedNames.add(issuerDisplayName ?? issuerCnpj ?? "");
+      // Estado do emitente (PRIME COFFEE MG x PRIME COFFEE SP): do XML ou, sem
+      // ele, do codigo da UF no inicio da chave de acesso.
+      const issuerState = (this.stringOrNull(snapshot?.issuer?.state) ?? UF_BY_IBGE_CODE[this.onlyDigits(document.access_key ?? "").slice(0, 2)] ?? null)?.toUpperCase() ?? null;
+      const issuerShort = shortName(issuerDisplayName, issuerCnpj);
+      const issuerLabel = issuerShort && issuerState ? `${issuerShort} ${issuerState}` : issuerShort;
+      if (issuerCnpj) {
+        const unit = issuers.get(issuerCnpj) ?? { cnpj: issuerCnpj, label: issuerLabel ?? issuerCnpj, name: issuerDisplayName, documents: 0 };
+        unit.documents += 1;
+        issuers.set(issuerCnpj, unit);
+      }
 
       const documentOperations = byDocument.get(document.id) ?? [];
       const sales = documentOperations.filter((operation) => operation.operationType === "SALE");
@@ -2638,7 +2656,9 @@ export class AppRepository {
         status: document.status as FiscalDocumentStatus,
         issuerName: issuerDisplayName,
         recipientName,
-        issuerLabel: shortName(issuerDisplayName, issuerCnpj),
+        issuerLabel,
+        issuerCnpj,
+        issuerState,
         recipientLabel: shortName(recipientName, recipientCnpj),
         // Para a Villa/Grao (entrada) ou para outra empresa (ex.: PRIME -> MASSIMO ZANETE).
         toOwnCompany: Boolean(recipientCnpj && ownCnpjs.has(recipientCnpj)),
@@ -2662,6 +2682,7 @@ export class AppRepository {
     return {
       rows,
       matchedNames: [...matchedNames].filter(Boolean).sort(),
+      issuers: [...issuers.values()].sort((left, right) => left.label.localeCompare(right.label) || left.cnpj.localeCompare(right.cnpj)),
       totals: { ...total(rows), toOwn: total(rows.filter((row) => row.toOwnCompany)), toOthers: total(rows.filter((row) => !row.toOwnCompany)) }
     };
   }

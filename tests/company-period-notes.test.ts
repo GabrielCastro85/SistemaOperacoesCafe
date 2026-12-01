@@ -42,6 +42,7 @@ describe("Notas por fornecedor", () => {
     note("900", "2026-11-20", "40", 400000, villa, PRIME, "SALE"); // Villa -> PRIME: saida, fica fora
     note("501", "2026-11-21", "70", 700000, PRIME, villa, "PURCHASE"); // entrada de outro dia
     note("503", "2026-11-20", "55", 550000, PRIME, { legalName: "MASSIMO ZANETE CAFE LTDA", cnpjCpf: "55666777000188" }, "SALE"); // PRIME -> MASSIMO: outras empresas
+    note("504", "2026-11-22", "60", 600000, { ...PRIME, cnpjCpf: "11222333000225", state: "SP" } as typeof PRIME, villa, "PURCHASE"); // outra unidade: PRIME SP -> Villa
     // Como no sistema: nota de terceiro para terceiro fica com o cadastro do terceiro (TERC-XML) no lugar da nossa empresa.
     const primeEntity = (repo as unknown as { getOrCreateThirdPartyLegalEntityFromXml: (organizationId: string, party: unknown, fallbackOwn: unknown) => { id: string } })
       .getOrCreateThirdPartyLegalEntityFromXml(villaId, PRIME, repo.listLegalEntities({ status: "all" }).find((entity) => entity.id === villaMgId));
@@ -62,12 +63,19 @@ describe("Notas por fornecedor", () => {
     expect(day.rows[2].recipientLabel).toBe("MASSIMO ZANETE");
     expect(day.rows.map((row) => row.ownEntityLabel)).toEqual(["VILLA MG", "VILLA MG", "Terceiro"]);
     expect(day.matchedNames).toEqual([PRIME.legalName]);
-    expect([day.rows[0].issuerLabel, day.rows[0].recipientLabel]).toEqual(["PRIME COFFEE", "VILLA MG"]);
+    // Sem UF no XML, o estado vem da chave (31 = MG).
+    expect([day.rows[0].issuerLabel, day.rows[0].issuerCnpj, day.rows[0].recipientLabel]).toEqual(["PRIME COFFEE MG", "11222333000144", "VILLA MG"]);
 
     // Pelo CNPJ (raiz de 8 numeros), em todas as empresas e no mes: entra a NF 501.
     const month = repo.listCompanyPeriodNotes({ organizationId: null, ownLegalEntityId: null, search: "11.222.333", periodStart: "2026-11-01", periodEnd: "2026-11-30" });
-    expect(month.rows.map((row) => row.documentNumber)).toEqual(["500", "502", "503", "501"]);
-    expect(month.totals.toOwn).toEqual({ documents: 3, sacksDecimal: "200", totalAmountCents: 2000000 });
+    expect(month.rows.map((row) => row.documentNumber)).toEqual(["500", "502", "503", "501", "504"]);
+    expect(month.totals.toOwn).toEqual({ documents: 4, sacksDecimal: "260", totalAmountCents: 2600000 });
+    // As duas unidades da PRIME aparecem separadas, cada uma com o estado.
+    expect(month.issuers.map((unit) => [unit.label, unit.cnpj, unit.documents])).toEqual([
+      ["PRIME COFFEE MG", "11222333000144", 4],
+      ["PRIME COFFEE SP", "11222333000225", 1]
+    ]);
+    expect(month.rows.find((row) => row.documentNumber === "504")?.issuerLabel).toBe("PRIME COFFEE SP");
 
     // Buscar a propria Villa nao traz nada: ela nunca e' fornecedora aqui.
     expect(repo.listCompanyPeriodNotes({ organizationId: villaId, search: "villa coffee", periodStart: "2026-11-01", periodEnd: "2026-11-30" }).rows).toEqual([]);

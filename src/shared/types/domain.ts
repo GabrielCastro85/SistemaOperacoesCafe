@@ -2063,6 +2063,9 @@ export interface CompanyPeriodNoteRow {
   // Nome curto para a tabela: VILLA MG, GRAO SP, PRIME COFFEE.
   issuerLabel: string | null;
   recipientLabel: string | null;
+  // Unidade do fornecedor que emitiu (PRIME COFFEE MG x SP): CNPJ e UF.
+  issuerCnpj: string | null;
+  issuerState: string | null;
   toOwnCompany: boolean;
   ownEntityLabel: string;
   operationLabel: "Venda" | "Compra" | "Triangulada";
@@ -2078,6 +2081,8 @@ export interface CompanyPeriodNoteRow {
 export interface CompanyPeriodNotesResult {
   rows: CompanyPeriodNoteRow[];
   matchedNames: string[];
+  // Cada CNPJ emitente encontrado (ex.: PRIME COFFEE MG e PRIME COFFEE SP).
+  issuers: Array<{ cnpj: string; label: string; name: string | null; documents: number }>;
   totals: CompanyPeriodNotesTotal & { toOwn: CompanyPeriodNotesTotal; toOthers: CompanyPeriodNotesTotal };
 }
 

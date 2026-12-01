@@ -7448,6 +7448,9 @@ html.site .content-section .cards.cards--six,
 .company-notes__card strong { font-size: 1.35rem; }
 .company-notes__card small { opacity: 0.75; }
 .company-notes__toolbar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; margin-top: 12px; }
+.company-notes__units { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-top: 12px; }
+.company-notes__units > span { font-size: 0.78rem; font-weight: 600; }
+.company-notes__units button.active { font-weight: 700; outline: 2px solid currentColor; }
 .company-notes__table { overflow-x: auto; }
 .company-notes__table td { white-space: nowrap; }
 .company-notes__table td:nth-child(3) { white-space: normal; min-width: 200px; }
