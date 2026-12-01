@@ -1296,7 +1296,7 @@ export function ChargesPage({ data }: { data: BootstrapData }): JSX.Element {
         <strong>Cobranca com nota cancelada: revise os ajustes</strong>
         <span>{detail.canceledInvoices.map((invoice) => `NF ${invoice.documentNumber}: ${formatCurrencyFromCents(invoice.amountCents)}`).join("; ")}. Os valores e pagamentos foram preservados. Confira os ajustes ja registrados; em rascunho, remova as notas canceladas. Se a cobranca foi emitida, registre o ajuste correspondente na conta-corrente.</span>
       </div> : null}
-      <PageHeader eyebrow="Cobrancas" title="Cobranca por periodo" description="Fechamentos semanais, quinzenais e mensais por cliente/corretor, com ajustes e documentos prontos." />
+      <PageHeader eyebrow="Cobrancas" title="Cobranca por periodo" description="Fechamentos semanais, quinzenais e mensais por cliente/corretor, com ajustes e documentos prontos." actions={<a className="ui-button ui-button--secondary" href="#/assistant?consulta=fechamento">Conferir fechamento</a>} />
       <div className="cards">
         <article><span>Total a receber no periodo</span><strong>{summary ? formatCurrencyFromCents(summary.openCents) : "Calculando..."}</strong></article>
         <article><span>Recebido referente ao periodo</span><strong>{summary ? formatCurrencyFromCents(summary.receivedForOperationsPeriodCents) : "Calculando..."}</strong><small>Total recebido nas datas: {summary ? formatCurrencyFromCents(summary.cashReceivedCents) : "Calculando..."}</small></article>

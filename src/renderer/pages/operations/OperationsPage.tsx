@@ -51,7 +51,7 @@ export function OperationsPage({ data }: { data: BootstrapData }): JSX.Element {
   const [partnerLegalEntities, setPartnerLegalEntities] = useState<BusinessPartnerLegalEntity[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
   const [documents, setDocuments] = useState<FiscalDocument[]>([]);
-  const [documentSearch, setDocumentSearch] = useState("");
+  const [documentSearch, setDocumentSearch] = useState(() => new URLSearchParams(window.location.hash.split("?")[1]).get("nota") ?? "");
   const [showCanceledDocuments, setShowCanceledDocuments] = useState(false);
   const [documentLimit, setDocumentLimit] = useState(20);
   const [documentSort, setDocumentSort] = useState<{ key: DocumentSortKey | null; direction: SortDirection }>({
