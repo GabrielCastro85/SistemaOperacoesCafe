@@ -2106,3 +2106,20 @@ html.site .finance-overview-page .finance-due-cards > button[aria-pressed="true"
   border-color: var(--site-gold) !important;
   background: color-mix(in srgb, var(--site-gold) 10%, var(--site-surface)) !important;
 }
+
+/* Confirmacoes: badges de Status/Assinatura nao invadem a coluna do lado
+   (rotulos curtos na lista + quebra de linha se faltar espaco). */
+html.site .table > .table-row.confirmation-grid .ui-badge {
+  max-width: 100%;
+  white-space: normal;
+  line-height: 1.2;
+  text-align: center;
+}
+
+.confirmation-sent-note {
+  align-self: center;
+  padding: 6px 4px;
+  color: #1f6b43;
+  font-size: 0.86rem;
+  font-weight: 700;
+}

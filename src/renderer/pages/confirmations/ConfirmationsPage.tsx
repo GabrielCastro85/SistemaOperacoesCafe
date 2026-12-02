@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import type { BootstrapData, BusinessPartner, BusinessPartnerLegalEntity, DealClauseTemplate, DealConfirmation, DealConfirmationDetail, DealConfirmationSummary, DealConfirmationTemplate, FiscalDocument, Product } from "../../../shared/types/domain";
 import { formatCurrencyFromCents, formatDateBr, formatSacks, onlyDigits } from "../../../shared/utils/format";
 import { sumDecimalTexts } from "../../../shared/utils/decimal";
+import { formatStatusLabel } from "../../../shared/utils/statusLabels";
 import { fiscalDocumentCounterpartyNameFromSnapshot, resolveFiscalDocumentCounterpartyLegalEntityId } from "../../../shared/utils/fiscalDocumentLabels";
 import { inferConfirmationDealDirection, type ConfirmationDealDirection, type ConfirmationDealDirectionChoice } from "../../../shared/utils/dealDirection";
 import { DateInput, EmptyState, FilterBar, HandshakeIcon, PageHeader, StatusBadge, Stepper, Textarea } from "../../design-system";
@@ -49,6 +50,9 @@ function normalizeSearchText(value: string | null | undefined): string {
 type ConfirmationListOrder = "number-desc" | "number-asc" | "date-desc" | "date-asc";
 
 const confirmationNumberCollator = new Intl.Collator("pt-BR", { numeric: true, sensitivity: "base" });
+
+// Rotulos curtos na lista (o texto completo cabe no title): os longos invadiam a coluna do lado.
+const SHORT_STATUS_LABELS: Record<string, string> = { SENT_FOR_SIGNATURE: "Enviada", WAITING_SIGNATURE: "Aguardando" };
 
 function confirmationDisplayNumber(confirmation: DealConfirmation): string {
   return confirmation.confirmationNumber ?? confirmation.temporaryReference;
@@ -112,6 +116,7 @@ export function ConfirmationsPage({ data }: { data: BootstrapData }): JSX.Elemen
   const [templates, setTemplates] = useState<DealConfirmationTemplate[]>([]);
   const [clauses, setClauses] = useState<DealClauseTemplate[]>([]);
   const [message, setMessage] = useState<string | null>(null);
+  const [markingSentForSignature, setMarkingSentForSignature] = useState(false);
   const [buyerId, setBuyerId] = useState("");
   const [manualDealDirection, setManualDealDirection] = useState<ConfirmationDealDirection>("SALE");
   const [manualCounterpartyLegalEntityId, setManualCounterpartyLegalEntityId] = useState("");
@@ -659,6 +664,24 @@ export function ConfirmationsPage({ data }: { data: BootstrapData }): JSX.Elemen
     }
   }
 
+  // "Enviada para assinatura": antes o clique so atualizava o detalhe, sem
+  // aviso nem recarregar a lista (parecia que nao tinha funcionado e o usuario
+  // clicava de novo). Agora mostra "Marcando...", avisa e atualiza a lista.
+  async function markSentForSignature(): Promise<void> {
+    if (!detail || markingSentForSignature) return;
+    setMarkingSentForSignature(true);
+    try {
+      const updated = await window.operationsCafe.markDealConfirmationSentForSignature(detail.confirmation.id);
+      setDetail(updated);
+      setMessage(`${confirmationDisplayNumber(updated.confirmation)} marcada como enviada para assinatura.`);
+      await load();
+    } catch (errorValue) {
+      setMessage(`Erro: ${errorValue instanceof Error ? errorValue.message : "falha ao marcar como enviada para assinatura."}`);
+    } finally {
+      setMarkingSentForSignature(false);
+    }
+  }
+
   async function importSigned(): Promise<void> {
     if (!detail) return;
     try {
@@ -747,7 +770,6 @@ export function ConfirmationsPage({ data }: { data: BootstrapData }): JSX.Elemen
 
   const detailStatus = detail?.confirmation.status ?? null;
   const detailIsEditable = detailStatus === "DRAFT" || detailStatus === "PENDING_REVIEW";
-  const detailCanBeSentForSignature = detailStatus === "ISSUED" || detailStatus === "SENT_FOR_SIGNATURE";
   const detailCanImportSigned = detailStatus === "ISSUED" || detailStatus === "SENT_FOR_SIGNATURE" || detailStatus === "SIGNED";
   const detailCanCancel = detailStatus !== null && detailStatus !== "CANCELLED" && (detailStatus !== "REPLACED" || detail?.replacementStatus === "CANCELLED" || detail?.replacementStatus === null);
   const detailCanReplace = detailStatus !== null && ["ISSUED", "SENT_FOR_SIGNATURE", "SIGNED"].includes(detailStatus);
@@ -834,8 +856,8 @@ export function ConfirmationsPage({ data }: { data: BootstrapData }): JSX.Elemen
                 <span data-label="Data">{formatDateBr(item.confirmationDate)}</span>
                 <span data-label="Sacas">{formatSacks(item.totalQuantitySacksDecimal)}</span>
                 <span data-label="Valor">{formatCurrencyFromCents(item.totalCommercialAmountCents)}</span>
-                <span data-label="Situação"><StatusBadge status={item.status} /></span>
-                <span data-label="Assinatura"><StatusBadge status={item.signatureStatus} /></span>
+                <span data-label="Situação" title={formatStatusLabel(item.status)}><StatusBadge status={item.status} label={SHORT_STATUS_LABELS[item.status]} /></span>
+                <span data-label="Assinatura" title={formatStatusLabel(item.signatureStatus)}><StatusBadge status={item.signatureStatus} label={SHORT_STATUS_LABELS[item.signatureStatus]} /></span>
                 <span className="actions"><button onClick={() => void openConfirmation(item.id)}>Abrir</button>{canDelete ? <button className="danger-action" onClick={() => void deleteDeal(item.id)}>Excluir</button> : null}</span>
               </div>;
             })}
@@ -1141,7 +1163,8 @@ export function ConfirmationsPage({ data }: { data: BootstrapData }): JSX.Elemen
                 <div className="actions">
                   {detailIsEditable ? <button onClick={() => void generatePreview()}>Salvar e gerar prévia</button> : null}
                   {detailIsEditable ? <button className="primary" onClick={() => void issue()}>Salvar e emitir confirmação</button> : null}
-                  {detailCanBeSentForSignature ? <button onClick={() => void window.operationsCafe.markDealConfirmationSentForSignature(detail.confirmation.id).then(setDetail)}>Enviada para assinatura</button> : null}
+                  {detailStatus === "ISSUED" ? <button onClick={() => void markSentForSignature()} disabled={markingSentForSignature}>{markingSentForSignature ? "Marcando..." : "Enviada para assinatura"}</button> : null}
+                  {detailStatus === "SENT_FOR_SIGNATURE" ? <span className="confirmation-sent-note">✓ Enviada para assinatura{detail.confirmation.sentForSignatureAt ? ` em ${formatDateBr(detail.confirmation.sentForSignatureAt.slice(0, 10))}` : ""}</span> : null}
                   {detailCanImportSigned ? <button onClick={() => void importSigned()}>Importar assinada</button> : null}
                   {detailCanCancel ? <button onClick={() => void cancelDeal()}>Cancelar</button> : null}
                   {detailCanReplace ? <button onClick={() => void replaceDeal()}>Substituir</button> : null}
