@@ -6,7 +6,7 @@ const groups = [
   { title: "Empresa", items: [["Organizações", "/settings/organizations"], ["Empresas e CNPJs", "/settings/legal-entities"], ["Locais", "/settings/locations"], ["Identidade visual", "/settings/branding"]] },
   { title: "Operação", items: [["Produtos", "/products"], ["Regras por saca", "/billing/rates"], ["Modelos de importação", "/settings/import-templates"]] },
   { title: "Financeiro", items: [["Categorias", "/finance/categories"], ["Centros de custo", "/finance/cost-centers"], ["Contas financeiras", "/finance/accounts"]] },
-  { title: "Documentos", items: [["Modelos de confirmação", "/settings/confirmation-templates"], ["Cláusulas", "/settings/clauses"], ["Numerações", "/settings/document-sequences"]] },
+  { title: "Documentos", items: [["Modelos de confirmação", "/settings/confirmation-templates"], ["Cláusulas", "/settings/clauses"], ["Numerações", "/settings/document-sequences"], ["Certificados digitais", "/settings/certificates"]] },
   { title: "Sistema", items: [["Perfil da instalação", "/settings/installation"], ["Diretórios", "/settings/directories"], ["Sobre", "/settings/about"], ["Diagnóstico", "/settings/diagnostics"], ["Sistema", "/settings/system"]] },
   { title: "Segurança e recuperação", items: [["Backups", "/settings/backups"], ["Criar backup", "/settings/backups/new"], ["Restaurar", "/settings/restore"], ["Integridade", "/settings/integrity"], ["Retenção", "/settings/retention"]] }
 ];

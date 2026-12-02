@@ -449,6 +449,9 @@ const IPC_CHANNELS = {
   generateDealConfirmationPreview: "dealConfirmations:generatePreview",
   issueDealConfirmation: "dealConfirmations:issue",
   markDealConfirmationSentForSignature: "dealConfirmations:markSentForSignature",
+  listLegalEntityCertificates: "certificates:list",
+  saveLegalEntityCertificate: "certificates:save",
+  removeLegalEntityCertificate: "certificates:remove",
   importSignedDealConfirmationDocument: "dealConfirmations:importSignedDocument",
   updateDealSignatureStatus: "dealConfirmations:updateSignatureStatus",
   cancelDealConfirmation: "dealConfirmations:cancel",
@@ -904,6 +907,9 @@ export interface OperationsCafeApi {
   generateDealConfirmationPreview: (id: string, draftInput?: unknown) => Promise<DealConfirmationDetail | null>;
   issueDealConfirmation: (id: string, draftInput?: unknown) => Promise<DealConfirmationDetail | null>;
   markDealConfirmationSentForSignature: (id: string) => Promise<DealConfirmationDetail>;
+  listLegalEntityCertificates: () => Promise<Array<{ legalEntityId: string; tradeName: string; legalName: string; cnpj: string | null; certificate: { legalEntityId: string; subjectName: string; cnpj: string | null; issuerName: string; validFrom: string; validTo: string; uploadedAt: string; uploadedBy: string | null } | null }>>;
+  saveLegalEntityCertificate: (input: { legalEntityId: string; password: string }) => Promise<boolean>;
+  removeLegalEntityCertificate: (legalEntityId: string) => Promise<void>;
   importSignedDealConfirmationDocument: (id: string, input: unknown) => Promise<DealConfirmationDetail>;
   updateDealSignatureStatus: (id: string, signatureStatus: string) => Promise<DealConfirmationDetail>;
   cancelDealConfirmation: (id: string, reason: string) => Promise<DealConfirmationDetail>;
@@ -1342,6 +1348,9 @@ const api: OperationsCafeApi = {
   generateDealConfirmationPreview: (id, draftInput) => ipcRenderer.invoke(IPC_CHANNELS.generateDealConfirmationPreview, { id, draftInput }) as Promise<DealConfirmationDetail | null>,
   issueDealConfirmation: (id, draftInput) => ipcRenderer.invoke(IPC_CHANNELS.issueDealConfirmation, { id, draftInput }) as Promise<DealConfirmationDetail | null>,
   markDealConfirmationSentForSignature: (id) => ipcRenderer.invoke(IPC_CHANNELS.markDealConfirmationSentForSignature, id) as Promise<DealConfirmationDetail>,
+  listLegalEntityCertificates: () => ipcRenderer.invoke(IPC_CHANNELS.listLegalEntityCertificates) as Promise<Array<{ legalEntityId: string; tradeName: string; legalName: string; cnpj: string | null; certificate: { legalEntityId: string; subjectName: string; cnpj: string | null; issuerName: string; validFrom: string; validTo: string; uploadedAt: string; uploadedBy: string | null } | null }>>,
+  saveLegalEntityCertificate: (input) => ipcRenderer.invoke(IPC_CHANNELS.saveLegalEntityCertificate, input) as Promise<boolean>,
+  removeLegalEntityCertificate: (legalEntityId) => ipcRenderer.invoke(IPC_CHANNELS.removeLegalEntityCertificate, legalEntityId) as Promise<void>,
   importSignedDealConfirmationDocument: (id, input) => ipcRenderer.invoke(IPC_CHANNELS.importSignedDealConfirmationDocument, { id, input }) as Promise<DealConfirmationDetail>,
   updateDealSignatureStatus: (id, signatureStatus) => ipcRenderer.invoke(IPC_CHANNELS.updateDealSignatureStatus, { id, signatureStatus }) as Promise<DealConfirmationDetail>,
   cancelDealConfirmation: (id, reason) => ipcRenderer.invoke(IPC_CHANNELS.cancelDealConfirmation, { id, reason }) as Promise<DealConfirmationDetail>,

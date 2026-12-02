@@ -54,6 +54,7 @@ import { DiagnosticsPage } from "../pages/settings/diagnostics/DiagnosticsPage";
 import { DirectoriesPage } from "../pages/settings/directories/DirectoriesPage";
 import { InstallationProfilePage } from "../pages/settings/installation/InstallationProfilePage";
 import { LegalEntitiesPage } from "../pages/settings/legalEntities/LegalEntitiesPage";
+import { CertificatesPage } from "../pages/settings/certificates/CertificatesPage";
 import { LegalEntityCreatePage } from "../pages/settings/legalEntities/LegalEntityCreatePage";
 import { LegalEntityDetailsPage } from "../pages/settings/legalEntities/LegalEntityDetailsPage";
 import { LocationCreatePage } from "../pages/settings/locations/LocationCreatePage";
@@ -334,6 +335,7 @@ function renderRoute(
   if (path.startsWith("/settings/import-templates")) return <SpreadsheetMappingTemplatesPage />;
   if (path.startsWith("/settings/confirmation-templates")) return <ConfirmationTemplatesPage templates={[]} />;
   if (path.startsWith("/settings/clauses")) return <ClauseLibraryPage clauses={[]} />;
+  if (path.startsWith("/settings/certificates")) return <CertificatesPage />;
   if (path.startsWith("/settings/system")) return <SystemSettingsPage />;
   if (path.startsWith("/audit")) return <AuditPage />;
   if (path.startsWith("/settings")) return <SettingsHomePage />;

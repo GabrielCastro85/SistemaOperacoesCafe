@@ -50,7 +50,9 @@ export const CHANNEL_PERMISSION_RULES: Array<{ pattern: RegExp; policy: IpcPolic
   { pattern: /^users:create/, policy: { mode: "permission", permission: "users.manage" } },
   { pattern: /^users:/, policy: { mode: "permission", permission: "users.manage" } },
   { pattern: /^roles:(assign|create|update|delete)/, policy: { mode: "permission", permission: "users.manage" } },
-  { pattern: /^products:permanentlyDelete$/, policy: { mode: "permission", permission: "users.manage" } }
+  { pattern: /^products:permanentlyDelete$/, policy: { mode: "permission", permission: "users.manage" } },
+  // Certificado digital das empresas: so administrador envia ou remove.
+  { pattern: /^certificates:(save|remove)$/, policy: { mode: "permission", permission: "users.manage" } }
 ];
 
 export function getIpcPolicy(channel: string): IpcPolicy {

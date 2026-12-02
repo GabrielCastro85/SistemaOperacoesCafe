@@ -235,6 +235,7 @@ import { CTE_SHEET_EMPTY_MESSAGE, groupCteNotes, type ChargeCteData } from "./ch
 import { generatePaymentReceiptDocuments } from "./paymentReceiptDocuments.js";
 import { generateFinancialReportFile, storePayableAttachment } from "./financialFiles.js";
 import { generateDealConfirmationPdf, generateDealConfirmationReportFile, storeSignedDealConfirmationPdf } from "./dealConfirmationFiles.js";
+import { certificateStampLines, getCertificate, listCertificates, removeCertificate, saveCertificate, signPdfWithCertificate, type CertificateInfo } from "./certificateSigning.js";
 import type { AppDirectories, DealConfirmationSequenceStatus } from "../../../src/shared/types/domain.js";
 
 const LEGAL_ENTITY_CHARGE_BANK_COLUMNS = CHARGE_BANK_FIELD_LABELS.map(([field]) => [field, field.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`)] as const);
@@ -8293,6 +8294,30 @@ export class AppRepository {
     return this.getDealConfirmation(id);
   }
 
+  // Certificados digitais A1 das empresas proprias (assinam a confirmacao ao emitir).
+  listLegalEntityCertificates(): Array<{ legalEntityId: string; tradeName: string; legalName: string; cnpj: string | null; certificate: CertificateInfo | null }> {
+    if (!this.directories) throw new Error("Diretorios locais nao configurados.");
+    const certificates = new Map(listCertificates(this.directories.settingsDir).map((item) => [item.legalEntityId, item]));
+    return this.listLegalEntities({ status: "all" })
+      .filter((entity) => !this.isThirdPartyLegalEntity(entity) && entity.cnpj)
+      .map((entity) => ({ legalEntityId: entity.id, tradeName: entity.tradeName, legalName: entity.legalName, cnpj: entity.cnpj, certificate: certificates.get(entity.id) ?? null }));
+  }
+
+  saveLegalEntityCertificate(input: { legalEntityId: string; filePath: string; password: string; uploadedBy: string | null }): CertificateInfo {
+    if (!this.directories) throw new Error("Diretorios locais nao configurados.");
+    const entity = this.getLegalEntity(input.legalEntityId);
+    if (this.isThirdPartyLegalEntity(entity)) throw new Error("Certificado so pode ser cadastrado para empresa propria.");
+    this.assertOrganizationWritable(entity.organizationId);
+    return saveCertificate(this.directories.settingsDir, { legalEntityId: entity.id, pfx: readFileSync(input.filePath), password: input.password, expectedCnpj: entity.cnpj, uploadedBy: input.uploadedBy });
+  }
+
+  removeLegalEntityCertificate(legalEntityId: string): void {
+    if (!this.directories) throw new Error("Diretorios locais nao configurados.");
+    const entity = this.getLegalEntity(legalEntityId);
+    this.assertOrganizationWritable(entity.organizationId);
+    removeCertificate(this.directories.settingsDir, legalEntityId);
+  }
+
   markDealConfirmationSentForSignature(id: string): DealConfirmationDetail {
     const detail = this.getDealConfirmation(id);
     if (!["ISSUED", "SENT_FOR_SIGNATURE"].includes(detail.confirmation.status)) throw new Error("Somente confirmacao emitida pode ser enviada para assinatura.");
@@ -9038,7 +9063,18 @@ export class AppRepository {
     const detail = this.getDealConfirmation(id);
     const organization = this.getOrganization(detail.confirmation.organizationId);
     const ownLegalEntity = this.getLegalEntity(detail.confirmation.ownLegalEntityId);
-    const stored = await generateDealConfirmationPdf({ directories: this.directories, organization, ownLegalEntity, detail, versionId, draft });
+    // Emissao definitiva sai assinada com o certificado A1 da empresa, quando
+    // ela tem um cadastrado (Configuracoes > Certificados digitais).
+    const certificate = draft ? null : getCertificate(this.directories.settingsDir, ownLegalEntity.id);
+    const settingsDir = this.directories.settingsDir;
+    const digitalSignature = certificate ? {
+      stampLines: certificateStampLines(certificate, new Date()),
+      sign: (bytes: Uint8Array) => signPdfWithCertificate(settingsDir, ownLegalEntity.id, bytes, {
+        reason: `Confirmacao de negocio ${detail.confirmation.confirmationNumber ?? ""}`.trim(),
+        location: [ownLegalEntity.city, ownLegalEntity.state].filter(Boolean).join("/") || "Brasil"
+      })
+    } : null;
+    const stored = await generateDealConfirmationPdf({ directories: this.directories, organization, ownLegalEntity, detail, versionId, draft, digitalSignature });
     const version = this.nextDealDocumentVersion(id);
     const now = new Date().toISOString();
     this.db.prepare("UPDATE deal_confirmation_document_versions SET is_current = 0 WHERE deal_confirmation_id = ? AND document_type = ?").run(id, documentType);
@@ -9046,7 +9082,7 @@ export class AppRepository {
       id, deal_confirmation_id, version_number, document_type, original_file_name, stored_file_path,
       mime_type, file_size, file_hash, generated_by_system, is_current, notes, storage_object_path, created_at
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 1, ?, NULL, ?)`)
-      .run(versionId, id, version, documentType, stored.originalFileName, stored.storedFilePath, stored.mimeType, stored.fileSize, stored.fileHash, notes, now);
+      .run(versionId, id, version, documentType, stored.originalFileName, stored.storedFilePath, stored.mimeType, stored.fileSize, stored.fileHash, certificate ? `${notes} · assinado digitalmente por ${certificate.subjectName}` : notes, now);
     return this.getDealDocumentVersion(versionId);
   }
 

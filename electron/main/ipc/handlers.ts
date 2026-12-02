@@ -1839,6 +1839,28 @@ export function registerIpcHandlers(ipcMain: IpcMain, context: AppContext, repos
     copyCurrentDealDocumentToPath(repository, detail.confirmation.issuedDocumentVersionId, targetPath);
     return detail;
   });
+  // Certificado digital A1 (.pfx) de cada empresa: assina a confirmacao ao emitir.
+  handle(IPC_CHANNELS.listLegalEntityCertificates, () => repository.listLegalEntityCertificates());
+  handle(IPC_CHANNELS.saveLegalEntityCertificate, async (_event, payload: unknown) => {
+    const data = z.object({ legalEntityId: z.string().uuid(), password: z.string().min(1).max(200) }).parse(payload);
+    const result = await dialog.showOpenDialog({ title: "Certificado digital (.pfx)", properties: ["openFile"], filters: [{ name: "Certificado digital A1", extensions: ["pfx", "p12"] }] });
+    if (result.canceled || result.filePaths.length === 0) return false;
+    const session = auth.getCurrentSession();
+    const saved = repository.saveLegalEntityCertificate({ legalEntityId: data.legalEntityId, filePath: result.filePaths[0], password: data.password, uploadedBy: session?.user.displayName ?? session?.user.username ?? null });
+    auth.writeAudit({
+      actorUserId: session?.user.id ?? null, sessionId: session?.id ?? null,
+      action: "certificates.save", entityType: "legal_entity", entityId: data.legalEntityId,
+      result: "SUCCESS", severity: "WARNING",
+      metadata: { subjectName: saved.subjectName, cnpj: saved.cnpj, validTo: saved.validTo }
+    });
+    return true;
+  });
+  handle(IPC_CHANNELS.removeLegalEntityCertificate, (_event, payload: unknown) => {
+    const legalEntityId = z.string().uuid().parse(payload);
+    repository.removeLegalEntityCertificate(legalEntityId);
+    const session = auth.getCurrentSession();
+    auth.writeAudit({ actorUserId: session?.user.id ?? null, sessionId: session?.id ?? null, action: "certificates.remove", entityType: "legal_entity", entityId: legalEntityId, result: "SUCCESS", severity: "WARNING" });
+  });
   handle(IPC_CHANNELS.markDealConfirmationSentForSignature, async (_event, payload: unknown) => {
     const result = repository.markDealConfirmationSentForSignature(z.string().uuid().parse(payload));
     return result;

@@ -60,6 +60,9 @@ export async function generateDealConfirmationPdf(input: {
   detail: DealConfirmationDetail;
   versionId: string;
   draft: boolean;
+  // Assinatura digital (certificado A1 da empresa): o carimbo visivel vai no
+  // quadro da nossa empresa e o PDF pronto passa por "sign" antes de salvar.
+  digitalSignature?: { stampLines: string[]; sign: (pdfBytes: Uint8Array) => Promise<Uint8Array> } | null;
 }): Promise<{ originalFileName: string; storedFilePath: string; fileHash: string; fileSize: number; mimeType: string }> {
   const confirmation = input.detail.confirmation;
   const targetDir = join(input.directories.confirmationsDir, confirmation.organizationId, confirmation.ownLegalEntityId, confirmation.id, input.draft ? "preview" : "issued", input.versionId);
@@ -69,9 +72,10 @@ export async function generateDealConfirmationPdf(input: {
   // O modelo compacto preserva uma página para até 6 itens.
   // Acima disso, o modelo paginado continua como proteção para confirmações
   // antigas ou criadas por outros fluxos.
-  const bytes = input.detail.items.length <= 6
+  const unsigned = input.detail.items.length <= 6
     ? await buildCompactConfirmationPdf(input)
     : await buildConfirmationPdf(input);
+  const bytes = input.digitalSignature ? await input.digitalSignature.sign(unsigned) : unsigned;
   writeFileSync(storedFilePath, bytes);
   const stats = statSync(storedFilePath);
   return {
@@ -165,6 +169,45 @@ function confirmationSignatureEntries(detail: DealConfirmationDetail, seller: De
 }
 
 type PdfColor = ReturnType<typeof rgb>;
+
+// Papel (vendedor/corretor/comprador) da nossa empresa nesta confirmacao.
+// A parte "Emissora" (ISSUER) tambem e' a nossa empresa, mas nao tem quadro de
+// assinatura: procura so entre vendedor, corretor e comprador, pela empresa
+// ligada ou pelo CNPJ gravado na parte. Sem vendedor cadastrado, a emissora
+// assina como vendedora (o PDF usa a emissora no lugar do vendedor).
+function ownSignatureRole(detail: DealConfirmationDetail, ownCnpj: string | null): "SELLER" | "BROKER" | "BUYER" | null {
+  const cnpj = (ownCnpj ?? "").replace(/\D/g, "");
+  const signerRoles = ["SELLER", "BROKER", "BUYER"] as const;
+  const isOwn = (party: DealConfirmationDetail["parties"][number]): boolean => {
+    if (party.ownLegalEntityId && party.ownLegalEntityId === detail.confirmation.ownLegalEntityId) return true;
+    try {
+      const snapshot = JSON.parse(party.snapshotJson || "{}") as { taxId?: string | null };
+      return Boolean(cnpj) && (snapshot.taxId ?? "").replace(/\D/g, "") === cnpj;
+    } catch {
+      return false;
+    }
+  };
+  const ownParty = detail.parties.find((party) => (signerRoles as readonly string[]).includes(party.partyRole) && isOwn(party));
+  if (ownParty) return ownParty.partyRole as "SELLER" | "BROKER" | "BUYER";
+  if (!detail.parties.some((party) => party.partyRole === "SELLER") && detail.parties.some((party) => party.partyRole === "ISSUER")) return "SELLER";
+  return null;
+}
+
+// Carimbo "Assinado digitalmente por ..." dentro do quadro de assinatura,
+// acima da linha (onde o Adobe colocava o carimbo dele).
+function drawDigitalSignatureStamp(page: PDFPage, x: number, topY: number, width: number, lines: string[], font: PDFFont, bold: PDFFont): void {
+  const green = rgb(0.035, 0.36, 0.24);
+  const boxX = x + 10;
+  const boxWidth = width - 20;
+  const boxTop = topY - 15;
+  const boxHeight = 12 + lines.length * 9;
+  page.drawRectangle({ x: boxX, y: boxTop - boxHeight, width: boxWidth, height: boxHeight, color: rgb(0.93, 0.97, 0.94), borderColor: green, borderWidth: 0.6 });
+  lines.forEach((value, index) => {
+    const usedFont = index === 1 ? bold : font;
+    const size = index === 1 ? 6.6 : 6;
+    page.drawText(truncate(value, usedFont, size, boxWidth - 12), { x: boxX + 6, y: boxTop - 10 - index * 9, size, font: usedFont, color: index === 0 ? green : rgb(0.12, 0.1, 0.08) });
+  });
+}
 
 interface TextBoxOptions {
   font: PDFFont;
@@ -423,6 +466,7 @@ async function buildCompactConfirmationPdf(input: Parameters<typeof generateDeal
     drawTextBox(page, signer.name, x + 10, currentY - SIGNATURE_LINE_OFFSET - 4, sigColWidth - 20, 10, { font, bold, size: 6.8, minSize: 5.2, lineHeight: 1, maxLines: 1, color: ink });
     const role = signer.role === "SELLER" ? "Vendedor" : signer.role === "BUYER" ? "Comprador" : PARTY_ROLE_LABELS[signer.role] ?? signer.role;
     page.drawText(role, { x: x + 10, y: currentY - SIGNATURE_LINE_OFFSET - 22, size: 6.2, font, color: muted });
+    if (input.digitalSignature && signer.role === ownSignatureRole(detail, ownLegalEntity.cnpj)) drawDigitalSignatureStamp(page, x, currentY, sigColWidth, input.digitalSignature.stampLines, font, bold);
   });
   currentY -= sigHeight + 5;
 
@@ -714,6 +758,7 @@ export async function buildConfirmationPdf(input: Parameters<typeof generateDeal
       line(sigX + 12, sigX + sigColWidth - 12, boxTop - SIGNATURE_LINE_OFFSET, rgb(0.2, 0.2, 0.2));
       page.drawText(truncate(signer.name, bold, 7, sigColWidth - 20), { x: sigX + 10, y: boxTop - SIGNATURE_LINE_OFFSET - 13, size: 7, font: bold, color: ink });
       page.drawText(PARTY_ROLE_LABELS[signer.role] ?? signer.role, { x: sigX + 10, y: boxTop - SIGNATURE_LINE_OFFSET - 24, size: 6.4, font, color: muted });
+      if (input.digitalSignature && signer.role === ownSignatureRole(detail, ownLegalEntity.cnpj)) drawDigitalSignatureStamp(page, sigX, boxTop, sigColWidth, input.digitalSignature.stampLines, font, bold);
     });
     y = sigTop - SIGNATURE_BOX_HEIGHT - 6;
   }
