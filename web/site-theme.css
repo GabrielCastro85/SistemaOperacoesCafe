@@ -62,7 +62,7 @@ html.site .main-area {
 html.site .app-sidebar {
   background: var(--site-brand) !important;
   border-right: 0 !important;
-  box-shadow: none !important;
+  box-shadow: none;
 }
 
 html.site .app-sidebar__brand {
@@ -72,51 +72,51 @@ html.site .app-sidebar__brand {
 
 /* Nome do sistema em cima, grupo embaixo (antes ficavam colados na mesma linha). */
 html.site .app-sidebar__brand {
-  display: flex !important;
+  display: flex;
   align-items: center;
   gap: 12px;
 }
 
 html.site .app-sidebar__brand > div {
-  display: grid !important;
+  display: grid;
   gap: 2px;
   min-width: 0;
 }
 
 html.site .app-sidebar__brand strong {
-  display: block !important;
-  color: var(--site-paper) !important;
-  font-size: 1.02rem !important;
-  line-height: 1.15 !important;
-  white-space: normal !important;
+  display: block;
+  color: var(--site-paper);
+  font-size: 1.02rem;
+  line-height: 1.15;
+  white-space: normal;
 }
 
 html.site .app-sidebar__brand span {
-  display: block !important;
-  margin: 0 !important;
-  color: rgb(255 250 240 / 62%) !important;
-  font-family: "Karla Text", system-ui, sans-serif !important;
-  font-size: 0.72rem !important;
-  font-style: normal !important;
-  font-weight: 600 !important;
-  letter-spacing: 0.1em !important;
+  display: block;
+  margin: 0;
+  color: rgb(255 250 240 / 62%);
+  font-family: "Karla Text", system-ui, sans-serif;
+  font-size: 0.72rem;
+  font-style: normal;
+  font-weight: 600;
+  letter-spacing: 0.1em;
   text-transform: uppercase;
 }
 
 html.site .nav-group-title {
-  margin-top: 18px !important;
-  padding: 0 14px !important;
-  color: rgb(255 250 240 / 48%) !important;
-  font-size: 0.68rem !important;
-  letter-spacing: 0.12em !important;
+  margin-top: 18px;
+  padding: 0 14px;
+  color: rgb(255 250 240 / 48%);
+  font-size: 0.68rem;
+  letter-spacing: 0.12em;
   text-transform: uppercase;
 }
 
 html.site .app-sidebar__nav button {
-  margin: 1px 8px !important;
-  width: calc(100% - 16px) !important;
+  margin: 1px 8px;
+  width: calc(100% - 16px);
   border: 0 !important;
-  border-radius: var(--site-radius-sm) !important;
+  border-radius: var(--site-radius-sm);
   background: transparent !important;
   color: rgb(255 250 240 / 82%) !important;
   box-shadow: none !important;
@@ -135,7 +135,7 @@ html.site .app-sidebar__nav button.active {
 }
 
 html.site .app-sidebar__nav button.active .nav-icon {
-  color: var(--site-gold) !important;
+  color: var(--site-gold);
 }
 
 html.site .app-sidebar__footer button {
@@ -147,16 +147,16 @@ html.site .app-sidebar__footer button {
 
 /* ---------- Topo ---------- */
 html.site .app-topbar {
-  display: flex !important;
+  display: flex;
   flex-wrap: wrap;
-  align-items: center !important;
-  gap: 8px 12px !important;
-  min-height: 0 !important;
-  padding: 10px 24px !important;
-  background: var(--site-surface) !important;
-  color: var(--site-ink) !important;
-  border-bottom: 1px solid var(--site-line) !important;
-  box-shadow: none !important;
+  align-items: center;
+  gap: 8px 12px;
+  min-height: 0;
+  padding: 10px 24px;
+  background: var(--site-surface);
+  color: var(--site-ink);
+  border-bottom: 1px solid var(--site-line);
+  box-shadow: none;
 }
 
 html.site .app-topbar__brandline {
@@ -166,25 +166,25 @@ html.site .app-topbar__brandline {
 }
 
 html.site .app-topbar__brandline img {
-  width: 36px !important;
-  height: 36px !important;
+  width: 36px;
+  height: 36px;
 }
 
 html.site .page-context span,
 html.site .page-context small {
-  color: var(--site-muted) !important;
+  color: var(--site-muted);
 }
 
 html.site .page-context strong {
-  color: var(--site-ink) !important;
+  color: var(--site-ink);
   font-family: "Fraunces Display", Georgia, serif;
-  font-size: 1.25rem !important;
+  font-size: 1.25rem;
 }
 
 html.site .context-select > span,
 html.site .context-pill > span {
-  color: var(--site-muted) !important;
-  font-size: 0.66rem !important;
+  color: var(--site-muted);
+  font-size: 0.66rem;
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
@@ -204,19 +204,19 @@ html.site .context-select small {
 }
 
 html.site .context-pill:not(.context-pill--active-company) {
-  border: 1px solid var(--site-line) !important;
-  border-radius: var(--site-radius-sm) !important;
-  background: var(--site-surface-2) !important;
-  color: var(--site-ink) !important;
-  box-shadow: none !important;
+  border: 1px solid var(--site-line);
+  border-radius: var(--site-radius-sm);
+  background: var(--site-surface-2);
+  color: var(--site-ink);
+  box-shadow: none;
 }
 
 html.site .context-pill:not(.context-pill--active-company) strong {
-  color: var(--site-ink) !important;
+  color: var(--site-ink);
 }
 
 html.site .context-pill:not(.context-pill--active-company) small {
-  color: var(--site-muted) !important;
+  color: var(--site-muted);
 }
 
 /* Empresa ativa: mantem a bandeira do estado do app, com texto claro. */
@@ -237,15 +237,15 @@ html.site .context-pill.context-pill--user {
 }
 
 html.site .topbar-actions {
-  display: flex !important;
-  flex-direction: row !important;
-  gap: 6px !important;
+  display: flex;
+  flex-direction: row;
+  gap: 6px;
 }
 
 html.site .topbar-actions button {
   min-height: 32px !important;
   padding: 6px 10px !important;
-  font-size: 0.82rem !important;
+  font-size: 0.82rem;
 }
 
 /* ---------- Pagina ---------- */
@@ -255,28 +255,28 @@ html.site .content-section {
 }
 
 html.site .ui-page-header {
-  margin-bottom: 20px !important;
-  padding: 0 0 18px !important;
+  margin-bottom: 20px;
+  padding: 0 0 18px;
   border-bottom: 1px solid var(--site-line) !important;
-  background: transparent !important;
-  box-shadow: none !important;
+  background: transparent;
+  box-shadow: none;
 }
 
 html.site .ui-page-header h1 {
-  color: var(--site-ink) !important;
-  font-size: 1.9rem !important;
+  color: var(--site-ink);
+  font-size: 1.9rem;
   letter-spacing: -0.01em;
 }
 
 html.site .ui-page-header p {
   max-width: 860px;
-  color: var(--site-muted) !important;
+  color: var(--site-muted);
 }
 
 html.site .ui-eyebrow {
-  color: var(--site-gold) !important;
-  font-weight: 700 !important;
-  letter-spacing: 0.12em !important;
+  color: var(--site-gold);
+  font-weight: 700;
+  letter-spacing: 0.12em;
 }
 
 /* ---------- Secoes ---------- */
@@ -284,12 +284,12 @@ html.site .admin-block,
 html.site .ui-page-section,
 html.site .ui-card,
 html.site .card {
-  margin-bottom: 18px !important;
-  padding: 20px 22px !important;
+  margin-bottom: 18px;
+  padding: 20px 22px;
   border: 1px solid var(--site-line) !important;
-  border-radius: var(--site-radius) !important;
+  border-radius: var(--site-radius);
   background: var(--site-surface) !important;
-  box-shadow: var(--site-shadow) !important;
+  box-shadow: var(--site-shadow);
 }
 
 html.site .admin-block > h3,
@@ -298,17 +298,17 @@ html.site .ui-page-section > h2 {
   display: flex;
   align-items: center;
   gap: 10px;
-  margin: -20px -22px 18px !important;
+  margin: -20px -22px 18px;
   /* sem isto a regra geral max-width: 100% cortava a faixa 44px antes da borda direita */
   max-width: none !important;
-  padding: 14px 22px !important;
+  padding: 14px 22px;
   border-bottom: 1px solid var(--site-line);
   border-radius: var(--site-radius) var(--site-radius) 0 0;
   background: var(--site-surface-2);
-  color: var(--site-ink) !important;
-  font-family: "Karla Text", system-ui, sans-serif !important;
-  font-size: 0.95rem !important;
-  font-weight: 700 !important;
+  color: var(--site-ink);
+  font-family: "Karla Text", system-ui, sans-serif;
+  font-size: 0.95rem;
+  font-weight: 700;
   letter-spacing: 0.01em;
 }
 
@@ -321,16 +321,16 @@ html.site .ui-page-section > header h2 {
   display: flex;
   align-items: center;
   gap: 10px;
-  margin: 0 !important;
-  color: var(--site-ink) !important;
-  font-family: "Karla Text", system-ui, sans-serif !important;
-  font-size: 0.95rem !important;
-  font-weight: 700 !important;
+  margin: 0;
+  color: var(--site-ink);
+  font-family: "Karla Text", system-ui, sans-serif;
+  font-size: 0.95rem;
+  font-weight: 700;
 }
 
 html.site .ui-page-section > header p {
-  margin: 4px 0 0 14px !important;
-  color: var(--site-muted) !important;
+  margin: 4px 0 0 14px;
+  color: var(--site-muted);
   font-size: 0.85rem;
 }
 
@@ -347,10 +347,10 @@ html.site .ui-page-section > h2::before {
 /* Cartoes de numeros (resumos) */
 html.site .cards > *,
 html.site .metrics-grid > * {
-  border: 1px solid var(--site-line) !important;
-  border-radius: var(--site-radius) !important;
-  background: var(--site-surface) !important;
-  box-shadow: var(--site-shadow) !important;
+  border: 1px solid var(--site-line);
+  border-radius: var(--site-radius);
+  background: var(--site-surface);
+  box-shadow: var(--site-shadow);
 }
 
 /* Valores dos resumos numa linha so: a fonte diminui conforme a largura do cartao. */
@@ -363,8 +363,8 @@ html.site .cards > * > strong,
 html.site .metrics-grid > * > strong {
   font-size: clamp(0.95rem, 11cqi, 1.75rem) !important;
   white-space: nowrap;
-  overflow-wrap: normal !important;
-  word-break: keep-all !important;
+  overflow-wrap: normal;
+  word-break: keep-all;
 }
 
 /* ---------- Botoes ---------- */
@@ -408,8 +408,8 @@ html.site button:focus-visible {
 }
 
 html.site button:disabled {
-  opacity: 0.5 !important;
-  cursor: not-allowed !important;
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 /* Principal */
@@ -438,7 +438,7 @@ html.site .ui-button--danger,
 html.site button[class*="--danger"],
 html.site button[data-tone="danger"] {
   border-color: color-mix(in srgb, var(--site-danger) 45%, #fff) !important;
-  background: #fff !important;
+  background: #fff;
   color: var(--site-danger) !important;
 }
 
@@ -486,37 +486,37 @@ html.site .actions,
 html.site .inline-actions,
 html.site .row-actions,
 html.site .ui-page-header__actions {
-  display: flex !important;
+  display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px !important;
+  gap: 8px;
 }
 
 html.site .actions,
 html.site .toolbar {
-  margin-top: 14px !important;
+  margin-top: 14px;
 }
 
 /* Botao nunca encolhe a ponto de cortar o texto: quebra para a linha de baixo. */
 html.site :is(.toolbar, .actions, .inline-actions, .row-actions, .ui-page-header__actions) > button {
-  flex: 0 0 auto !important;
+  flex: 0 0 auto;
 }
 
 /* ---------- Abas de pagina ---------- */
 html.site .settings-tabs {
-  display: flex !important;
+  display: flex;
   gap: 4px !important;
-  margin: 4px 0 22px !important;
-  padding: 0 !important;
+  margin: 4px 0 22px;
+  padding: 0;
   border: 0 !important;
   border-bottom: 1px solid var(--site-line-strong) !important;
-  background: transparent !important;
-  box-shadow: none !important;
+  background: transparent;
+  box-shadow: none;
 }
 
 html.site .settings-tabs button {
   min-height: 0 !important;
-  margin-bottom: -1px !important;
+  margin-bottom: -1px;
   padding: 10px 16px !important;
   border: 0 !important;
   border-bottom: 3px solid transparent !important;
@@ -542,9 +542,9 @@ html.site .settings-tabs button.active {
 html.site .ui-tabs {
   display: inline-flex !important;
   gap: 2px !important;
-  padding: 3px !important;
+  padding: 3px;
   border: 1px solid var(--site-line) !important;
-  border-radius: 999px !important;
+  border-radius: 999px;
   background: var(--site-surface-2) !important;
   box-shadow: none !important;
 }
@@ -571,11 +571,11 @@ html.site .ui-tabs button[aria-selected="true"] {
 html.site input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
 html.site select,
 html.site textarea {
-  border: 1px solid var(--site-line-strong) !important;
-  border-radius: var(--site-radius-sm) !important;
-  background: #fff !important;
-  color: var(--site-ink) !important;
-  box-shadow: none !important;
+  border: 1px solid var(--site-line-strong);
+  border-radius: var(--site-radius-sm);
+  background: #fff;
+  color: var(--site-ink);
+  box-shadow: none;
 }
 
 html.site input:not([type="checkbox"]):not([type="radio"]):focus,
@@ -598,11 +598,11 @@ html.site input[type="radio"] {
 
 /* Barra de filtros */
 html.site .ui-filter-bar {
-  padding: 14px 16px !important;
+  padding: 14px 16px;
   border: 1px solid var(--site-line) !important;
-  border-radius: var(--site-radius) !important;
-  background: var(--site-surface) !important;
-  box-shadow: none !important;
+  border-radius: var(--site-radius);
+  background: var(--site-surface);
+  box-shadow: none;
 }
 
 /* ---------- Tabelas ---------- */
@@ -610,9 +610,9 @@ html.site .ui-table-wrap,
 html.site .table,
 html.site .warehouse-table-wrap {
   border: 1px solid var(--site-line) !important;
-  border-radius: var(--site-radius) !important;
+  border-radius: var(--site-radius);
   background: var(--site-surface) !important;
-  box-shadow: none !important;
+  box-shadow: none;
   /* Tabela larga rola para o lado dentro da propria coluna (como no app). */
   min-width: 0;
   max-width: 100%;
@@ -628,10 +628,10 @@ html.site :is(.table, .ui-table-wrap, .warehouse-table-wrap).site-table-fits {
 html.site table thead th,
 html.site .table-row.table-head,
 html.site .table > .table-row:first-child {
-  background: var(--site-surface-2) !important;
-  color: var(--site-muted) !important;
-  font-size: 0.74rem !important;
-  font-weight: 700 !important;
+  background: var(--site-surface-2);
+  color: var(--site-muted);
+  font-size: 0.74rem;
+  font-weight: 700;
   letter-spacing: 0.06em;
   text-transform: uppercase;
 }
@@ -648,7 +648,7 @@ html.site .table > .table-row:not(:first-child):hover {
 
 html.site table td,
 html.site table th {
-  border-color: var(--site-line) !important;
+  border-color: var(--site-line);
 }
 
 /* ---------- Avisos e janelas ---------- */
@@ -661,9 +661,9 @@ html.site .ui-drawer > section {
 }
 
 html.site .app-statusbar {
-  border-top: 1px solid var(--site-line) !important;
-  background: var(--site-surface) !important;
-  color: var(--site-muted) !important;
+  border-top: 1px solid var(--site-line);
+  background: var(--site-surface);
+  color: var(--site-muted);
 }
 
 /* ---------- Escolha de empresa (entrada) ---------- */
@@ -699,7 +699,7 @@ html.site .app-topbar {
 }
 
 html.site button.company-switcher__current {
-  display: flex !important;
+  display: flex;
   align-items: center;
   gap: 12px;
   min-height: 52px !important;
@@ -744,8 +744,8 @@ html.site .company-switcher__text {
 
 html.site .company-switcher *,
 html.site .company-switcher__text strong {
-  text-transform: none !important;
-  letter-spacing: normal !important;
+  text-transform: none;
+  letter-spacing: normal;
 }
 
 html.site .company-switcher__text small {
@@ -954,8 +954,8 @@ html.site .site-section-nav button {
   background: transparent !important;
   color: var(--site-ink-2) !important;
   box-shadow: none !important;
-  font-size: 0.82rem !important;
-  font-weight: 600 !important;
+  font-size: 0.82rem;
+  font-weight: 600;
 }
 
 html.site .site-section-nav button:hover {
@@ -1043,7 +1043,7 @@ html.site.site-has-section-nav { --site-sticky-top: 44px; }
 
 html.site .table > .table-head,
 html.site .content-section table thead th {
-  position: static !important;
+  position: static;
   background: var(--site-surface-2) !important;
   box-shadow: 0 1px 0 var(--site-line);
 }
@@ -1052,9 +1052,9 @@ html.site .table > .site-table-total,
 html.site table tfoot.site-table-total td {
   position: static;
   border-top: 2px solid var(--site-line-strong) !important;
-  background: color-mix(in srgb, var(--site-gold) 10%, #fff) !important;
-  color: var(--site-ink) !important;
-  font-weight: 700 !important;
+  background: color-mix(in srgb, var(--site-gold) 10%, #fff);
+  color: var(--site-ink);
+  font-weight: 700;
 }
 
 html.site .table > .site-table-total > span:first-child,
@@ -1082,7 +1082,7 @@ html.site table tfoot.site-table-total td:first-child {
 
 /* ---------- Menu lateral ---------- */
 html.site .app-sidebar__nav {
-  display: flex !important;
+  display: flex;
   flex-direction: column;
 }
 
@@ -1090,28 +1090,28 @@ html.site .app-sidebar__nav {
 html.site .app-sidebar__nav > button:first-child {
   order: 99;
   margin-top: 14px !important;
-  padding-top: 10px !important;
+  padding-top: 10px;
   border-top: 1px solid rgb(255 255 255 / 10%) !important;
   border-radius: 0 !important;
   color: rgb(255 250 240 / 60%) !important;
-  font-size: 0.85rem !important;
+  font-size: 0.85rem;
 }
 
 html.site button.site-command-trigger {
-  display: flex !important;
+  display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  width: calc(100% - 16px) !important;
+  width: calc(100% - 16px);
   min-height: 36px !important;
-  margin: 10px 8px 4px !important;
+  margin: 10px 8px 4px;
   padding: 6px 10px !important;
   border: 1px solid rgb(255 255 255 / 16%) !important;
-  border-radius: var(--site-radius-sm) !important;
+  border-radius: var(--site-radius-sm);
   background: rgb(255 255 255 / 6%) !important;
   color: rgb(255 250 240 / 75%) !important;
   box-shadow: none !important;
-  font-weight: 600 !important;
+  font-weight: 600;
 }
 
 html.site button.site-command-trigger:hover {
@@ -1331,14 +1331,14 @@ html.site button[data-tone="quiet"]:hover:not(:disabled) {
 /* Cartoes lado a lado: conteudo comeca no topo (antes se espalhava para
    ocupar a altura do cartao mais alto e os titulos ficavam desalinhados). */
 html.site .cards > .ui-card {
-  align-content: start !important;
+  align-content: start;
 }
 
 /* ".ui-card + .ui-card" da margem para cartoes empilhados; em grades o
    espaco ja vem do gap e a margem desalinhava o primeiro cartao da linha
    (Resumo, Cafes armazenados, Assistente, Configuracoes). */
 html.site :is(.cards, .dashboard-grid, .dashboard-workspace, .assistant-sidebar) > .ui-card + .ui-card {
-  margin-top: 0 !important;
+  margin-top: 0;
 }
 
 /* Barra de botoes presa no rodape da secao: fundo solido (com 95% o conteudo

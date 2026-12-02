@@ -159,7 +159,7 @@ html.site .is-collapsed .app-sidebar__nav .site-group-collapsed > button {
 /* "Backup automatico" e "Versao" sao do programa do computador. */
 html.site .app-sidebar__footer > span,
 html.site .app-sidebar__footer > strong {
-  display: none !important;
+  display: none;
 }
 
 /* ---------- Notas e operacoes ---------- */
@@ -170,7 +170,7 @@ html.site .content-section > .ui-stepper {
 }
 
 html.site .content-section > .ui-tabs {
-  margin: 4px 0 18px !important;
+  margin: 4px 0 18px;
   padding: 4px !important;
   border: 1px solid var(--site-line) !important;
   border-radius: 12px !important;
@@ -180,7 +180,7 @@ html.site .content-section > .ui-tabs {
 html.site .content-section > .ui-tabs button {
   min-height: 42px !important;
   padding: 8px 18px !important;
-  font-size: 0.98rem !important;
+  font-size: 0.98rem;
 }
 
 /* Texto explicativo repetido ("Localize as notas emitidas..."): o titulo do bloco ja diz. */
@@ -256,7 +256,7 @@ html.site .vulpe-search-actions > button {
 /* Cartoes que so explicam ou nunca mudam saem; "Sacas por periodo" sobe. */
 html.site .dashboard-workspace > [data-site-card="fluxo"],
 html.site .dashboard-workspace > [data-site-card="estrutura"] {
-  display: none !important;
+  display: none;
 }
 
 html.site .dashboard-workspace > [data-site-card="sacas-periodo"] { order: 1; }
@@ -345,34 +345,34 @@ html.site .charges-columns > .charges-column {
 
 /* "Dados para pagamento" numa linha so (o texto longo sai). */
 html.site .charge-diagnostics[data-site-bank]:not(:has(form, .form-grid, input)) {
-  display: flex !important;
+  display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 14px;
-  padding: 10px 14px !important;
+  padding: 10px 14px;
 }
 
 html.site .charge-diagnostics[data-site-bank] > h3 {
-  margin: 0 !important;
-  font-size: 0.95rem !important;
+  margin: 0;
+  font-size: 0.95rem;
 }
 
 html.site .charge-diagnostics[data-site-bank]:not(:has(form, .form-grid, input)) > p {
-  display: none !important;
+  display: none;
 }
 
 html.site .charge-diagnostics[data-site-bank] > button {
-  width: auto !important;
+  width: auto;
 }
 
 /* ---------- Abas internas (ex.: Clientes / Empresas) ---------- */
 html.site .sub-tabs {
-  display: inline-flex !important;
-  gap: 4px !important;
-  margin-bottom: 14px !important;
-  padding: 4px !important;
+  display: inline-flex;
+  gap: 4px;
+  margin-bottom: 14px;
+  padding: 4px;
   border: 1px solid var(--site-line) !important;
-  border-radius: 12px !important;
+  border-radius: 12px;
   background: var(--site-surface) !important;
 }
 
@@ -392,7 +392,7 @@ html.site .sub-tabs > button.active {
 @media (min-width: 961px) {
   /* O nome da tela ja aparece no titulo grande da pagina. */
   html.site .app-topbar__brandline {
-    display: none !important;
+    display: none;
   }
 
   html.site .app-topbar {
@@ -403,9 +403,9 @@ html.site .sub-tabs > button.active {
   html.site .context-pill.context-pill--user {
     position: relative;
     margin-left: auto;
-    padding: 6px 30px 6px 12px !important;
+    padding: 6px 30px 6px 12px;
     border: 1px solid var(--site-line) !important;
-    border-radius: var(--site-radius-sm) !important;
+    border-radius: var(--site-radius-sm);
     background: var(--site-surface-2) !important;
     cursor: pointer;
   }
@@ -445,7 +445,7 @@ html.site .sub-tabs > button.active {
   }
 
   html.site .topbar-actions button {
-    justify-content: flex-start !important;
+    justify-content: flex-start;
     width: 100%;
     border: 0 !important;
     background: transparent !important;
@@ -472,20 +472,20 @@ html.site .site-menu-toggle,
 
 @media (max-width: 960px) {
   html.site body {
-    overflow: auto !important;
+    overflow: auto;
   }
 
   html.site .app-shell {
-    display: block !important;
+    display: block;
     height: 100dvh;
   }
 
   html.site .app-sidebar {
-    position: fixed !important;
+    position: fixed;
     inset: 0 auto 0 0;
     z-index: 300;
-    width: min(300px, 86vw) !important;
-    height: 100dvh !important;
+    width: min(300px, 86vw);
+    height: 100dvh;
     transform: translateX(-102%);
     transition: transform 200ms ease;
     box-shadow: 8px 0 30px rgb(0 0 0 / 30%) !important;
@@ -498,16 +498,16 @@ html.site .site-menu-toggle,
   /* O app esconde os nomes das telas em telas estreitas; na gaveta eles aparecem. */
   html.site .app-sidebar .nav-label,
   html.site .app-sidebar .nav-group-title {
-    display: block !important;
+    display: block;
   }
 
   html.site .app-sidebar__nav button {
-    justify-content: start !important;
+    justify-content: start;
     text-align: left;
   }
 
   html.site .sidebar-collapse {
-    display: none !important;
+    display: none;
   }
 
   .site-menu-backdrop {
@@ -522,49 +522,49 @@ html.site .site-menu-toggle,
   }
 
   html.site .main-area {
-    display: flex !important;
+    display: flex;
     flex-direction: column;
     width: 100% !important;
     height: 100dvh;
   }
 
   html.site button.site-menu-toggle {
-    display: inline-grid !important;
+    display: inline-grid;
     flex: 0 0 auto;
     place-content: center;
     gap: 4px;
-    width: 42px !important;
-    height: 42px !important;
+    width: 42px;
+    height: 42px;
     min-height: 42px !important;
     padding: 0 !important;
     border-radius: 10px !important;
   }
 
   html.site .site-menu-toggle span {
-    display: block !important;
+    display: block;
     width: 18px;
     height: 2px;
     border-radius: 2px;
-    background: var(--site-ink) !important;
+    background: var(--site-ink);
   }
 
   html.site .app-topbar {
-    position: sticky !important;
+    position: sticky;
     top: 0;
     z-index: 50;
     /* nao encolhe: o seletor de empresa ocupa a segunda linha do topo */
-    flex: 0 0 auto !important;
-    height: auto !important;
+    flex: 0 0 auto;
+    height: auto;
     flex-wrap: wrap;
     gap: 8px !important;
     padding: 8px 12px !important;
   }
 
   html.site .app-topbar__brandline {
-    flex: 1 1 0 !important;
-    grid-template-columns: minmax(0, 1fr) !important;
-    min-width: 0 !important;
-    margin-right: 0 !important;
+    flex: 1 1 0;
+    grid-template-columns: minmax(0, 1fr);
+    min-width: 0;
+    margin-right: 0;
   }
 
   html.site .app-topbar__brandline img,
@@ -572,7 +572,7 @@ html.site .site-menu-toggle,
   html.site .page-context small,
   html.site .context-pill--user,
   html.site .topbar-actions button:not(:last-child) {
-    display: none !important;
+    display: none;
   }
 
   html.site .page-context strong {
@@ -612,7 +612,7 @@ html.site .site-menu-toggle,
 
   html.site .ui-page-header {
     flex-direction: column;
-    align-items: stretch !important;
+    align-items: stretch;
     gap: 12px;
   }
 
@@ -622,11 +622,11 @@ html.site .site-menu-toggle,
 
   /* Grades da tela viram uma coluna; resumos ficam em duas. */
   html.site .content-section :is(.form-grid, [class*="-grid"], [class*="grid-"]):not(.table-row):not(.table-head):not(.site-table-total):not(.cards):not(.metrics-grid):not(.dashboard-grid--hero) {
-    grid-template-columns: minmax(0, 1fr) !important;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   html.site .content-section :is(.cards, .metrics-grid) {
-    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   html.site .admin-block,
@@ -655,7 +655,7 @@ html.site .site-menu-toggle,
   }
 
   html.site .settings-tabs {
-    flex-wrap: nowrap !important;
+    flex-wrap: nowrap;
     overflow-x: auto;
   }
 
@@ -672,16 +672,16 @@ html.site .site-menu-toggle,
 
   /* Linhas de titulo com botoes ao lado: os botoes descem para baixo do texto. */
   html.site .content-section :is(.page-title-row, [class*="-title-row"], [class*="header-row"]) {
-    flex-wrap: wrap !important;
+    flex-wrap: wrap;
   }
 
   html.site .content-section :is(.page-title-row, [class*="-title-row"], [class*="header-row"]) > :is(.actions, .toolbar) {
-    flex: 1 1 100% !important;
+    flex: 1 1 100%;
     width: 100%;
   }
 
   html.site .app-statusbar {
-    display: none !important;
+    display: none;
   }
 
   .site-toasts {
@@ -737,7 +737,7 @@ html.site .site-menu-toggle,
 
 /* Opcoes que so existem no programa do computador (backup, restauracao, pastas). */
 html.site .site-desktop-only {
-  display: none !important;
+  display: none;
 }
 
 /* Busca de notas: seletor de empresa + "Buscar notas" (os botoes originais ficam escondidos). */
@@ -768,15 +768,15 @@ html.site .site-search-picker .site-search-go {
 
 /* "Escopo da cobranca / do acerto": uma linha discreta em vez de um quadro. */
 html.site .charge-context-note {
-  display: flex !important;
+  display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 4px 8px !important;
-  margin: 0 0 12px !important;
-  padding: 0 !important;
-  border: 0 !important;
-  background: transparent !important;
-  box-shadow: none !important;
+  gap: 4px 8px;
+  margin: 0 0 12px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
 }
 
 html.site .charge-context-note > span {
@@ -837,11 +837,11 @@ html.site .import-columns {
 @media (max-width: 1250px) {
   html.site .dashboard-workspace,
   html.site .charges-columns {
-    grid-template-columns: minmax(0, 1fr) !important;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   html.site .charges-columns > .charges-column:last-child {
-    position: static !important;
+    position: static;
   }
 }
 
@@ -853,16 +853,16 @@ html.site .content-section :is(.dashboard-grid--hero, .cards, .metrics-grid) {
 
 /* Filtro de periodo: campos e "Limpar" na mesma linha quando couber. */
 html.site .ui-filter-bar {
-  display: flex !important;
+  display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
-  gap: 10px 16px !important;
+  gap: 10px 16px;
 }
 
 html.site .ui-filter-bar > div:first-child {
-  display: flex !important;
+  display: flex;
   flex-wrap: wrap;
-  gap: 10px 16px !important;
+  gap: 10px 16px;
   flex: 1 1 320px;
 }
 
@@ -874,7 +874,7 @@ html.site .ui-filter-bar > div:first-child > * {
 /* Quadro "CT-e por saca" (cobrancas): as tres colunas fixas passavam da coluna
    da direita em telas de notebook; agora se reorganizam. */
 html.site .charge-cte-card {
-  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)) !important;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
 }
 
 html.site .charge-cte-card > * {
@@ -902,7 +902,7 @@ html.site .numbering-audit__form select {
 /* Paginas que sao grades (ex.: Conferencia de repasses) cresciam ate a lista
    mais larga e passavam da tela no celular. */
 html.site .content-section.transfer-page {
-  grid-template-columns: minmax(0, 1fr) !important;
+  grid-template-columns: minmax(0, 1fr);
 }
 
 html.site .content-section.transfer-page > * {
@@ -912,16 +912,16 @@ html.site .content-section.transfer-page > * {
 /* Assistente: perguntas sugeridas quebram linha em vez de sair da tela. */
 html.site .assistant-suggestions .ui-button,
 html.site .assistant-suggestions button {
-  height: auto !important;
+  height: auto;
   min-height: 40px;
   white-space: normal !important;
-  text-align: left !important;
-  justify-content: flex-start !important;
+  text-align: left;
+  justify-content: flex-start;
 }
 
 html.site .assistant-suggestions .ui-button span,
 html.site .assistant-suggestions button span {
-  white-space: normal !important;
+  white-space: normal;
 }
 
 /* Cartoes da lista de conferencias de repasse: colunas se ajustam a largura. */
@@ -1277,19 +1277,19 @@ html.site .site-ticker__icon--gold svg { width: 19px; height: 14px; box-shadow: 
 
 /* Telas vazias ("Nenhum..."): mesmo visual do aviso vazio do Resumo. */
 html.site .site-empty {
-  display: grid !important;
+  display: grid;
   justify-items: center;
   gap: 8px;
   margin: 6px 0;
-  padding: 26px 18px !important;
-  border: 1px dashed color-mix(in srgb, var(--site-gold, #b8863b) 46%, var(--site-line, #e3ddd2)) !important;
+  padding: 26px 18px;
+  border: 1px dashed color-mix(in srgb, var(--site-gold, #b8863b) 46%, var(--site-line, #e3ddd2));
   border-radius: 12px;
-  background: color-mix(in srgb, var(--site-gold, #b8863b) 7%, #fff) !important;
-  color: var(--site-ink-2, #4a453e) !important;
+  background: color-mix(in srgb, var(--site-gold, #b8863b) 7%, #fff);
+  color: var(--site-ink-2, #4a453e);
   font-size: 14px;
   font-weight: 500;
-  text-align: center !important;
-  white-space: normal !important;
+  text-align: center;
+  white-space: normal;
 }
 
 html.site .site-empty::before {
@@ -1302,10 +1302,10 @@ html.site .site-empty::before {
 
 /* Linha de tabela que so tem o aviso: sem as cores/bordas de linha. */
 html.site .table-row.site-empty-row {
-  display: block !important;
-  padding: 0 !important;
-  border: 0 !important;
-  background: transparent !important;
+  display: block;
+  padding: 0;
+  border: 0;
+  background: transparent;
   grid-template-columns: none !important;
 }
 
@@ -1387,7 +1387,7 @@ html.site .dashboard-page .ui-page-header h1 {
 html.site .dashboard-page > .ui-filter-bar {
   gap: 8px 12px !important;
   padding: 8px 10px !important;
-  margin: 0 !important;
+  margin: 0;
 }
 
 html.site .dashboard-page > .dashboard-grid--hero {
@@ -1400,12 +1400,12 @@ html.site .dashboard-page .dashboard-grid--hero > .ui-card {
   position: relative;
   align-content: start;
   min-width: 0;
-  padding: 14px !important;
+  padding: 14px;
   gap: 6px;
   background: linear-gradient(135deg, var(--dashboard-panel-deep), var(--dashboard-panel)) !important;
-  color: #fcfaf3 !important;
+  color: #fcfaf3;
   border: 1px solid color-mix(in srgb, var(--dashboard-highlight) 23%, var(--dashboard-panel)) !important;
-  border-radius: 12px !important;
+  border-radius: 12px;
   box-shadow: none !important;
 }
 
@@ -1475,7 +1475,7 @@ html.site .web-charges-page > .cards {
 }
 
 html.site .web-charges-page > .cards > article {
-  padding: 12px !important;
+  padding: 12px;
   min-height: 0;
 }
 
@@ -2031,7 +2031,7 @@ html.site .splash-mark { margin: 0 auto 4px !important; }
 
 /* Resumo de Contas a pagar: 4 cartões em linha ou 2x2, nunca 3 + 1 sozinho. */
 html.site .payables-summary {
-  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 @media (min-width: 1200px) {
   html.site .payables-summary { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; }
@@ -2049,11 +2049,11 @@ html.site .finance-overview-page:has(.finance-due-cards) .finance-summary-card:i
 
 html.site .finance-overview-page .finance-summary-cards {
   grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
-  gap: 10px !important;
-  margin-block: 4px 20px !important;
+  gap: 10px;
+  margin-block: 4px 20px;
 }
 @media (max-width: 760px) {
-  html.site .finance-overview-page .finance-summary-cards { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+  html.site .finance-overview-page .finance-summary-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 480px) {
   html.site .finance-overview-page .finance-summary-cards { grid-template-columns: minmax(0, 1fr) !important; }
@@ -2061,9 +2061,9 @@ html.site .finance-overview-page .finance-summary-cards {
 
 /* Mesma cara dos cartões de vencimento: borda fina, fundo claro, sem sombra. */
 html.site .finance-overview-page .finance-summary-card > .ui-card {
-  gap: 5px !important;
+  gap: 5px;
   padding: 12px 14px !important;
-  border: 1px solid var(--site-line) !important;
+  border: 1px solid var(--site-line);
   border-radius: var(--site-radius-sm) !important;
   background: var(--site-surface-2) !important;
   box-shadow: none !important;
@@ -2081,9 +2081,9 @@ html.site .finance-overview-page .finance-due-cards > button > span {
 
 html.site .finance-overview-page .finance-summary-card > .ui-card > strong {
   color: var(--site-ink);
-  font-size: 1.16rem !important;
+  font-size: 1.16rem;
   font-weight: 700;
-  letter-spacing: normal !important;
+  letter-spacing: normal;
 }
 /* Os filtros de vencimento são botões: o estilo geral de botão (branco, com
    sombra) passava por cima; aqui ficam iguais aos cartões de total. */
@@ -2091,7 +2091,7 @@ html.site .finance-overview-page .finance-due-cards > button {
   min-height: 0 !important;
   padding: 12px 14px !important;
   border: 1px solid var(--site-line) !important;
-  border-radius: var(--site-radius-sm) !important;
+  border-radius: var(--site-radius-sm);
   background: var(--site-surface-2) !important;
   box-shadow: none !important;
   color: var(--site-ink) !important;
