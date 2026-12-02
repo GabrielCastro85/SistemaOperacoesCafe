@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Alert, Button, Card, DataTable, Input, PageHeader } from "../../../design-system";
+import { requestDecision } from "../../../utils/dialogs";
 import type { DealConfirmationSequenceStatus } from "../../../../shared/types/domain";
 
 export function DocumentSequencesPage(): JSX.Element {
@@ -40,9 +41,9 @@ export function DocumentSequencesPage(): JSX.Element {
       setError(`O piso precisa ser maior que o numero atual (${row.currentNumber}) -- numeros ja emitidos nunca sao reduzidos.`);
       return;
     }
-    const confirmed = window.confirm(
+    const confirmed = await requestDecision({ title: "Alterar numeração", message:
       `Confirma que a proxima confirmacao de "${row.tradeName}" deve comecar em ${row.prefix}${String(floor + 1).padStart(4, "0")}?\n\nNumeros abaixo de ${floor} nao serao mais preenchidos automaticamente.`
-    );
+    });
     if (!confirmed) return;
     setError(null);
     setMessage(null);
@@ -65,9 +66,9 @@ export function DocumentSequencesPage(): JSX.Element {
       setError("Informe um numero inteiro valido.");
       return;
     }
-    const confirmed = window.confirm(
+    const confirmed = await requestDecision({ title: "Alterar numeração de todas as empresas", message:
       `Confirma aplicar o piso ${floor} a TODAS as empresas? A proxima confirmacao emitida por cada uma comecara em ${floor + 1} (numeros ja emitidos acima disso sao mantidos).`
-    );
+    });
     if (!confirmed) return;
     setError(null);
     setMessage(null);

@@ -1254,7 +1254,7 @@ html.site .site-ticker__change--flat { color: #b8b0a2; }
   html.site .site-ticker__group[aria-hidden="true"] { display: none; }
 }
 
-@media (max-width: 760px) {
+@media (max-width: 960px) {
   html.site .site-ticker { font-size: 12px; }
   html.site .site-ticker__item { padding: 8px 16px; }
 }
@@ -1889,3 +1889,74 @@ html.site .xml-result-table .xml-resolution-actions { display: grid; gap: 6px; }
   html.site .xml-result-table :is(.row-actions, .xml-resolution-actions) button { min-height: 44px !important; }
   html.site .xml-result-table > .site-table-total > :empty { display: none; }
 }
+
+/* ---------- Entrada: ajustes da auditoria de design (2026-12-02) ---------- */
+/* O grão de fundo ficava por cima do texto (pseudo-elemento posicionado pinta
+   depois dos filhos) e apagava letras do nome e da frase no celular. */
+.site-auth-brand::after { z-index: 0; pointer-events: none; }
+.site-auth-brand > * { position: relative; z-index: 1; }
+
+/* Logos das empresas com respiro em relação ao texto do cartão. */
+html.site .auth-panel .auth-brand-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 6px;
+}
+html.site .auth-panel .auth-brand-row img {
+  height: 52px;
+  width: auto;
+}
+
+/* Janela de confirmação: quebras de linha da mensagem aparecem. */
+html.site .ui-dialog > section p { white-space: pre-line; }
+
+/* Toque: sem atraso de duplo toque e sem o realce cinza do Android. */
+html.site { -webkit-tap-highlight-color: transparent; }
+html.site :is(button, a, input, select, textarea, label, [role="button"]) { touch-action: manipulation; }
+
+@media (max-width: 960px) {
+  /* Grão de fundo menor e mais discreto na faixa do alto. */
+  .site-auth-brand::after {
+    right: -70px;
+    bottom: -90px;
+    width: 220px;
+    height: 220px;
+    opacity: 0.3;
+  }
+
+  /* O cartão ocupa o centro do espaço que sobra, sem bloco vazio embaixo. */
+  html.site .auth-shell {
+    grid-template-rows: auto 1fr;
+    min-height: 100dvh;
+    padding-bottom: env(safe-area-inset-bottom) !important;
+  }
+  html.site .auth-shell > .auth-panel,
+  html.site .auth-shell > .org-picker-panel {
+    align-self: center !important;
+  }
+  .site-auth-brand {
+    padding-top: max(20px, env(safe-area-inset-top));
+  }
+}
+
+/* Link "Pular para o conteúdo": escondido até receber foco pelo teclado. */
+html.site .skip-link {
+  position: fixed;
+  top: 8px;
+  left: 8px;
+  z-index: 1000;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: #0a3424;
+  color: #fff;
+  font-weight: 700;
+  text-decoration: none;
+  transform: translateY(-200%);
+}
+html.site .skip-link:focus-visible {
+  transform: none;
+  outline: none;
+  box-shadow: var(--site-focus);
+}
+html.site .app-topbar ~ :focus:not(:focus-visible) { outline: none; }

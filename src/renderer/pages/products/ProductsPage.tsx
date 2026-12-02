@@ -6,6 +6,7 @@ import { TextField } from "../../components/forms/LegacyFields";
 import { AdminBlock, FormGrid } from "../../components/layout/SectionPrimitives";
 import { formatProductUnit } from "../../../shared/utils/productLabels";
 import { useAutoScroll } from "../../hooks/useAutoScroll";
+import { requestDecision } from "../../utils/dialogs";
 
 const productLabels: Record<Product["category"], string> = {
   COFFEE_ARABICA: "Cafe Arabica",
@@ -71,9 +72,9 @@ export function ProductsPage({ data, refresh }: { data: BootstrapData; refresh: 
   }
 
   async function permanentlyDeleteProduct(product: Product): Promise<void> {
-    const confirmed = window.confirm(
+    const confirmed = await requestDecision({ title: "Excluir produto", message:
       `Excluir definitivamente o produto "${product.name}"?\n\nEssa opcao so funcionara se o produto nunca tiver sido usado. Produtos com historico devem ser desativados.`
-    );
+    });
     if (!confirmed) return;
 
     try {

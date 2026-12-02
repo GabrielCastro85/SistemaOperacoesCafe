@@ -173,6 +173,14 @@ export function AppLayout({
 
   return (
     <main className={`app-shell professional-shell ${collapsed ? "is-collapsed" : ""}`} style={themeToCssVariables(theme)}>
+      {/* Só aparece ao navegar pelo teclado (Tab): pula o menu e vai direto para a tela. */}
+      <a className="skip-link" href="#" onClick={(event) => {
+        event.preventDefault();
+        const target = document.querySelector<HTMLElement>(".app-topbar ~ *");
+        if (!target) return;
+        target.tabIndex = -1;
+        target.focus();
+      }}>Pular para o conteúdo</a>
       <aside className="sidebar app-sidebar" aria-label="Navegação principal">
         <div className="app-sidebar__brand">
           {logoSrc ? <img src={logoSrc} alt="" /> : <div className="brand-mark">{theme.organizationName.slice(0, 2).toUpperCase()}</div>}

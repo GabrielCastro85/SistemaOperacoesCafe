@@ -3,6 +3,7 @@ import type { BootstrapData, BusinessPartner, TransferReconciliation, TransferRe
 import { formatCnpj, formatCurrencyFromCents, formatDateOnlyBr, parseCurrencyToCents } from "../../../shared/utils/format";
 import { transferOverLimitMessage, transferUsageLabel, transferUsageSummary } from "../../../shared/utils/transferReconciliationUsage";
 import { PageHeader } from "../../design-system";
+import { requestDecision } from "../../utils/dialogs";
 
 type PaymentDraft = { id?: string; beneficiaryName: string; beneficiaryDocument: string; description: string; paymentDate: string; amount: string; notes: string };
 
@@ -206,13 +207,13 @@ export function TransferReconciliationsPage({ data }: { data: BootstrapData }): 
   }
 
   async function cancel(rowId: string): Promise<void> {
-    if (!window.confirm("Cancelar esta conferência? Ela deixará de compor o saldo do cliente.")) return;
+    if (!(await requestDecision({ title: "Cancelar conferência", message: "Cancelar esta conferência? Ela deixará de compor o saldo do cliente." }))) return;
     await window.operationsCafe.cancelTransferReconciliation(rowId); await refresh();
   }
 
   async function remove(row: TransferReconciliation): Promise<void> {
     const consequence = row.sourceMode === "MANUAL" ? "O histórico de pagamentos e o saldo serão removidos." : "Os valores usados voltarão a ficar disponíveis nas respectivas notas.";
-    if (!window.confirm(`Excluir definitivamente esta conferência de ${row.clientName}? ${consequence}`)) return;
+    if (!(await requestDecision({ title: "Excluir conferência", message: `Excluir definitivamente esta conferência de ${row.clientName}? ${consequence}` }))) return;
     setBusy(true);
     setMessage(null);
     try {
