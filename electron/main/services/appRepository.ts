@@ -4,8 +4,8 @@ import { chargeIssuerLabelFromNames, isOwnBrandName, ownEntityShortLabel, thirdP
 import { transferOverLimitMessage } from "../../../src/shared/utils/transferReconciliationUsage.js";
 import type Database from "better-sqlite3";
 import log from "electron-log/main.js";
-import { randomUUID } from "node:crypto";
-import { existsSync, readdirSync, readFileSync, unlinkSync } from "node:fs";
+import { createHash, randomUUID } from "node:crypto";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { join as joinPath } from "node:path";
 import { deterministicUuid } from "./deterministicId.js";
 import { isPackagingDocument, isPackagingXmlItem, PACKAGING_OVERRIDE_PREFIX, PACKAGING_PENDING_NOTE, packagingOverrideReason, removePendingNote } from "../../../src/shared/utils/packagingBilling.js";
@@ -166,6 +166,8 @@ import type {
   OrganizationListItem,
   CompanyPeriodNoteRow,
   CompanyPeriodNotesResult,
+  ReceivedContract,
+  ReceivedContractDetail,
   SkippedXmlNote
 } from "../../../src/shared/types/domain.js";
 import { formatCurrencyFromCents, isValidCnpj } from "../../../src/shared/utils/format.js";
@@ -235,7 +237,8 @@ import { CTE_SHEET_EMPTY_MESSAGE, groupCteNotes, type ChargeCteData } from "./ch
 import { generatePaymentReceiptDocuments } from "./paymentReceiptDocuments.js";
 import { generateFinancialReportFile, storePayableAttachment } from "./financialFiles.js";
 import { generateDealConfirmationPdf, generateDealConfirmationReportFile, storeSignedDealConfirmationPdf } from "./dealConfirmationFiles.js";
-import { certificateStampLines, getCertificate, listCertificates, removeCertificate, saveCertificate, signPdfWithCertificate, type CertificateInfo } from "./certificateSigning.js";
+import { certificateStampLines, getCertificate, listCertificates, loadCertificateSigner, removeCertificate, saveCertificate, signPdfWithCertificate, type CertificateInfo } from "./certificateSigning.js";
+import { countExistingSignatures, signPdfIncrementally } from "./incrementalPdfSigning.js";
 import type { AppDirectories, DealConfirmationSequenceStatus } from "../../../src/shared/types/domain.js";
 
 const LEGAL_ENTITY_CHARGE_BANK_COLUMNS = CHARGE_BANK_FIELD_LABELS.map(([field]) => [field, field.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`)] as const);
@@ -8292,6 +8295,201 @@ export class AppRepository {
     });
     finalize();
     return this.getDealConfirmation(id);
+  }
+
+  // ===== Contratos recebidos de outras empresas =====
+  // O PDF original fica guardado na pasta do motor; a assinatura e' feita por
+  // atualizacao incremental (o original continua intacto e as assinaturas que
+  // ele ja tinha continuam validas).
+  private receivedContractDir(contract: { organizationId: string; id: string }): string {
+    if (!this.directories) throw new Error("Diretorios locais nao configurados.");
+    return joinPath(this.directories.confirmationsDir, "received", contract.organizationId, contract.id);
+  }
+
+  private mapReceivedContract(row: DbRecord): ReceivedContract {
+    let ownEntityLabel = "-";
+    try { ownEntityLabel = ownEntityShortLabel(this.getLegalEntity(String(row.own_legal_entity_id))); } catch { /* empresa removida */ }
+    const documentCount = this.db.prepare("SELECT COUNT(*) AS total FROM received_contract_fiscal_documents WHERE received_contract_id = ?").get(String(row.id)) as { total: number };
+    return {
+      id: String(row.id),
+      organizationId: String(row.organization_id),
+      ownLegalEntityId: String(row.own_legal_entity_id),
+      ownEntityLabel,
+      counterpartyName: String(row.counterparty_name),
+      contractNumber: row.contract_number ? String(row.contract_number) : null,
+      title: row.title ? String(row.title) : null,
+      contractDate: String(row.contract_date),
+      notes: row.notes ? String(row.notes) : null,
+      status: String(row.status) as ReceivedContract["status"],
+      originalFileName: String(row.original_file_name),
+      originalFileSize: Number(row.original_file_size),
+      previousSignatures: Number(row.previous_signatures ?? 0),
+      signedAt: row.signed_at ? String(row.signed_at) : null,
+      signedBy: row.signed_by ? String(row.signed_by) : null,
+      certificateSubject: row.certificate_subject ? String(row.certificate_subject) : null,
+      fiscalDocumentCount: Number(documentCount.total),
+      createdBy: row.created_by ? String(row.created_by) : null,
+      createdAt: String(row.created_at),
+      updatedAt: String(row.updated_at)
+    };
+  }
+
+  private receivedContractRow(id: string): DbRecord {
+    const row = this.db.prepare("SELECT * FROM received_contracts WHERE id = ?").get(id) as DbRecord | undefined;
+    if (!row) throw new Error("Contrato recebido nao encontrado.");
+    this.assertOrganizationWritable(String(row.organization_id));
+    return row;
+  }
+
+  // Busca por empresa (outra parte), numero, nome do contrato ou observacao,
+  // sem diferenciar acentos e maiusculas.
+  listReceivedContracts(input: { organizationId: string; search?: string | null; ownLegalEntityId?: string | null }): ReceivedContract[] {
+    this.assertOrganizationWritable(input.organizationId);
+    const rows = this.db.prepare("SELECT * FROM received_contracts WHERE organization_id = ? ORDER BY contract_date DESC, created_at DESC").all(input.organizationId) as DbRecord[];
+    // Cada palavra digitada precisa aparecer (em qualquer ordem): "prime comercio"
+    // acha "PRIME COFFEE COMERCIO". Numero de contrato tambem casa so' pelos digitos.
+    const words = this.normalizeName(String(input.search ?? "")).split(" ").filter(Boolean);
+    const digits = this.onlyDigits(String(input.search ?? ""));
+    return rows
+      .filter((row) => !input.ownLegalEntityId || String(row.own_legal_entity_id) === input.ownLegalEntityId)
+      .filter((row) => {
+        if (!words.length && !digits) return true;
+        const haystack = this.normalizeName([row.counterparty_name, row.contract_number, row.title, row.notes, row.original_file_name].filter(Boolean).join(" "));
+        return (words.length > 0 && words.every((word) => haystack.includes(word))) || (digits.length >= 2 && this.onlyDigits(String(row.contract_number ?? "")).includes(digits));
+      })
+      .map((row) => this.mapReceivedContract(row));
+  }
+
+  getReceivedContract(id: string): ReceivedContractDetail {
+    const contract = this.mapReceivedContract(this.receivedContractRow(id));
+    const links = this.db.prepare("SELECT fiscal_document_id FROM received_contract_fiscal_documents WHERE received_contract_id = ? ORDER BY created_at").all(id) as Array<{ fiscal_document_id: string }>;
+    const fiscalDocuments = links.flatMap((link) => {
+      const row = this.db.prepare("SELECT id, document_number, issue_date, total_amount_cents, fiscal_snapshot_json, own_legal_entity_id FROM fiscal_documents WHERE id = ?").get(link.fiscal_document_id) as DbRecord | undefined;
+      if (!row) return [];
+      let counterpartyName: string | null = null;
+      try {
+        const snapshot = JSON.parse(String(row.fiscal_snapshot_json ?? "{}")) as { issuer?: { legalName?: string; cnpjCpf?: string }; recipient?: { legalName?: string } };
+        const ownCnpj = this.onlyDigits(this.getLegalEntity(String(row.own_legal_entity_id)).cnpj ?? "");
+        counterpartyName = (this.onlyDigits(snapshot.issuer?.cnpjCpf ?? "") === ownCnpj ? snapshot.recipient?.legalName : snapshot.issuer?.legalName) ?? null;
+      } catch { counterpartyName = null; }
+      return [{ id: String(row.id), documentNumber: String(row.document_number ?? "-"), issueDate: String(row.issue_date), counterpartyName, totalAmountCents: Number(row.total_amount_cents ?? 0) }];
+    });
+    return { contract, fiscalDocuments };
+  }
+
+  createReceivedContract(input: { organizationId: string; ownLegalEntityId: string; counterpartyName: string; contractNumber?: string | null; title?: string | null; contractDate: string; notes?: string | null; filePath: string; originalFileName: string; createdBy: string | null }): ReceivedContractDetail {
+    this.assertOrganizationWritable(input.organizationId);
+    const entity = this.getLegalEntity(input.ownLegalEntityId);
+    if (entity.organizationId !== input.organizationId || this.isThirdPartyLegalEntity(entity)) throw new Error("Escolha uma empresa propria (Villa ou Grao) para o contrato.");
+    if (!input.counterpartyName.trim()) throw new Error("Informe a outra empresa do contrato.");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(input.contractDate)) throw new Error("Informe a data do contrato.");
+    const bytes = readFileSync(input.filePath);
+    if (!bytes.subarray(0, 1024).toString("latin1").includes("%PDF-")) throw new Error("O arquivo escolhido nao e' um PDF.");
+    const id = randomUUID();
+    const dir = this.receivedContractDir({ organizationId: input.organizationId, id });
+    mkdirSync(dir, { recursive: true });
+    const storedPath = joinPath(dir, "original.pdf");
+    writeFileSync(storedPath, bytes);
+    const now = new Date().toISOString();
+    this.db.prepare(`INSERT INTO received_contracts (
+      id, organization_id, own_legal_entity_id, counterparty_name, contract_number, title, contract_date, notes, status,
+      original_file_name, original_file_path, original_file_hash, original_file_size, previous_signatures, created_by, created_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'RECEIVED', ?, ?, ?, ?, ?, ?, ?, ?)`).run(
+      id, input.organizationId, input.ownLegalEntityId, input.counterpartyName.trim(), input.contractNumber?.trim() || null, input.title?.trim() || null,
+      input.contractDate, input.notes?.trim() || null, input.originalFileName, storedPath, createHash("sha256").update(bytes).digest("hex"), bytes.length,
+      countExistingSignatures(bytes), input.createdBy, now, now
+    );
+    return this.getReceivedContract(id);
+  }
+
+  updateReceivedContract(id: string, input: { ownLegalEntityId?: string; counterpartyName?: string; contractNumber?: string | null; title?: string | null; contractDate?: string; notes?: string | null }): ReceivedContractDetail {
+    const row = this.receivedContractRow(id);
+    if (input.ownLegalEntityId && input.ownLegalEntityId !== String(row.own_legal_entity_id)) {
+      if (String(row.status) === "SIGNED") throw new Error("Contrato ja assinado: a empresa nao pode mudar.");
+      const entity = this.getLegalEntity(input.ownLegalEntityId);
+      if (entity.organizationId !== String(row.organization_id) || this.isThirdPartyLegalEntity(entity)) throw new Error("Escolha uma empresa propria (Villa ou Grao) para o contrato.");
+    }
+    if (input.contractDate !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(input.contractDate)) throw new Error("Data do contrato invalida.");
+    if (input.counterpartyName !== undefined && !input.counterpartyName.trim()) throw new Error("Informe a outra empresa do contrato.");
+    this.db.prepare(`UPDATE received_contracts SET own_legal_entity_id = ?, counterparty_name = ?, contract_number = ?, title = ?, contract_date = ?, notes = ?, updated_at = ? WHERE id = ?`).run(
+      input.ownLegalEntityId ?? row.own_legal_entity_id,
+      input.counterpartyName?.trim() ?? row.counterparty_name,
+      input.contractNumber !== undefined ? input.contractNumber?.trim() || null : row.contract_number,
+      input.title !== undefined ? input.title?.trim() || null : row.title,
+      input.contractDate ?? row.contract_date,
+      input.notes !== undefined ? input.notes?.trim() || null : row.notes,
+      new Date().toISOString(), id
+    );
+    return this.getReceivedContract(id);
+  }
+
+  deleteReceivedContract(id: string): void {
+    const row = this.receivedContractRow(id);
+    this.db.transaction(() => {
+      this.db.prepare("DELETE FROM received_contract_fiscal_documents WHERE received_contract_id = ?").run(id);
+      this.db.prepare("DELETE FROM received_contracts WHERE id = ?").run(id);
+    })();
+    const dir = this.receivedContractDir({ organizationId: String(row.organization_id), id });
+    if (existsSync(dir)) rmSync(dir, { recursive: true, force: true });
+  }
+
+  linkReceivedContractFiscalDocument(id: string, fiscalDocumentId: string): ReceivedContractDetail {
+    const row = this.receivedContractRow(id);
+    const document = this.getFiscalDocument(fiscalDocumentId).document;
+    if (document.organizationId !== String(row.organization_id)) throw new Error("A nota e' de outra organizacao.");
+    this.db.prepare("INSERT OR IGNORE INTO received_contract_fiscal_documents (id, received_contract_id, fiscal_document_id, created_at) VALUES (?, ?, ?, ?)")
+      .run(randomUUID(), id, fiscalDocumentId, new Date().toISOString());
+    return this.getReceivedContract(id);
+  }
+
+  unlinkReceivedContractFiscalDocument(id: string, fiscalDocumentId: string): ReceivedContractDetail {
+    this.receivedContractRow(id);
+    this.db.prepare("DELETE FROM received_contract_fiscal_documents WHERE received_contract_id = ? AND fiscal_document_id = ?").run(id, fiscalDocumentId);
+    return this.getReceivedContract(id);
+  }
+
+  // PDF para ver na tela ou baixar: o assinado, se ja existir, ou o original.
+  getReceivedContractPdf(id: string, version: "current" | "original" = "current"): { fileName: string; path: string; bytes: Buffer } {
+    const row = this.receivedContractRow(id);
+    const useSigned = version === "current" && row.signed_file_path && existsSync(String(row.signed_file_path));
+    const path = useSigned ? String(row.signed_file_path) : String(row.original_file_path);
+    if (!existsSync(path)) throw new Error("Arquivo do contrato nao encontrado no servidor.");
+    const base = String(row.original_file_name).replace(/\.pdf$/i, "");
+    return { fileName: useSigned ? `${base} - assinado.pdf` : `${base}.pdf`, path, bytes: readFileSync(path) };
+  }
+
+  async signReceivedContract(id: string, input: { pageIndex: number; rect: { x: number; y: number; width: number; height: number }; signedBy: string | null }): Promise<ReceivedContractDetail> {
+    if (!this.directories) throw new Error("Diretorios locais nao configurados.");
+    const row = this.receivedContractRow(id);
+    if (String(row.status) === "SIGNED") throw new Error("Este contrato ja foi assinado pelo site.");
+    const { rect } = input;
+    if (![rect.x, rect.y, rect.width, rect.height].every(Number.isFinite) || rect.width < 80 || rect.height < 36) throw new Error("Area da assinatura invalida: aumente o quadro do carimbo.");
+    const ownLegalEntity = this.getLegalEntity(String(row.own_legal_entity_id));
+    const { signer, info } = loadCertificateSigner(this.directories.settingsDir, ownLegalEntity.id);
+    const original = readFileSync(String(row.original_file_path));
+    const signingTime = new Date();
+    const signed = await signPdfIncrementally(original, {
+      pageIndex: input.pageIndex,
+      rect,
+      lines: certificateStampLines(info, signingTime),
+      linkText: "Verifique em validar.iti.gov.br",
+      linkUrl: "https://validar.iti.gov.br/"
+    }, {
+      reason: `Contrato ${[row.contract_number, row.title].filter(Boolean).join(" - ") || "recebido"} - ${String(row.counterparty_name)}`.slice(0, 200),
+      location: [ownLegalEntity.city, ownLegalEntity.state].filter(Boolean).join("/") || "Brasil",
+      name: info.subjectName,
+      signer,
+      signingTime
+    });
+    const signedPath = joinPath(this.receivedContractDir({ organizationId: String(row.organization_id), id }), "assinado.pdf");
+    writeFileSync(signedPath, signed);
+    const now = signingTime.toISOString();
+    this.db.prepare(`UPDATE received_contracts SET status = 'SIGNED', signed_file_path = ?, signed_file_hash = ?, signed_file_size = ?, signed_at = ?, signed_by = ?,
+      signature_page = ?, signature_rect_json = ?, certificate_subject = ?, updated_at = ? WHERE id = ?`).run(
+      signedPath, createHash("sha256").update(signed).digest("hex"), signed.length, now, input.signedBy,
+      input.pageIndex, JSON.stringify(rect), info.subjectName, now, id
+    );
+    return this.getReceivedContract(id);
   }
 
   // Certificados digitais A1 das empresas proprias (assinam a confirmacao ao emitir).

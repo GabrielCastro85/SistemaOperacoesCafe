@@ -2050,6 +2050,35 @@ export interface TransferReconciliationClientBalance {
   openReconciliations: number;
 }
 
+// Contrato recebido de outra empresa (guardado e assinado pelo site).
+export interface ReceivedContract {
+  id: string;
+  organizationId: string;
+  ownLegalEntityId: string;
+  ownEntityLabel: string;
+  counterpartyName: string;
+  contractNumber: string | null;
+  title: string | null;
+  contractDate: string;
+  notes: string | null;
+  status: "RECEIVED" | "SIGNED";
+  originalFileName: string;
+  originalFileSize: number;
+  previousSignatures: number;
+  signedAt: string | null;
+  signedBy: string | null;
+  certificateSubject: string | null;
+  fiscalDocumentCount: number;
+  createdBy: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ReceivedContractDetail {
+  contract: ReceivedContract;
+  fiscalDocuments: Array<{ id: string; documentNumber: string; issueDate: string; counterpartyName: string | null; totalAmountCents: number }>;
+}
+
 // Nota da busca da Vulpe marcada "Nao cadastrar esta nota nem mostrar novamente".
 export interface SkippedXmlNote {
   accessKey: string;

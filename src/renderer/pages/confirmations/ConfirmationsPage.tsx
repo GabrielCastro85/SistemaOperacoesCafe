@@ -14,6 +14,7 @@ import { Feedback } from "../../components/feedback/Feedback";
 import { requestDecision, requestTextInput } from "../../utils/dialogs";
 import { ConfirmationPartyCard } from "./components/ConfirmationPartyCard";
 import { ConfirmationItemsTable } from "./components/ConfirmationItemsTable";
+import { ReceivedContractsPanel } from "./components/ReceivedContractsPanel";
 import { useAutoScroll } from "../../hooks/useAutoScroll";
 import { useCentralDataRefresh } from "../../hooks/useCentralDataRefresh";
 
@@ -799,7 +800,8 @@ export function ConfirmationsPage({ data }: { data: BootstrapData }): JSX.Elemen
           ]}
         />
       )}
-      <div className="settings-tabs">{["Confirmacoes", "Clausulas"].map((item) => <button key={item} className={tab === item ? "active" : ""} onClick={() => setTab(item)}>{item}</button>)}</div>
+      <div className="settings-tabs">{["Confirmacoes", "Contratos recebidos", "Clausulas"].map((item) => <button key={item} className={tab === item ? "active" : ""} onClick={() => setTab(item)}>{item}</button>)}</div>
+      {tab === "Contratos recebidos" && <ReceivedContractsPanel data={data} />}
       {tab === "Confirmacoes" && view !== "detail" && (
         <div className="cards cards--six">{/* 6 resumos: 3 por linha evita a linha com um card sobrando */}
           <article><span>Confirmacoes</span><strong>{summary?.confirmations ?? 0}</strong></article>

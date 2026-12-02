@@ -179,6 +179,17 @@ export async function signPdfWithCertificate(settingsDir: string, legalEntityId:
   return new SignPdf().sign(Buffer.from(withPlaceholder), signer);
 }
 
+// Assinador do certificado da empresa, para quem monta o PDF por conta propria
+// (ex.: contrato recebido, assinado por atualizacao incremental).
+export function loadCertificateSigner(settingsDir: string, legalEntityId: string): { signer: P12Signer; info: CertificateInfo } {
+  const file = certificateFile(settingsDir, legalEntityId);
+  if (!existsSync(file)) throw new Error("Esta empresa nao tem certificado digital cadastrado (Configuracoes > Certificados digitais).");
+  const stored = JSON.parse(readFileSync(file, "utf8")) as StoredCertificate;
+  if (new Date(stored.validTo).getTime() < Date.now()) throw new Error(`O certificado digital desta empresa venceu em ${stored.validTo.slice(0, 10).split("-").reverse().join("/")}. Envie o certificado novo em Configuracoes > Certificados digitais.`);
+  const signer = new P12Signer(decrypt(stored.pfx), { passphrase: decrypt(stored.password).toString("utf8") });
+  return { signer, info: publicInfo(stored) };
+}
+
 export function certificateStampLines(info: CertificateInfo, signedAt: Date): string[] {
   const name = info.subjectName.replace(/:\d{11,14}\s*$/, "");
   const when = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }).format(signedAt);

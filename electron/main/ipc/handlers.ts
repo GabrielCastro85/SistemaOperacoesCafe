@@ -5,7 +5,8 @@ import { brandingAssetKindSchema, businessPartnerRoleSchema } from "../../../src
 import { IPC_CHANNELS } from "../../../src/shared/ipc/channels.js";
 import type { BrandingAssetKind } from "../../../src/shared/types/domain.js";
 import type { Diagnostics } from "../../../src/shared/types/domain.js";
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { buildPartnerPeriodReportPdf, getPartnerPeriodReport } from "../services/partnerPeriodReport.js";
 import { buildChargeControlPrintHtml, buildChargeControlWorkbook } from "../services/chargeControlWorkbook.js";
 import { chargePeriodFileLabel } from "../services/chargePeriodFileLabel.js";
@@ -1860,6 +1861,81 @@ export function registerIpcHandlers(ipcMain: IpcMain, context: AppContext, repos
     repository.removeLegalEntityCertificate(legalEntityId);
     const session = auth.getCurrentSession();
     auth.writeAudit({ actorUserId: session?.user.id ?? null, sessionId: session?.id ?? null, action: "certificates.remove", entityType: "legal_entity", entityId: legalEntityId, result: "SUCCESS", severity: "WARNING" });
+  });
+  // Contratos recebidos de outras empresas: guarda o PDF e assina pelo site
+  // (atualizacao incremental: a assinatura da outra empresa continua valida).
+  const receivedContractFields = {
+    ownLegalEntityId: z.string().uuid(),
+    counterpartyName: z.string().trim().min(1).max(200),
+    contractNumber: z.string().trim().max(120).nullable().optional(),
+    title: z.string().trim().max(200).nullable().optional(),
+    contractDate: z.string().date(),
+    notes: z.string().trim().max(2000).nullable().optional()
+  };
+  const receivedPdfInput = z.object({ id: z.string().uuid(), version: z.enum(["current", "original"]).optional() });
+  const actorName = (): string | null => {
+    const session = auth.getCurrentSession();
+    return session?.user.displayName ?? session?.user.username ?? null;
+  };
+  const auditReceivedContract = (action: string, entityId: string, metadata?: Record<string, unknown>): void => {
+    const session = auth.getCurrentSession();
+    auth.writeAudit({ actorUserId: session?.user.id ?? null, sessionId: session?.id ?? null, action, entityType: "received_contract", entityId, result: "SUCCESS", severity: action.endsWith("sign") || action.endsWith("delete") ? "WARNING" : "INFO", metadata });
+  };
+  handle(IPC_CHANNELS.listReceivedContracts, (_event, payload: unknown) => {
+    const data = z.object({ organizationId: z.string().uuid(), search: z.string().max(200).nullable().optional(), ownLegalEntityId: z.string().uuid().nullable().optional() }).parse(payload);
+    return repository.listReceivedContracts(data);
+  });
+  handle(IPC_CHANNELS.getReceivedContract, (_event, payload: unknown) => repository.getReceivedContract(z.string().uuid().parse(payload)));
+  handle(IPC_CHANNELS.createReceivedContract, async (_event, payload: unknown) => {
+    const data = z.object({ organizationId: z.string().uuid(), ...receivedContractFields }).parse(payload);
+    const result = await dialog.showOpenDialog({ title: "Contrato recebido (PDF)", properties: ["openFile"], filters: [{ name: "Contrato em PDF", extensions: ["pdf"] }] });
+    if (result.canceled || result.filePaths.length === 0) return null;
+    const created = repository.createReceivedContract({ ...data, filePath: result.filePaths[0], originalFileName: basename(result.filePaths[0]), createdBy: actorName() });
+    auditReceivedContract("received_contracts.create", created.contract.id, { counterpartyName: data.counterpartyName, contractNumber: data.contractNumber ?? null });
+    return created;
+  });
+  handle(IPC_CHANNELS.updateReceivedContract, (_event, payload: unknown) => {
+    const data = z.object({ id: z.string().uuid(), ...Object.fromEntries(Object.entries(receivedContractFields).map(([key, schema]) => [key, schema.optional()])) }).parse(payload) as { id: string } & Record<string, string | null | undefined>;
+    const { id, ...fields } = data;
+    return repository.updateReceivedContract(id, fields);
+  });
+  handle(IPC_CHANNELS.deleteReceivedContract, (_event, payload: unknown) => {
+    const id = z.string().uuid().parse(payload);
+    repository.deleteReceivedContract(id);
+    auditReceivedContract("received_contracts.delete", id);
+  });
+  handle(IPC_CHANNELS.linkReceivedContractFiscalDocument, (_event, payload: unknown) => {
+    const data = z.object({ id: z.string().uuid(), fiscalDocumentId: z.string().uuid() }).parse(payload);
+    return repository.linkReceivedContractFiscalDocument(data.id, data.fiscalDocumentId);
+  });
+  handle(IPC_CHANNELS.unlinkReceivedContractFiscalDocument, (_event, payload: unknown) => {
+    const data = z.object({ id: z.string().uuid(), fiscalDocumentId: z.string().uuid() }).parse(payload);
+    return repository.unlinkReceivedContractFiscalDocument(data.id, data.fiscalDocumentId);
+  });
+  handle(IPC_CHANNELS.getReceivedContractPdfBytes, (_event, payload: unknown) => {
+    const data = receivedPdfInput.parse(payload);
+    return repository.getReceivedContractPdf(data.id, data.version ?? "current").bytes.toString("base64");
+  });
+  handle(IPC_CHANNELS.downloadReceivedContract, async (_event, payload: unknown) => {
+    const data = receivedPdfInput.parse(payload);
+    const pdf = repository.getReceivedContractPdf(data.id, data.version ?? "current");
+    // Copia com o nome do contrato: o download sai com nome legivel.
+    const dir = mkdtempSync(join(tmpdir(), "contrato-"));
+    const target = join(dir, pdf.fileName.replace(/[\\/:*?"<>|]/g, "-"));
+    copyFileSync(pdf.path, target);
+    const result = await shell.openPath(target);
+    if (result) throw new Error(result);
+    return true;
+  });
+  handle(IPC_CHANNELS.signReceivedContract, async (_event, payload: unknown) => {
+    const data = z.object({
+      id: z.string().uuid(),
+      pageIndex: z.number().int().min(0).max(5000),
+      rect: z.object({ x: z.number(), y: z.number(), width: z.number().positive(), height: z.number().positive() })
+    }).parse(payload);
+    const signed = await repository.signReceivedContract(data.id, { pageIndex: data.pageIndex, rect: data.rect, signedBy: actorName() });
+    auditReceivedContract("received_contracts.sign", data.id, { pageIndex: data.pageIndex, certificate: signed.contract.certificateSubject });
+    return signed;
   });
   handle(IPC_CHANNELS.markDealConfirmationSentForSignature, async (_event, payload: unknown) => {
     const result = repository.markDealConfirmationSentForSignature(z.string().uuid().parse(payload));

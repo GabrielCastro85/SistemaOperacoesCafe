@@ -6,7 +6,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { initializeDatabase } from "../electron/main/database/database";
 import { AppRepository } from "../electron/main/services/appRepository";
 import { ensureAppDirectories, resolveAppDirectories } from "../electron/main/services/paths";
-import { makeTestPfx } from "./certificate-signing.test";
+import { makeTestPfx } from "./helpers/testCertificate";
 
 const tempDirs: string[] = [];
 const villaId = "11111111-1111-4111-8111-111111111111";

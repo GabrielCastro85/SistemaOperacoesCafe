@@ -3687,6 +3687,53 @@ export const migrations: Migration[] = [
       db.exec("ALTER TABLE client_billing_profiles ADD COLUMN settles_per_note INTEGER CHECK (settles_per_note IN (0, 1));");
       rebaselineAddedNullColumns(db, "client_billing_profiles", ["settles_per_note"]);
     }
+  },
+  {
+    // Contratos recebidos de outras empresas: o PDF original fica guardado e o
+    // site assina por atualizacao incremental (preserva assinaturas anteriores).
+    // So' neste banco (como deal_confirmation_document_versions): os arquivos
+    // ficam na pasta do motor.
+    name: "067_received_contracts",
+    up: (db) => {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS received_contracts (
+          id TEXT PRIMARY KEY,
+          organization_id TEXT NOT NULL,
+          own_legal_entity_id TEXT NOT NULL,
+          counterparty_name TEXT NOT NULL,
+          contract_number TEXT,
+          title TEXT,
+          contract_date TEXT NOT NULL,
+          notes TEXT,
+          status TEXT NOT NULL CHECK (status IN ('RECEIVED', 'SIGNED')),
+          original_file_name TEXT NOT NULL,
+          original_file_path TEXT NOT NULL,
+          original_file_hash TEXT NOT NULL,
+          original_file_size INTEGER NOT NULL,
+          previous_signatures INTEGER NOT NULL DEFAULT 0,
+          signed_file_path TEXT,
+          signed_file_hash TEXT,
+          signed_file_size INTEGER,
+          signed_at TEXT,
+          signed_by TEXT,
+          signature_page INTEGER,
+          signature_rect_json TEXT,
+          certificate_subject TEXT,
+          created_by TEXT,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_received_contracts_org ON received_contracts(organization_id, contract_date);
+        CREATE TABLE IF NOT EXISTS received_contract_fiscal_documents (
+          id TEXT PRIMARY KEY,
+          received_contract_id TEXT NOT NULL,
+          fiscal_document_id TEXT NOT NULL,
+          created_at TEXT NOT NULL,
+          UNIQUE (received_contract_id, fiscal_document_id)
+        );
+        CREATE INDEX IF NOT EXISTS idx_received_contract_docs_contract ON received_contract_fiscal_documents(received_contract_id);
+      `);
+    }
   }
 ];
 

@@ -452,6 +452,16 @@ const IPC_CHANNELS = {
   listLegalEntityCertificates: "certificates:list",
   saveLegalEntityCertificate: "certificates:save",
   removeLegalEntityCertificate: "certificates:remove",
+  listReceivedContracts: "receivedContracts:list",
+  getReceivedContract: "receivedContracts:get",
+  createReceivedContract: "receivedContracts:create",
+  updateReceivedContract: "receivedContracts:update",
+  deleteReceivedContract: "receivedContracts:delete",
+  linkReceivedContractFiscalDocument: "receivedContracts:linkFiscalDocument",
+  unlinkReceivedContractFiscalDocument: "receivedContracts:unlinkFiscalDocument",
+  getReceivedContractPdfBytes: "receivedContracts:pdfBytes",
+  downloadReceivedContract: "receivedContracts:download",
+  signReceivedContract: "receivedContracts:sign",
   importSignedDealConfirmationDocument: "dealConfirmations:importSignedDocument",
   updateDealSignatureStatus: "dealConfirmations:updateSignatureStatus",
   cancelDealConfirmation: "dealConfirmations:cancel",
@@ -910,6 +920,16 @@ export interface OperationsCafeApi {
   listLegalEntityCertificates: () => Promise<Array<{ legalEntityId: string; tradeName: string; legalName: string; cnpj: string | null; certificate: { legalEntityId: string; subjectName: string; cnpj: string | null; issuerName: string; validFrom: string; validTo: string; uploadedAt: string; uploadedBy: string | null } | null }>>;
   saveLegalEntityCertificate: (input: { legalEntityId: string; password: string }) => Promise<boolean>;
   removeLegalEntityCertificate: (legalEntityId: string) => Promise<void>;
+  listReceivedContracts: (input: { organizationId: string; search?: string | null; ownLegalEntityId?: string | null }) => Promise<import("../../src/shared/types/domain.js").ReceivedContract[]>;
+  getReceivedContract: (id: string) => Promise<import("../../src/shared/types/domain.js").ReceivedContractDetail>;
+  createReceivedContract: (input: { organizationId: string; ownLegalEntityId: string; counterpartyName: string; contractNumber?: string | null; title?: string | null; contractDate: string; notes?: string | null }) => Promise<import("../../src/shared/types/domain.js").ReceivedContractDetail | null>;
+  updateReceivedContract: (input: { id: string; ownLegalEntityId?: string; counterpartyName?: string; contractNumber?: string | null; title?: string | null; contractDate?: string; notes?: string | null }) => Promise<import("../../src/shared/types/domain.js").ReceivedContractDetail>;
+  deleteReceivedContract: (id: string) => Promise<void>;
+  linkReceivedContractFiscalDocument: (input: { id: string; fiscalDocumentId: string }) => Promise<import("../../src/shared/types/domain.js").ReceivedContractDetail>;
+  unlinkReceivedContractFiscalDocument: (input: { id: string; fiscalDocumentId: string }) => Promise<import("../../src/shared/types/domain.js").ReceivedContractDetail>;
+  getReceivedContractPdfBytes: (input: { id: string; version?: "current" | "original" }) => Promise<string>;
+  downloadReceivedContract: (input: { id: string; version?: "current" | "original" }) => Promise<boolean>;
+  signReceivedContract: (input: { id: string; pageIndex: number; rect: { x: number; y: number; width: number; height: number } }) => Promise<import("../../src/shared/types/domain.js").ReceivedContractDetail>;
   importSignedDealConfirmationDocument: (id: string, input: unknown) => Promise<DealConfirmationDetail>;
   updateDealSignatureStatus: (id: string, signatureStatus: string) => Promise<DealConfirmationDetail>;
   cancelDealConfirmation: (id: string, reason: string) => Promise<DealConfirmationDetail>;
@@ -1351,6 +1371,16 @@ const api: OperationsCafeApi = {
   listLegalEntityCertificates: () => ipcRenderer.invoke(IPC_CHANNELS.listLegalEntityCertificates) as Promise<Array<{ legalEntityId: string; tradeName: string; legalName: string; cnpj: string | null; certificate: { legalEntityId: string; subjectName: string; cnpj: string | null; issuerName: string; validFrom: string; validTo: string; uploadedAt: string; uploadedBy: string | null } | null }>>,
   saveLegalEntityCertificate: (input) => ipcRenderer.invoke(IPC_CHANNELS.saveLegalEntityCertificate, input) as Promise<boolean>,
   removeLegalEntityCertificate: (legalEntityId) => ipcRenderer.invoke(IPC_CHANNELS.removeLegalEntityCertificate, legalEntityId) as Promise<void>,
+  listReceivedContracts: (input) => ipcRenderer.invoke(IPC_CHANNELS.listReceivedContracts, input) as Promise<import("../../src/shared/types/domain.js").ReceivedContract[]>,
+  getReceivedContract: (id) => ipcRenderer.invoke(IPC_CHANNELS.getReceivedContract, id) as Promise<import("../../src/shared/types/domain.js").ReceivedContractDetail>,
+  createReceivedContract: (input) => ipcRenderer.invoke(IPC_CHANNELS.createReceivedContract, input) as Promise<import("../../src/shared/types/domain.js").ReceivedContractDetail | null>,
+  updateReceivedContract: (input) => ipcRenderer.invoke(IPC_CHANNELS.updateReceivedContract, input) as Promise<import("../../src/shared/types/domain.js").ReceivedContractDetail>,
+  deleteReceivedContract: (id) => ipcRenderer.invoke(IPC_CHANNELS.deleteReceivedContract, id) as Promise<void>,
+  linkReceivedContractFiscalDocument: (input) => ipcRenderer.invoke(IPC_CHANNELS.linkReceivedContractFiscalDocument, input) as Promise<import("../../src/shared/types/domain.js").ReceivedContractDetail>,
+  unlinkReceivedContractFiscalDocument: (input) => ipcRenderer.invoke(IPC_CHANNELS.unlinkReceivedContractFiscalDocument, input) as Promise<import("../../src/shared/types/domain.js").ReceivedContractDetail>,
+  getReceivedContractPdfBytes: (input) => ipcRenderer.invoke(IPC_CHANNELS.getReceivedContractPdfBytes, input) as Promise<string>,
+  downloadReceivedContract: (input) => ipcRenderer.invoke(IPC_CHANNELS.downloadReceivedContract, input) as Promise<boolean>,
+  signReceivedContract: (input) => ipcRenderer.invoke(IPC_CHANNELS.signReceivedContract, input) as Promise<import("../../src/shared/types/domain.js").ReceivedContractDetail>,
   importSignedDealConfirmationDocument: (id, input) => ipcRenderer.invoke(IPC_CHANNELS.importSignedDealConfirmationDocument, { id, input }) as Promise<DealConfirmationDetail>,
   updateDealSignatureStatus: (id, signatureStatus) => ipcRenderer.invoke(IPC_CHANNELS.updateDealSignatureStatus, { id, signatureStatus }) as Promise<DealConfirmationDetail>,
   cancelDealConfirmation: (id, reason) => ipcRenderer.invoke(IPC_CHANNELS.cancelDealConfirmation, { id, reason }) as Promise<DealConfirmationDetail>,
