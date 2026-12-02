@@ -487,7 +487,7 @@ export function Dashboard({ organizations, legalEntities, locations, organizatio
 
   return (
     <section className="content-section dashboard-page">
-      <PageHeader eyebrow="Visao geral" title="Dashboard operacional" description="Indicadores locais para operacao, recebimentos, financeiro interno e confirmacoes de negocio." />
+      <PageHeader eyebrow="Visão geral" title="Resumo operacional" description="Indicadores de operação, recebimentos, financeiro interno e confirmações de negócio." />
       {updateStatus.state === "downloading" ? (
         <div className="dashboard-update-banner">
           <Alert tone="info">

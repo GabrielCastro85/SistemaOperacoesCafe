@@ -28,7 +28,7 @@ export type AppRouteId =
   | "settings";
 
 export const routeTitleById: Record<AppRouteId, string> = {
-  dashboard: "Dashboard",
+  dashboard: "Resumo",
   assistant: "Assistente",
   invoices: "Notas e operações",
   warehouseStock: "Cafés armazenados",
