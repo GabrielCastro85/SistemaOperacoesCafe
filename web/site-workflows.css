@@ -34,15 +34,15 @@ html.site .work-progress {
   display: flex;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 5px 16px;
-  padding: 7px 10px;
+  gap: 4px 16px;
+  padding: 4px 8px;
   border: 1px solid var(--site-line);
   border-radius: var(--site-radius-sm);
   background: var(--site-surface);
   box-shadow: var(--site-shadow);
 }
 
-html.site.site-has-section-nav .work-progress { top: 44px; }
+html.site.site-has-section-nav .work-progress { top: var(--site-sticky-top); }
 
 html.site .work-progress ol {
   display: flex;
@@ -58,8 +58,8 @@ html.site .work-progress li > :is(button, span) {
   display: flex;
   align-items: center;
   gap: 6px;
-  min-height: 36px;
-  padding: 0 7px;
+  min-height: 30px !important;
+  padding: 0 8px !important;
   color: var(--site-muted);
   border: 0 !important;
   background: transparent;
@@ -107,6 +107,24 @@ html.site .work-progress__summary strong { color: var(--site-action); }
 html.site .work-anchor { scroll-margin-block-start: 115px; }
 html.site #charge-period-fields > .form-grid,
 html.site #purchase-period-fields > .form-grid { margin-top: 0; }
+
+/* Nota que ficou da cobranca anterior: etiqueta e botoes cabem na coluna
+   "Nota" (no tamanho padrao do site, os botoes invadiam a coluna Empresa). */
+html.site .charge-operation-grid small.charge-leftover-tag {
+  white-space: normal;
+  line-height: 1.2;
+}
+
+html.site .charge-leftover-actions {
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+html.site .charge-leftover-actions button {
+  min-height: 24px !important;
+  padding: 2px 6px !important;
+  font-size: 11px !important;
+}
 
 html.site .web-charges-page .charge-period-cards {
   margin-block: 0;

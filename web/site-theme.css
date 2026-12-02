@@ -1055,8 +1055,14 @@ html.site :is(.admin-block, .ui-page-section) > :is(.actions, .toolbar, .inline-
 /* ---------- Tabelas: cabecalho, total e acoes da linha ---------- */
 /* Cabecalho e total NAO ficam presos na rolagem: presos, cobriam as linhas
    (principalmente em tabelas com rolagem propria dentro da tela). */
+/* --site-sticky-top: valor de "top" para um item preso logo abaixo do menu
+   "Nesta pagina". O "top" conta a partir do fim do padding da tela (70px, ou
+   60px no celular), e o menu tem 44px de altura: 44 - 70 = -26px. */
 html.site { --site-sticky-top: 0px; }
-html.site.site-has-section-nav { --site-sticky-top: 44px; }
+html.site.site-has-section-nav { --site-sticky-top: -26px; }
+@media (max-width: 960px) {
+  html.site.site-has-section-nav { --site-sticky-top: -16px; }
+}
 
 html.site .table > .table-head,
 html.site .content-section table thead th {

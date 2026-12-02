@@ -339,7 +339,8 @@ html.site .charges-columns > .charges-column {
 @media (min-width: 1200px) {
   html.site .charges-columns > .charges-column:last-child {
     position: sticky;
-    top: 56px;
+    /* logo abaixo do menu de etapas preso no topo (cerca de 40px) */
+    top: calc(var(--site-sticky-top) + 50px);
   }
 }
 

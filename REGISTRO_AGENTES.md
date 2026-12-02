@@ -126,6 +126,19 @@ Menu Visão geral > Comparativo, rota `/comparison`. Lógica em `electron/main/s
 
 ## Histórico (mais recente primeiro)
 
+### 2026-12-02 - Claude (Cobranças: botões da nota da cobrança anterior e menu preso)
+- Problemas relatados pelo Gabriel, com print do site:
+  - Os botões "Ignorar" e "Excluir nota", na nota que ficou da cobrança anterior, invadiam a coluna Empresa.
+  - O menu de etapas preso no topo ficava longe do "Nesta página".
+- Causas:
+  - O tamanho padrão de botão do site (38px, com padding 8px 16px) valia também para esses botões.
+  - O `top` de um item preso conta a partir do fim do padding da tela (70px). Com `top: 44px`, o menu de etapas parava cerca de 70px abaixo do "Nesta página".
+- Correções:
+  - `--site-sticky-top` passou a ser -26px (-16px no celular), em `web/site-theme.css`. O menu de etapas usa esse valor e o menu de etapas ficou mais baixo (40px), em `web/site-workflows.css`.
+  - A coluna de ajustes da Cobrança agora é presa a `calc(var(--site-sticky-top) + 50px)`, em `web/site-layout.css`.
+  - Botões da nota da cobrança anterior agora são pequenos (24px) e quebram linha, e a etiqueta "Ficou da cobrança anterior" também quebra linha.
+- Validado na prévia (1268px de largura): o menu de etapas fica preso em 165–205, logo abaixo do "Nesta página" (121–165). Numa linha simulada, os botões couberam na coluna Nota (até 383px, e a coluna vai até 385px). O build web passou.
+
 ### 2026-12-02 - Claude (teste de redução dos !important restantes: não aplicado)
 - O `5e2ed65` está no ar: o arquivo `index-Dtg2PTJG.js` contém `list-show-more`.
 - Teste feito só no navegador (prévia dev): estilo calculado de cada elemento antes e depois, em Resumo, Notas e operações, Confirmações, Cobranças, Visão financeira e Contas a pagar. Nenhum arquivo foi alterado.
