@@ -18,6 +18,7 @@ const productLabels: Record<Product["category"], string> = {
 export function ProductsPage({ data, refresh }: { data: BootstrapData; refresh: () => Promise<BootstrapData> }): JSX.Element {
   const organizationId = data.profile?.defaultOrganizationId ?? data.organizations[0]?.id ?? "";
   const [products, setProducts] = useState<Product[]>([]);
+  const [productsLoaded, setProductsLoaded] = useState(false);
   const [name, setName] = useState("");
   const [weight, setWeight] = useState("60");
   const [message, setMessage] = useState<string | null>(null);
@@ -27,6 +28,7 @@ export function ProductsPage({ data, refresh }: { data: BootstrapData; refresh: 
 
   const load = useCallback(async () => {
     setProducts(await window.operationsCafe.listProducts({ organizationId, status: "all" }));
+    setProductsLoaded(true);
   }, [organizationId]);
 
   useEffect(() => {
@@ -104,6 +106,7 @@ export function ProductsPage({ data, refresh }: { data: BootstrapData; refresh: 
         <AdminBlock title="Produtos cadastrados">
           <DataTable
             rows={products}
+            emptyLabel={productsLoaded ? "Nenhum produto cadastrado." : "Carregando produtos…"}
             getRowKey={(row) => row.id}
             columns={[
               { key: "name", header: "Nome", render: (row) => row.name },

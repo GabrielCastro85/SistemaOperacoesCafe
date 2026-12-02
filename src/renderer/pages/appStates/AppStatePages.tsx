@@ -335,6 +335,7 @@ export function Dashboard({ organizations, legalEntities, locations, organizatio
   const [installingUpdate, setInstallingUpdate] = useState(false);
   const [ignoringBillingAlert, setIgnoringBillingAlert] = useState<string | null>(null);
   const [billingAlertFeedback, setBillingAlertFeedback] = useState<string | null>(null);
+  const [dashboardError, setDashboardError] = useState<string | null>(null);
 
   const loadDashboardSummary = useCallback(async (): Promise<void> => {
     if (!organizationId) return;
@@ -365,8 +366,12 @@ export function Dashboard({ organizations, legalEntities, locations, organizatio
     let canceled = false;
     setBillingSummary(null);
     setOperationalIndicators(null);
-    void loadDashboardSummary().catch(() => {
-      if (!canceled) setBillingSummary(null);
+    setDashboardError(null);
+    void loadDashboardSummary().catch((error: unknown) => {
+      if (canceled) return;
+      setBillingSummary(null);
+      // Sem isso, os cartões ficavam em "…" para sempre quando a consulta falhava.
+      setDashboardError(error instanceof Error ? error.message : "falha inesperada");
     });
     return () => { canceled = true; };
   }, [loadDashboardSummary, organizationId]);
@@ -511,6 +516,12 @@ export function Dashboard({ organizations, legalEntities, locations, organizatio
           <div className="actions">
             <Button variant="primary" onClick={() => void installUpdateNow()} loading={installingUpdate}>Reiniciar e atualizar agora</Button>
           </div>
+        </div>
+      ) : null}
+      {dashboardError ? (
+        <div className="dashboard-update-banner">
+          <Alert tone="danger">Não foi possível carregar os indicadores: {dashboardError}</Alert>
+          <div className="actions"><Button onClick={() => { setDashboardError(null); void loadDashboardSummary().catch((error: unknown) => setDashboardError(error instanceof Error ? error.message : "falha inesperada")); }}>Tentar de novo</Button></div>
         </div>
       ) : null}
       <FilterBar activeCount={[periodStart, periodEnd].filter(Boolean).length} onClear={() => { const defaults = currentMonthToDateRange(); setPeriodStart(defaults.periodStart); setPeriodEnd(defaults.periodEnd); }}>

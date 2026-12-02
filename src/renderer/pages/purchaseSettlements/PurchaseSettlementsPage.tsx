@@ -92,18 +92,20 @@ export function PurchaseSettlementsPage({ data }: { data: BootstrapData }): JSX.
   const historyRef = useRef<HTMLDivElement | null>(null);
 
   const load = useCallback(async () => {
-    const supplierPartners = await window.operationsCafe.listBusinessPartners({ role: "SUPPLIER", status: "active" });
-    const expenseCategories = await window.operationsCafe.listExpenseCategories(organizationId);
-    setSuppliers(supplierPartners);
-    // Empresas/CNPJs sem fornecedor dono nao aparecem so' percorrendo os
-    // fornecedores -- precisa buscar as soltas separadamente e juntar (ver
-    // mesmo padrao em PartnersPage/OperationsPage/ChargesPage).
-    const [linkedLegalEntities, unlinkedLegalEntities] = await Promise.all([
-      window.operationsCafe.listPartnerLegalEntitiesForPartners(supplierPartners.map((partner) => partner.id)).then((rows) => [rows]),
-      organizationId ? window.operationsCafe.listUnlinkedPartnerLegalEntities(organizationId) : Promise.resolve([])
+    // Consultas independentes saem juntas (antes iam uma de cada vez).
+    const [supplierPartners, expenseCategories, unlinkedLegalEntities, ownLegalEntities] = await Promise.all([
+      window.operationsCafe.listBusinessPartners({ role: "SUPPLIER", status: "active" }),
+      window.operationsCafe.listExpenseCategories(organizationId),
+      // Empresas/CNPJs sem fornecedor dono nao aparecem so' percorrendo os
+      // fornecedores -- precisa buscar as soltas separadamente e juntar (ver
+      // mesmo padrao em PartnersPage/OperationsPage/ChargesPage).
+      organizationId ? window.operationsCafe.listUnlinkedPartnerLegalEntities(organizationId) : Promise.resolve([]),
+      window.operationsCafe.listLegalEntities({ status: "all" })
     ]);
-    setPartnerLegalEntities([...linkedLegalEntities.flat(), ...unlinkedLegalEntities]);
-    setLegalEntities(await window.operationsCafe.listLegalEntities({ status: "all" }));
+    setSuppliers(supplierPartners);
+    const linkedLegalEntities = await window.operationsCafe.listPartnerLegalEntitiesForPartners(supplierPartners.map((partner) => partner.id));
+    setPartnerLegalEntities([...linkedLegalEntities, ...unlinkedLegalEntities]);
+    setLegalEntities(ownLegalEntities);
     setCategories(expenseCategories.filter((category) => category.isActive));
     setCategoryId((current) => current || expenseCategories.find((category) => category.isActive)?.id || expenseCategories[0]?.id || "");
   }, [organizationId]);

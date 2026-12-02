@@ -64,9 +64,9 @@ export function ProductAliasesPage({ data }: { data: BootstrapData }): JSX.Eleme
       setSourceProductCode("");
       setNcm("");
       await load();
-      setMessage("Alias criado. Notas com esse texto exato ja vao reconhecer o produto automaticamente a partir de agora -- reimporte o XML que ja tinha ficado com pendencia pra aplicar nele tambem.");
+      setMessage("Reconhecimento criado. As próximas notas com esse texto já vão apontar para o produto. Para uma nota que já ficou com pendência, importe o XML de novo.");
     } catch (errorValue) {
-      setError(errorValue instanceof Error ? errorValue.message : "Falha ao criar o alias.");
+      setError(errorValue instanceof Error ? errorValue.message : "Falha ao criar o reconhecimento.");
     } finally {
       setSaving(false);
     }
@@ -79,28 +79,28 @@ export function ProductAliasesPage({ data }: { data: BootstrapData }): JSX.Eleme
       else await window.operationsCafe.activateProductAlias(alias.id);
       await load();
     } catch (errorValue) {
-      setError(errorValue instanceof Error ? errorValue.message : "Falha ao atualizar o alias.");
+      setError(errorValue instanceof Error ? errorValue.message : "Falha ao atualizar o reconhecimento.");
     }
   }
 
   return (
     <section className="content-section">
       <PageHeader
-        eyebrow="Importacao de XML"
-        title="Aliases de produto"
-        description={'Ensina o sistema a reconhecer um texto de produto que vem na nota (campo "xProd" do XML) e nao bate com nenhum produto do catalogo -- o texto precisa ser IDENTICO ao que aparece na nota, letra por letra (o sistema ja ignora acento e maiusculas/minusculas).'}
+        eyebrow="Importação de XML"
+        title="Reconhecimento de produtos"
+        description="Quando o nome do produto na nota não bate com nenhum produto cadastrado, ensine aqui qual produto ele é. O texto precisa ser igual ao da nota, palavra por palavra; acentos e maiúsculas não importam."
       />
       {error && <Alert variant="danger">{error}</Alert>}
       {message && <Alert variant="success">{message}</Alert>}
-      <Card title="Novo alias">
+      <Card title="Novo reconhecimento">
         <Input
           label="Texto do produto na nota"
           value={sourceDescription}
           onChange={(event) => setSourceDescription(event.target.value)}
           placeholder="Ex: CAFE EM GRAOS CRU CONILON"
-          hint="Copie exatamente como aparece no PDF/XML da nota, incluindo todas as palavras."
+          hint="Copie como aparece na nota (PDF ou XML), com todas as palavras."
         />
-        <Select label="Produto do catalogo" value={productId} onChange={(event) => setProductId(event.target.value)}>
+        <Select label="Produto cadastrado" value={productId} onChange={(event) => setProductId(event.target.value)}>
           {products.map((product) => (
             <option key={product.id} value={product.id}>
               {product.name} ({productLabels[product.category]})
@@ -108,30 +108,30 @@ export function ProductAliasesPage({ data }: { data: BootstrapData }): JSX.Eleme
           ))}
         </Select>
         <Input
-          label="Codigo do produto na nota (opcional)"
+          label="Código do produto na nota (opcional)"
           value={sourceProductCode}
           onChange={(event) => setSourceProductCode(event.target.value)}
-          hint='Campo "cProd" do XML -- deixe em branco pra valer com qualquer codigo.'
+          hint="Deixe em branco para valer com qualquer código."
         />
         <Input
           label="NCM (opcional)"
           value={ncm}
           onChange={(event) => setNcm(event.target.value)}
-          hint="Deixe em branco pra valer com qualquer NCM."
+          hint="Deixe em branco para valer com qualquer NCM."
         />
-        <Button variant="primary" onClick={() => void createAlias()} loading={saving}>Criar alias</Button>
+        <Button variant="primary" onClick={() => void createAlias()} loading={saving}>Criar reconhecimento</Button>
       </Card>
-      <Card title="Aliases cadastrados">
+      <Card title="Reconhecimentos cadastrados">
         {aliases.length === 0 ? (
-          <p className="muted" role={aliasesLoaded ? undefined : "status"}>{aliasesLoaded ? "Nenhum alias cadastrado ainda." : "Carregando…"}</p>
+          <p className="muted" role={aliasesLoaded ? undefined : "status"}>{aliasesLoaded ? "Nenhum reconhecimento cadastrado ainda." : "Carregando…"}</p>
         ) : (
           <div className="table">
             <div className="table-head document-grid">
               <span>Texto na nota</span>
               <span>Produto</span>
-              <span>Codigo/NCM</span>
+              <span>Código/NCM</span>
               <span>Status</span>
-              <span>Acoes</span>
+              <span>Ações</span>
             </div>
             {aliases.map((alias) => {
               const product = products.find((item) => item.id === alias.productId);

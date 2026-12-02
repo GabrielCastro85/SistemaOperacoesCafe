@@ -34,6 +34,8 @@ Modelo de entrada:
 
 ## Em andamento
 
+- **2026-12-02, Claude — revisão do site, terceiro lote:** Gabriel pediu "Pode fazer o próximo lote de melhorias". Plano: consultas em paralelo nas telas que ainda carregam uma de cada vez, Perfis de acesso e Reconhecimento de produtos em linguagem simples, erro e carregando no Resumo, Produtos e Usuários. Gabriel autorizou "Commitar e publicar"; publicando (push para codex e master).
+
 
 
 - **2026-11-30, Codex — segunda revisão visual do GrãoBase:** Gabriel autorizou todas as propostas da revisão em produção e pediu atenção especial aos cards e às etapas de XML. Implementação das telas feita. Primeiro ensaio em dev com XML válido e inválido salvou 1 NF fictícia, exibiu 1 erro e reabriu a nota pelo histórico. Em validação final dos ajustes de responsividade, tema e estados do lote. Commit e publicação aguardam autorização.
@@ -126,6 +128,28 @@ Menu Visão geral > Comparativo, rota `/comparison`. Lógica em `electron/main/s
 - `npm run dist` gera **e publica** a versão no GitHub. Só execute quando o Gabriel pedir.
 
 ## Histórico (mais recente primeiro)
+
+### 2026-12-02 - Claude (revisão do site, terceiro lote)
+- Pedido do Gabriel: "Pode fazer o próximo lote de melhorias".
+- Consultas em paralelo (regra `async-parallel` da skill `vercel-react-best-practices`):
+  - Conta-corrente: as 4 consultas do cliente escolhido;
+  - Acertos de entrada: a carga inicial.
+  - Os outros trechos com várias consultas seguidas são "salvar e depois recarregar" e precisam continuar em sequência.
+- Perfis de acesso:
+  - área, risco e abrangência em português;
+  - nome da permissão no lugar do código (o código fica ao passar o mouse);
+  - "Carregando perfis…" enquanto carrega.
+- Reconhecimento de produtos:
+  - título igual ao menu ("Reconhecimento de produtos");
+  - "reconhecimento" no lugar de "alias";
+  - textos sem "xProd" e "cProd".
+- Resumo: se os indicadores falharem, aparece um aviso com o erro e o botão "Tentar de novo". Antes os cartões ficavam em "…" para sempre.
+- Produtos e Usuários: mostram "Carregando…" enquanto a lista não chega.
+- Testado:
+  - tsc, eslint, 419 testes e build do site passaram;
+  - na prévia local, com a sessão real: Perfis, Reconhecimento de produtos, "Carregando produtos…" seguido da lista, Acertos de entrada abrindo.
+  - Não testado: Conta-corrente com um cliente escolhido.
+- Não commitado nem publicado.
 
 ### 2026-12-02 - Claude (revisão geral do site, segundo lote)
 - Pedido do Gabriel: "Sim, próximo lote" (as sugestões que ficaram do primeiro lote).

@@ -76,16 +76,22 @@ export function ClientLedgerPage({ data }: { data: BootstrapData }): JSX.Element
     setPartnerLegalEntities([...linkedLegalEntities.flat(), ...unlinkedLegalEntities]);
     const selected = clientId;
     if (selected) {
-      setEntries(await window.operationsCafe.listLedgerEntries({ organizationId, ownLegalEntityId, clientPartnerId: selected, periodStart: periodStart || null, periodEnd: periodEnd || null }));
-      // Lancamentos com data futura (repeticoes ja programadas) ficam visiveis a parte.
       const today = localDateInputValue(new Date());
-      setUpcomingEntries((await window.operationsCafe.listLedgerEntries({ organizationId, ownLegalEntityId, clientPartnerId: selected, periodStart: periodEnd && periodEnd > today ? periodEnd : today, periodEnd: null }))
-        .filter((entry) => entry.status !== "CANCELLED" && entry.entryDate > (periodEnd || today)));
-      // Notas confirmadas ainda sem cobranca emitida tambem entram no total --
-      // o dono quer ver o que o cliente deve desde o lancamento da nota, nao
-      // so' depois que a cobranca formal for gerada.
-      setConfirmedOperations(await window.operationsCafe.listOperations({ organizationId, ownLegalEntityId, responsiblePartnerId: selected, status: "CONFIRMED", periodStart: periodStart || undefined, periodEnd: periodEnd || undefined }));
-      setClientLegalEntities(await window.operationsCafe.listPartnerLegalEntities(selected));
+      // As quatro consultas do cliente saem juntas (antes iam uma de cada vez).
+      const [periodEntries, futureEntries, confirmed, clientEntities] = await Promise.all([
+        window.operationsCafe.listLedgerEntries({ organizationId, ownLegalEntityId, clientPartnerId: selected, periodStart: periodStart || null, periodEnd: periodEnd || null }),
+        // Lancamentos com data futura (repeticoes ja programadas) ficam visiveis a parte.
+        window.operationsCafe.listLedgerEntries({ organizationId, ownLegalEntityId, clientPartnerId: selected, periodStart: periodEnd && periodEnd > today ? periodEnd : today, periodEnd: null }),
+        // Notas confirmadas ainda sem cobranca emitida tambem entram no total --
+        // o dono quer ver o que o cliente deve desde o lancamento da nota, nao
+        // so' depois que a cobranca formal for gerada.
+        window.operationsCafe.listOperations({ organizationId, ownLegalEntityId, responsiblePartnerId: selected, status: "CONFIRMED", periodStart: periodStart || undefined, periodEnd: periodEnd || undefined }),
+        window.operationsCafe.listPartnerLegalEntities(selected)
+      ]);
+      setEntries(periodEntries);
+      setUpcomingEntries(futureEntries.filter((entry) => entry.status !== "CANCELLED" && entry.entryDate > (periodEnd || today)));
+      setConfirmedOperations(confirmed);
+      setClientLegalEntities(clientEntities);
     } else {
       setEntries([]);
       setUpcomingEntries([]);

@@ -7,6 +7,7 @@ const userStatusLabels: Record<AppUser["status"], string> = { ACTIVE: "Ativo", L
 
 export function UsersPage(): JSX.Element {
   const [users, setUsers] = useState<AppUser[]>([]);
+  const [usersLoaded, setUsersLoaded] = useState(false);
   const [roles, setRoles] = useState<AppRole[]>([]);
   const [session, setSession] = useState<AuthSession | null>(null);
   const [form, setForm] = useState({ displayName: "", username: "", email: "", password: "", roleId: "role-viewer" });
@@ -18,6 +19,7 @@ export function UsersPage(): JSX.Element {
     setSession(currentSession);
     setUsers(userRows);
     setRoles(roleRows);
+    setUsersLoaded(true);
   }
 
   useEffect(() => {
@@ -83,6 +85,7 @@ export function UsersPage(): JSX.Element {
       {message ? <p className="muted">{message}</p> : null}
       <div className="table">
         <div className="table-head users-grid"><span>Nome</span><span>Usuário</span><span>E-mail</span><span>Status</span><span>Ações</span></div>
+        {!usersLoaded ? <div className="table-row" role="status"><span>Carregando usuários…</span></div> : null}
         {users.map((user) => (
           <div key={user.id} className="table-row users-grid">
             <span>{user.displayName}</span>
