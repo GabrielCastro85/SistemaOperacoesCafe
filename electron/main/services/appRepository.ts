@@ -1307,7 +1307,8 @@ export class AppRepository {
 
   async upsertBillingProfile(input: unknown): Promise<ClientBillingProfile> {
     const data = billingProfileInputSchema.parse(input);
-    this.assertClientPartner(data.businessPartnerId, data.organizationId);
+    const partner = this.assertClientPartner(data.businessPartnerId, data.organizationId);
+    if (partner.organizationId !== data.organizationId) throw new Error("Cliente pertence a outra organizacao.");
     if (data.ownLegalEntityId) {
       const own = this.getLegalEntity(data.ownLegalEntityId);
       if (own.organizationId !== data.organizationId) throw new Error("CNPJ proprio pertence a outra organizacao.");
@@ -1319,6 +1320,7 @@ export class AppRepository {
       id, organization_id: data.organizationId, business_partner_id: data.businessPartnerId, own_legal_entity_id: data.ownLegalEntityId,
       periodicity: data.periodicity, closing_weekday: data.closingWeekday, closing_day_of_month: data.closingDayOfMonth,
       due_days_after_closing: data.dueDaysAfterClosing, auto_include_unbilled_operations: data.autoIncludeUnbilledOperations,
+      settles_per_note: data.settlesPerNote === undefined ? existing?.settlesPerNote ?? null : data.settlesPerNote,
       notes: data.notes, is_active: data.isActive, created_at: existing?.createdAt ?? now, updated_at: now
     };
     this.upsertLocalRow("client_billing_profiles", row);
@@ -4157,14 +4159,14 @@ export class AppRepository {
     if (used) throw new Error("O saldo a favor desta cobranca ja foi descontado em outra cobranca. Exclua ou ajuste aquela cobranca primeiro.");
   }
 
-  listClientCharges(filters: { organizationId?: string; clientPartnerId?: string; status?: string } = {}): ClientCharge[] {
+  listClientCharges(filters: { organizationId?: string; clientPartnerId?: string; status?: string; readOnly?: boolean } = {}): ClientCharge[] {
     const clauses: string[] = [];
     const params: unknown[] = [];
     if (filters.organizationId) { this.assertOrganizationWritable(filters.organizationId); clauses.push("organization_id = ?"); params.push(filters.organizationId); }
     if (filters.clientPartnerId) { clauses.push("client_partner_id = ?"); params.push(filters.clientPartnerId); }
     if (filters.status && filters.status !== "all") { clauses.push("status = ?"); params.push(filters.status); }
     const where = clauses.length ? `WHERE ${clauses.join(" AND ")}` : "";
-    return (this.db.prepare(`SELECT * FROM client_charges ${where} ORDER BY created_at DESC`).all(...params) as DbRecord[]).map((row) => this.refreshChargeComputedStatus(mapClientCharge(row)));
+    return (this.db.prepare(`SELECT * FROM client_charges ${where} ORDER BY created_at DESC`).all(...params) as DbRecord[]).map((row) => this.refreshChargeComputedStatus(mapClientCharge(row), !filters.readOnly));
   }
 
   getClientCharge(id: string, refreshStatus = true): ClientChargeDetail {
@@ -6603,9 +6605,9 @@ export class AppRepository {
       .run(randomUUID(), id, previous, next, reason, new Date().toISOString());
   }
 
-  private refreshChargeComputedStatus(charge: ClientCharge): ClientCharge {
+  private refreshChargeComputedStatus(charge: ClientCharge, persist = true): ClientCharge {
     if (charge.status === "ISSUED" && charge.openAmountCents > 0 && charge.dueDate && charge.dueDate < new Date().toISOString().slice(0, 10)) {
-      this.db.prepare("UPDATE client_charges SET status = 'OVERDUE', updated_at = ? WHERE id = ?").run(new Date().toISOString(), charge.id);
+      if (persist) this.db.prepare("UPDATE client_charges SET status = 'OVERDUE', updated_at = ? WHERE id = ?").run(new Date().toISOString(), charge.id);
       return { ...charge, status: "OVERDUE" };
     }
     return charge;
@@ -6788,7 +6790,7 @@ export class AppRepository {
     return mapFinancialAccount(row);
   }
 
-  listAccountsPayable(filters: { organizationId: string; ownLegalEntityId?: string; status?: string; supplierPartnerId?: string }): AccountPayable[] {
+  listAccountsPayable(filters: { organizationId: string; ownLegalEntityId?: string; status?: string; supplierPartnerId?: string; readOnly?: boolean }): AccountPayable[] {
     const where = ["organization_id = ?"];
     const params: unknown[] = [filters.organizationId];
     if (filters.ownLegalEntityId) {
@@ -6803,7 +6805,7 @@ export class AppRepository {
       where.push("supplier_partner_id = ?");
       params.push(filters.supplierPartnerId);
     }
-    return (this.db.prepare(`SELECT * FROM accounts_payable WHERE ${where.join(" AND ")} ORDER BY due_date, created_at DESC`).all(...params) as DbRecord[]).map((row) => this.refreshPayableComputedStatus(mapAccountPayable(row)));
+    return (this.db.prepare(`SELECT * FROM accounts_payable WHERE ${where.join(" AND ")} ORDER BY due_date, created_at DESC`).all(...params) as DbRecord[]).map((row) => this.refreshPayableComputedStatus(mapAccountPayable(row), !filters.readOnly));
   }
 
   getAccountPayable(id: string): AccountPayableDetail {
@@ -7639,9 +7641,9 @@ export class AppRepository {
     this.recalculatePayable(id);
   }
 
-  private refreshPayableComputedStatus(payable: AccountPayable): AccountPayable {
+  private refreshPayableComputedStatus(payable: AccountPayable, persist = true): AccountPayable {
     if (payable.status === "OPEN" && payable.openAmountCents !== null && payable.openAmountCents > 0 && payable.dueDate < new Date().toISOString().slice(0, 10)) {
-      this.db.prepare("UPDATE accounts_payable SET status = 'OVERDUE', updated_at = ? WHERE id = ?").run(new Date().toISOString(), payable.id);
+      if (persist) this.db.prepare("UPDATE accounts_payable SET status = 'OVERDUE', updated_at = ? WHERE id = ?").run(new Date().toISOString(), payable.id);
       return { ...payable, status: "OVERDUE" };
     }
     return payable;

@@ -254,7 +254,14 @@ function renderRoute(
   setSession: (session: AuthSession) => void
 ): JSX.Element {
   if (path.startsWith("/settings/change-password")) return <ChangePasswordPage session={session} onSession={setSession} />;
-  if (path.startsWith("/assistant")) return <AssistantPage organizationId={data.profile?.defaultOrganizationId ?? ""} ownLegalEntityId={data.profile?.defaultLegalEntityId ?? null} />;
+  if (path.startsWith("/assistant")) {
+    const organizationId = data.profile?.defaultOrganizationId ?? "";
+    const ownLegalEntityId = data.profile?.defaultLegalEntityId ?? null;
+    const companyName = data.legalEntities.find((entity) => entity.id === ownLegalEntityId)?.tradeName
+      ?? data.organizations.find((organization) => organization.id === organizationId)?.name ?? "Empresa atual";
+    const openClosing = new URLSearchParams(path.split("?")[1]).get("consulta") === "fechamento";
+    return <AssistantPage key={JSON.stringify([organizationId, ownLegalEntityId, openClosing])} organizationId={organizationId} ownLegalEntityId={ownLegalEntityId} companyName={companyName} openClosing={openClosing} />;
+  }
   if (path.startsWith("/operations")) return <OperationsPage data={data} />;
   if (path.startsWith("/warehouse-stock")) return <WarehouseStockPage data={data} />;
   if (path.startsWith("/company-notes")) return <CompanyNotesPage data={data} />;

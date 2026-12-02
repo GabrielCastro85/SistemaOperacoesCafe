@@ -265,6 +265,7 @@ export const productInputSchema = z.object({
 });
 
 export const billingProfileInputSchema = z.object({
+  settlesPerNote: z.boolean().nullable().optional(),
   organizationId: z.string().uuid(),
   businessPartnerId: z.string().uuid(),
   ownLegalEntityId: z.string().uuid().nullable(),

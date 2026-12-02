@@ -3680,6 +3680,13 @@ export const migrations: Migration[] = [
     up: (db) => {
       db.exec("ALTER TABLE accounts_payable ADD COLUMN is_personal INTEGER NOT NULL DEFAULT 0 CHECK (is_personal IN (0, 1));");
     }
+  },
+  {
+    name: "066_client_billing_settles_per_note",
+    up: (db) => {
+      db.exec("ALTER TABLE client_billing_profiles ADD COLUMN settles_per_note INTEGER CHECK (settles_per_note IN (0, 1));");
+      rebaselineAddedNullColumns(db, "client_billing_profiles", ["settles_per_note"]);
+    }
   }
 ];
 

@@ -1299,7 +1299,7 @@ export function registerIpcHandlers(ipcMain: IpcMain, context: AppContext, repos
     const id = z.string().uuid().parse(payload);
     repository.deleteClientCharge(id);
   });
-  handle(IPC_CHANNELS.listClientCharges, (_event, payload: unknown) => repository.listClientCharges(z.object({ organizationId: z.string().uuid().optional(), clientPartnerId: z.string().uuid().optional(), status: z.string().optional() }).optional().parse(payload) ?? {}));
+  handle(IPC_CHANNELS.listClientCharges, (_event, payload: unknown) => repository.listClientCharges(z.object({ organizationId: z.string().uuid().optional(), clientPartnerId: z.string().uuid().optional(), status: z.string().optional(), readOnly: z.boolean().optional() }).optional().parse(payload) ?? {}));
   handle(IPC_CHANNELS.getClientCharge, (_event, payload: unknown) => repository.getClientCharge(z.string().uuid().parse(payload)));
   handle(IPC_CHANNELS.regenerateChargeDocuments, async (_event, payload: unknown) => {
     return repository.regenerateChargeDocuments(z.string().uuid().parse(payload));
@@ -1580,7 +1580,7 @@ export function registerIpcHandlers(ipcMain: IpcMain, context: AppContext, repos
   });
   handle(IPC_CHANNELS.activateFinancialAccount, (_event, payload: unknown) => repository.activateFinancialAccount(z.string().uuid().parse(payload)));
   handle(IPC_CHANNELS.deactivateFinancialAccount, (_event, payload: unknown) => repository.deactivateFinancialAccount(z.string().uuid().parse(payload)));
-  handle(IPC_CHANNELS.listAccountsPayable, (_event, payload: unknown) => repository.listAccountsPayable(z.object({ organizationId: z.string().uuid(), ownLegalEntityId: z.string().uuid().optional(), status: z.string().optional(), supplierPartnerId: z.string().uuid().optional() }).parse(payload)));
+  handle(IPC_CHANNELS.listAccountsPayable, (_event, payload: unknown) => repository.listAccountsPayable(z.object({ organizationId: z.string().uuid(), ownLegalEntityId: z.string().uuid().optional(), status: z.string().optional(), supplierPartnerId: z.string().uuid().optional(), readOnly: z.boolean().optional() }).parse(payload)));
   handle(IPC_CHANNELS.getAccountPayable, (_event, payload: unknown) => repository.getAccountPayable(z.string().uuid().parse(payload)));
   handle(IPC_CHANNELS.listAccountPayableOperations, (_event, payload: unknown) => repository.listAccountPayableOperations(z.string().uuid().parse(payload)));
   handle(IPC_CHANNELS.createAccountPayableDraft, async (_event, payload: unknown) => {

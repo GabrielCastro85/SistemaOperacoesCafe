@@ -258,6 +258,7 @@ export function mapProduct(row: DbRecord): Product {
 
 export function mapClientBillingProfile(row: DbRecord): ClientBillingProfile {
   return {
+    settlesPerNote: row.settles_per_note == null ? null : bool(row.settles_per_note),
     id: String(row.id),
     organizationId: String(row.organization_id),
     businessPartnerId: String(row.business_partner_id),

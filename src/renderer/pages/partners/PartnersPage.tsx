@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import type { BootstrapData, BusinessPartner, BusinessPartnerLegalEntity, BusinessPartnerRole, CnpjLookupResult, OperationScope, PartnerContact, ServiceRateRule } from "../../../shared/types/domain";
 import { formatCnpj, formatCurrencyFromCents, formatDateBr, isValidCnpj, onlyDigits, parseCurrencyToCents } from "../../../shared/utils/format";
+import { ClientBillingProfilePanel } from "./ClientBillingProfilePanel";
 import { PageHeader } from "../../design-system";
 import { Feedback } from "../../components/feedback/Feedback";
 import { SelectField, TextField } from "../../components/forms/LegacyFields";
@@ -884,6 +885,7 @@ export function PartnersPage({ data }: { data: BootstrapData; refresh?: () => Pr
                       Salvar alteracoes do cliente/corretor
                     </button>
                   </section>
+                  {selected.roles.includes("CLIENT") && <ClientBillingProfilePanel key={selected.id} partner={selected} />}
                   <section className="partner-action-panel broker-rules-panel">
                     <div className="partner-action-panel__header">
                       <span className="partner-action-icon" aria-hidden="true">%</span>

@@ -790,7 +790,7 @@ export interface OperationsCafeApi {
   issueClientCharge: (id: string) => Promise<ClientChargeDetail>;
   cancelClientCharge: (id: string, reason: string) => Promise<ClientChargeDetail>;
   deleteClientCharge: (id: string) => Promise<void>;
-  listClientCharges: (filters?: { organizationId?: string; clientPartnerId?: string; status?: string }) => Promise<ClientCharge[]>;
+  listClientCharges: (filters?: { organizationId?: string; clientPartnerId?: string; status?: string; readOnly?: boolean }) => Promise<ClientCharge[]>;
   getClientCharge: (id: string) => Promise<ClientChargeDetail>;
   regenerateChargeDocuments: (id: string) => Promise<ClientChargeDetail>;
   removeDuplicateFiscalDocumentItems: (input: { fiscalDocumentId: string; dryRun?: boolean }) => Promise<{ fiscalDocumentId: string; documentNumber: string; status: "FIXED" | "WOULD_FIX" | "NOTHING" | "BLOCKED"; removedItems: number; removedOperations: number; reason: string | null }>;
@@ -833,7 +833,7 @@ export interface OperationsCafeApi {
   updateFinancialAccount: (id: string, input: unknown) => Promise<FinancialAccount>;
   activateFinancialAccount: (id: string) => Promise<FinancialAccount>;
   deactivateFinancialAccount: (id: string) => Promise<FinancialAccount>;
-  listAccountsPayable: (filters: { organizationId: string; ownLegalEntityId?: string; status?: string; supplierPartnerId?: string }) => Promise<AccountPayable[]>;
+  listAccountsPayable: (filters: { organizationId: string; ownLegalEntityId?: string; status?: string; supplierPartnerId?: string; readOnly?: boolean }) => Promise<AccountPayable[]>;
   getAccountPayable: (id: string) => Promise<AccountPayableDetail>;
   listAccountPayableOperations: (accountPayableId: string) => Promise<AccountPayableOperation[]>;
   createAccountPayableDraft: (input: unknown) => Promise<AccountPayableDetail>;

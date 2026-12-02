@@ -125,6 +125,7 @@ export function ChargesPage({ data }: { data: BootstrapData }): JSX.Element {
   const [legalEntities, setLegalEntities] = useState<LegalEntity[]>(data.legalEntities);
   const [charges, setCharges] = useState<ClientCharge[]>([]);
   const [historySearch, setHistorySearch] = useState(() => chargeHashParam("tab") === "history" ? chargeHashParam("search") : "");
+  const [historyChargeId, setHistoryChargeId] = useState(() => chargeHashParam("tab") === "history" ? chargeHashParam("cobranca") : "");
   const [historyStatus, setHistoryStatus] = useState(() => chargeHashParam("tab") === "history" && chargeHashParam("status") === "OVERDUE" ? "OVERDUE" : "all");
   const [historyLegalEntityId, setHistoryLegalEntityId] = useState("all");
   const [historyMonth, setHistoryMonth] = useState("");
@@ -221,9 +222,9 @@ export function ChargesPage({ data }: { data: BootstrapData }): JSX.Element {
         || charge.status === historyStatus;
       const matchesCompany = historyLegalEntityId === "all" || charge.ownLegalEntityId === historyLegalEntityId;
       const matchesMonth = !historyMonth || (charge.periodStart <= monthEnd && charge.periodEnd >= monthStart);
-      return matchesSearch && matchesStatus && matchesCompany && matchesMonth;
+      return (!historyChargeId || charge.id === historyChargeId) && matchesSearch && matchesStatus && matchesCompany && matchesMonth;
     });
-  }, [charges, historyLegalEntityId, historyMonth, historySearch, historyStatus, partners]);
+  }, [charges, historyChargeId, historyLegalEntityId, historyMonth, historySearch, historyStatus, partners]);
 
   const historyFilterCount = [historySearch.trim(), historyStatus !== "all", historyLegalEntityId !== "all", historyMonth]
     .filter(Boolean).length;
@@ -1805,6 +1806,7 @@ export function ChargesPage({ data }: { data: BootstrapData }): JSX.Element {
       {chargesTab === "historico" && (
       <div ref={historyRef} className="charge-history"><AdminBlock title="Histórico de cobranças">
         <FilterBar activeCount={historyFilterCount} onClear={clearHistoryFilters}>
+          {historyChargeId && <button type="button" onClick={() => setHistoryChargeId("")}>Mostrar todas as cobranças</button>}
           <Input label="Pesquisar" type="search" value={historySearch} placeholder="Cliente, número ou referência" onChange={(event) => setHistorySearch(event.target.value)} />
           <Select label="Situação" value={historyStatus} onChange={(event) => setHistoryStatus(event.target.value)}>
             <option value="all">Todas</option>
