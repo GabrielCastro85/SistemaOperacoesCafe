@@ -1495,7 +1495,7 @@ html.site .web-charges-page > .cards > article {
   }
 
   html.site .table > :is(.table-head, .table-row).invoice-grid {
-    grid-template-columns: minmax(95px, 0.85fr) minmax(120px, 1.25fr) 84px 96px minmax(94px, 0.85fr) minmax(88px, 0.9fr) minmax(75px, 0.8fr) 102px;
+    grid-template-columns: minmax(95px, 0.85fr) minmax(120px, 1.2fr) 84px 96px minmax(112px, 0.9fr) minmax(104px, 0.9fr) minmax(52px, 0.5fr) 102px;
     min-width: 900px;
     column-gap: 8px;
   }
@@ -1664,7 +1664,9 @@ html.site .charge-history-message { padding: 16px; margin: 0; }
   }
 }
 
-@container document-list (max-width: 930px) {
+/* 860px: a tabela de 8 colunas cabe a partir de ~900px; com 930 ela virava cartões
+   já em notebook de 1280px (a lista mede 921px ali). */
+@container document-list (max-width: 860px) {
   html.site .table:has(> .table-head:is(.invoice-grid, .confirmation-grid)) > *,
   html.site .charge-history-table > * {
     min-width: 0;
@@ -1990,4 +1992,50 @@ html.site .splash h1 {
 }
 html.site .splash p {
   color: rgb(246 239 225 / 72%);
+}
+
+/* Escolha de empresa: uma coluna, para nome, CNPJ e unidade aparecerem
+   inteiros (em duas colunas de 238px tudo ficava cortado com "..."). */
+html.site .org-picker-grid {
+  grid-template-columns: 1fr !important;
+}
+
+/* Valores da lista de notas nunca quebram no meio do número
+   ("R$ 895.230,0" + "0" na linha de baixo). */
+html.site .table-row.invoice-grid > [data-label="Valor da nota"] {
+  white-space: nowrap;
+  overflow-wrap: normal !important;
+}
+html.site .table-row.invoice-grid > [data-label="Serviço"] {
+  overflow-wrap: normal !important;
+}
+
+/* Tabelas dentro de cartões herdavam overflow-wrap: anywhere do cartão e
+   quebravam palavras curtas ao meio ("UNIDAD/E", "Ativ/o"). Nas tabelas, só
+   palavras que não cabem de jeito nenhum quebram; títulos e etiquetas não. */
+html.site .content-section .ui-table :is(th, td) {
+  overflow-wrap: break-word;
+}
+html.site .content-section .ui-table th,
+html.site .ui-badge {
+  overflow-wrap: normal;
+  white-space: nowrap;
+}
+/* Ícone, nome e "Carregando…" juntos no centro (a grade espalhava os três
+   pela altura da tela). */
+html.site .splash {
+  align-content: center;
+  gap: 14px;
+}
+html.site .splash-mark { margin: 0 auto 4px !important; }
+
+/* Resumo de Contas a pagar: 4 cartões em linha ou 2x2, nunca 3 + 1 sozinho. */
+html.site .payables-summary {
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+}
+@media (min-width: 1200px) {
+  html.site .payables-summary { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; }
+}
+@media (max-width: 520px) {
+  html.site .payables-summary { grid-template-columns: minmax(0, 1fr) !important; }
 }

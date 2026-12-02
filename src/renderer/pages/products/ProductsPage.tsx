@@ -73,7 +73,7 @@ export function ProductsPage({ data, refresh }: { data: BootstrapData; refresh: 
 
   async function permanentlyDeleteProduct(product: Product): Promise<void> {
     const confirmed = await requestDecision({ title: "Excluir produto", message:
-      `Excluir definitivamente o produto "${product.name}"?\n\nEssa opcao so funcionara se o produto nunca tiver sido usado. Produtos com historico devem ser desativados.`
+      `Excluir definitivamente o produto "${product.name}"?\n\nEssa opção só funcionará se o produto nunca tiver sido usado. Produtos com histórico devem ser desativados.`
     });
     if (!confirmed) return;
 

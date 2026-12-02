@@ -71,7 +71,7 @@ function LoadingOverlay(): JSX.Element | null {
       <div className="ui-loading-overlay__card">
         <div className="ui-loading-overlay__spinner" aria-hidden="true" />
         <div className="ui-loading-overlay__text">
-          <strong>Processando...</strong>
+          <strong>Processando…</strong>
           <span>{slow ? "Ainda trabalhando. Isso pode levar alguns segundos." : "Aguarde um instante."}</span>
         </div>
       </div>

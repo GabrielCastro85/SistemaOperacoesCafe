@@ -37,7 +37,7 @@ const WORDS: Record<string, string> = {
   transferencia: "transferência", transferencias: "transferências", ultima: "última", ultimas: "últimas", ultimo: "último",
   ultimos: "últimos", unica: "única", unico: "único", usuario: "usuário", usuarios: "usuários", valida: "válida", valido: "válido",
   vigencia: "vigência", versao: "versão", voce: "você", ja: "já", tera: "terá", estao: "estão", entao: "então", alem: "além",
-  conteudos: "conteúdos", necessaria: "necessária", veiculo: "veículo"
+  conteudos: "conteúdos", necessaria: "necessária", veiculo: "veículo", visao: "visão", padrao: "padrão", padroes: "padrões"
 };
 
 const PATTERN = new RegExp(`(?<![\\p{L}\\p{N}])(${Object.keys(WORDS).join("|")})(?![\\p{L}\\p{N}])`, "giu");

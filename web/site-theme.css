@@ -299,6 +299,8 @@ html.site .ui-page-section > h2 {
   align-items: center;
   gap: 10px;
   margin: -20px -22px 18px !important;
+  /* sem isto a regra geral max-width: 100% cortava a faixa 44px antes da borda direita */
+  max-width: none !important;
   padding: 14px 22px !important;
   border-bottom: 1px solid var(--site-line);
   border-radius: var(--site-radius) var(--site-radius) 0 0;
@@ -1375,4 +1377,47 @@ html.site :is(td, th, .ui-card strong, .summary-card strong, [class*="summary"] 
 /* Títulos sem palavra solta na última linha. */
 html.site :is(h1, h2, h3) {
   text-wrap: balance;
+}
+
+/* ---------- Tabelas: ajustes da revisão das telas internas (2026-12-02) ---------- */
+/* Botões de ordenar no cabeçalho com a mesma cara dos outros títulos de coluna
+   (antes eram botões brancos com borda, só em "Número" e "Cliente"). */
+html.site .table-head .table-sort-button,
+html.site th .table-sort-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: inherit !important;
+  font: inherit !important;
+  font-weight: 700 !important;
+  text-transform: uppercase;
+  text-align: left;
+}
+html.site .table-head .table-sort-button:hover:not(:disabled) {
+  color: var(--site-ink) !important;
+  background: transparent !important;
+}
+html.site .table-sort-indicator { color: var(--site-gold); }
+
+/* Notas: número em destaque e emitente embaixo, em até 2 linhas
+   (antes o número colava em "Emitida por…" e o nome quebrava em 5 linhas). */
+html.site .table-row.invoice-grid > [data-label="Nota"] {
+  font-weight: 700;
+  min-width: 0;
+}
+html.site .table-row.invoice-grid > [data-label="Nota"] > small {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  margin-top: 2px;
+  color: var(--site-muted);
+  font-size: 11.5px;
+  font-weight: 400;
+  line-height: 1.3;
 }
