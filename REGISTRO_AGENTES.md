@@ -49,6 +49,8 @@ Modelo de entrada:
 
 ## Situação atual
 
+- **2026-12-02, revisão geral do site publicada:** commit `d3bc5a4` em `codex/central-server-neon` e `master`. O site no ar serve `index-BgJzaKBS.js`. Em produção foram conferidos o título da aba por tela, o menu sem Backups/Integridade, Configurações sem o grupo de segurança e os status dos usuários em português.
+
 - **2026-12-01, Assistente publicado:** commit 6777de4 na master, GitHub Pages 46743398194 concluído e bundle index-DkhLvz0Y.js confirmado. Os três atalhos usam zero tokens. Validação de novembro completo ainda pendente porque a sessão autenticada retornou à tela de entrada após o reload.
 
 - **2026-12-01, Assistente em dev:** atalhos de fechamento, sacas por cliente e por fornecedor usam consultas autenticadas de leitura e zero tokens. Fechamento também abre por Cobranças. A separação nota a nota é manual e vale para a consulta atual. A consulta de fornecedor soma as notas emitidas registradas. Publicação aguarda autorização.
@@ -148,7 +150,7 @@ Menu Visão geral > Comparativo, rota `/comparison`. Lógica em `electron/main/s
 - Testado:
   - tsc dos 4 projetos, eslint dos arquivos alterados, 419 testes e build do site passaram;
   - na prévia local, com sessão real: menu sem Backups/Integridade, Configurações sem o grupo de segurança, título da aba por tela, "Carregando regras…" seguido das regras reais.
-- Não commitado nem publicado.
+- Publicado em `d3bc5a4` (codex e master), conferido no site.
 
 ### 2026-12-02 - Claude (revisão geral do site com skills)
 - Pedido do Gabriel: revisar o site inteiro usando a find-skills para achar skills confiáveis e bem avaliadas, e usá-la de novo para fazer as mudanças.
@@ -162,7 +164,7 @@ Menu Visão geral > Comparativo, rota `/comparison`. Lógica em `electron/main/s
   - A aba do navegador mostra o nome da tela (ex.: "Cobranças · Grãonex"), só no site.
   - Administração em português: status dos usuários (Ativo, Bloqueado, Inativo), "Perfil de acesso" no lugar de "Role", descrições de Perfis e Auditoria sem jargão técnico, resultado e ações comuns da auditoria traduzidos, frequência de backup traduzida.
 - Testado: tsc, 419 testes, eslint dos arquivos alterados e build do site passaram. Na prévia local: título da aba e mensagem de erro conferidos. Telas com dados não foram conferidas, porque a sessão local estava bloqueada.
-- Não commitado nem publicado.
+- Publicado em `d3bc5a4` (codex e master), conferido no site.
 - Sugestões que ficaram de fora, para o Gabriel decidir:
   - esconder no site as telas que só valem para o programa de computador (Backups, Integridade, Diagnóstico);
   - mostrar "Carregando…" nas outras ~18 telas que dizem "Nenhum… encontrado" durante a carga;
