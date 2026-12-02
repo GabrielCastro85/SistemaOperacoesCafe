@@ -34,7 +34,6 @@ Modelo de entrada:
 
 ## Em andamento
 
-- **2026-12-02, Claude — revisão do site, terceiro lote:** Gabriel pediu "Pode fazer o próximo lote de melhorias". Plano: consultas em paralelo nas telas que ainda carregam uma de cada vez, Perfis de acesso e Reconhecimento de produtos em linguagem simples, erro e carregando no Resumo, Produtos e Usuários. Gabriel autorizou "Commitar e publicar"; publicando (push para codex e master).
 
 
 
@@ -50,6 +49,7 @@ Modelo de entrada:
 
 ## Situação atual
 
+- **2026-12-02, revisão do site (terceiro lote) publicada:** commit `806ab0c` em `codex/central-server-neon` e `master`; o site serve `index-DJu8V7EX.js`. Conferidos em produção os Perfis de acesso e Reconhecimento de produtos.
 - **2026-12-02, revisão geral do site publicada:** commit `d3bc5a4` em `codex/central-server-neon` e `master`. O site no ar serve `index-BgJzaKBS.js`. Em produção foram conferidos o título da aba por tela, o menu sem Backups/Integridade, Configurações sem o grupo de segurança e os status dos usuários em português.
 
 - **2026-12-01, Assistente publicado:** commit 6777de4 na master, GitHub Pages 46743398194 concluído e bundle index-DkhLvz0Y.js confirmado. Os três atalhos usam zero tokens. Validação de novembro completo ainda pendente porque a sessão autenticada retornou à tela de entrada após o reload.
@@ -149,7 +149,7 @@ Menu Visão geral > Comparativo, rota `/comparison`. Lógica em `electron/main/s
   - tsc, eslint, 419 testes e build do site passaram;
   - na prévia local, com a sessão real: Perfis, Reconhecimento de produtos, "Carregando produtos…" seguido da lista, Acertos de entrada abrindo.
   - Não testado: Conta-corrente com um cliente escolhido.
-- Não commitado nem publicado.
+- Publicado em `806ab0c` (codex e master), conferido no site.
 
 ### 2026-12-02 - Claude (revisão geral do site, segundo lote)
 - Pedido do Gabriel: "Sim, próximo lote" (as sugestões que ficaram do primeiro lote).
