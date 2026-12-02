@@ -126,6 +126,17 @@ Menu Visão geral > Comparativo, rota `/comparison`. Lógica em `electron/main/s
 
 ## Histórico (mais recente primeiro)
 
+### 2026-12-02 - Claude (teste de redução dos !important restantes: não aplicado)
+- O `5e2ed65` está no ar: o arquivo `index-Dtg2PTJG.js` contém `list-show-more`.
+- Teste feito só no navegador (prévia dev): estilo calculado de cada elemento antes e depois, em Resumo, Notas e operações, Confirmações, Cobranças, Visão financeira e Contas a pagar. Nenhum arquivo foi alterado.
+  - Pôr só o `index.css` em `@layer base` já muda telas, porque os 100 `!important` dele ganham das regras normais do site. Mudanças vistas:
+    - cartões de Contas a pagar;
+    - abas de Notas e Cobranças, com quebra de linha;
+    - largura dos subtítulos;
+    - posição do usuário no topo.
+  - Tirar todos os `!important` do site muda ainda mais: botões, abas e o tamanho dos números dos cartões (28px → 20px).
+- Conclusão: os 479 que sobraram no site (theme 257, layout 212, workflows 10) são necessários na estrutura atual. Para reduzir mais, seria preciso reescrever o `index.css` (190 KB, base de todas as telas), com risco alto e ganho só de organização. Ficou parado até o Gabriel decidir.
+
 ### 2026-12-02 - Claude (publicação de tudo + listas em blocos)
 - Pedido: "Pode fazer tudi" (tudo), e o Gabriel escolheu "Testar e publicar tudo".
 - Revisão visual do Codex (30/11), que estava sem commit:
@@ -139,7 +150,7 @@ Menu Visão geral > Comparativo, rota `/comparison`. Lógica em `electron/main/s
 - Listas: Confirmações e Auditoria mostram 50 linhas por vez ("Mostrar mais" / "Mostrar todas"), em `5e2ed65`.
   - Confirmações caiu de 5.357 para cerca de 1.100 elementos, e o novo cálculo de layout de cerca de 310 ms para cerca de 27 ms.
   - As outras listas grandes já eram paginadas.
-- Pendente:
+- Pendente (resolvido no registro acima):
   - Publicar o `5e2ed65` (enviado junto com este registro, se o push passou).
   - Reduzir os `!important` restantes. Ideia em teste: pôr `src/renderer/styles/index.css` em `@layer base` e tirar os `!important` do site, comparando o estilo calculado antes e depois. O experimento só foi preparado no navegador; nada foi alterado em arquivo.
 
