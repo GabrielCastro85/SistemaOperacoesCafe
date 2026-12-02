@@ -32,8 +32,8 @@ html.site .auth-shell::after {
   gap: 18px;
   padding: 56px 56px 48px;
   overflow: hidden;
-  background: radial-gradient(120% 90% at 0% 0%, #0f4a32 0%, #0a3424 45%, #06231a 100%);
-  color: #f6efe1;
+  background: radial-gradient(120% 90% at 0% 0%, var(--site-forest-2) 0%, var(--site-forest) 45%, var(--site-forest-3) 100%);
+  color: var(--site-cream);
 }
 
 .site-auth-brand::after {
@@ -54,7 +54,7 @@ html.site .auth-shell::after {
   height: 88px;
   padding: 8px;
   border-radius: 22px;
-  background: #fbf7ee;
+  background: var(--site-paper-2);
   box-shadow: 0 10px 30px rgb(0 0 0 / 30%);
 }
 
@@ -64,7 +64,7 @@ html.site .auth-shell::after {
 }
 
 .site-auth-brand__word span {
-  color: #d4a24c;
+  color: var(--site-gold-bright);
 }
 
 .site-auth-brand p {
@@ -77,7 +77,7 @@ html.site .auth-shell::after {
 
 .site-auth-brand small {
   margin-top: 12px;
-  color: #d4a24c;
+  color: var(--site-gold-bright);
   font-weight: 700;
   letter-spacing: 0.12em;
   text-transform: uppercase;
@@ -105,16 +105,16 @@ html.site .auth-panel button.primary,
 html.site .org-picker-panel button.primary {
   width: 100%;
   min-height: 46px !important;
-  border-color: #0a3424 !important;
-  background: #0a3424 !important;
+  border-color: var(--site-forest) !important;
+  background: var(--site-forest) !important;
   color: #fff !important;
   font-size: 1rem !important;
 }
 
 html.site .auth-panel button.primary:hover:not(:disabled),
 html.site .org-picker-panel button.primary:hover:not(:disabled) {
-  border-color: #0f4a32 !important;
-  background: #0f4a32 !important;
+  border-color: var(--site-forest-2) !important;
+  background: var(--site-forest-2) !important;
 }
 
 /* No site nao existe "computador autorizado": cada um entra com a propria senha. */
@@ -385,7 +385,7 @@ html.site .sub-tabs > button {
 
 html.site .sub-tabs > button.active {
   background: var(--site-ink, #1c1a17) !important;
-  color: #fffaf0 !important;
+  color: var(--site-paper) !important;
 }
 
 /* ---------- Topo (computador) ---------- */
@@ -1205,7 +1205,7 @@ html.site .site-ticker__toggle {
   font-weight: 700;
   cursor: pointer;
 }
-html.site .site-ticker__toggle:hover { color: #fffaf0; }
+html.site .site-ticker__toggle:hover { color: var(--site-paper); }
 html.site .site-ticker.is-collapsed .site-ticker__toggle { left: 0; right: auto; width: 100%; border-left: 0; text-align: left; }
 
 html.site .site-ticker__track {
@@ -1360,7 +1360,7 @@ html.site :is(.table-head, .table-row) > * { min-width: 0; }
 html.site .content-section.dashboard-page {
   --dashboard-panel: color-mix(in srgb, var(--color-primary) 46%, #101410);
   --dashboard-panel-deep: color-mix(in srgb, var(--color-secondary) 16%, var(--dashboard-panel));
-  --dashboard-highlight: color-mix(in srgb, color-mix(in srgb, var(--color-secondary) 82%, var(--color-accent)) 54%, #fffaf0);
+  --dashboard-highlight: color-mix(in srgb, color-mix(in srgb, var(--color-secondary) 82%, var(--color-accent)) 54%, var(--site-paper));
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 16px;
@@ -1948,7 +1948,7 @@ html.site .skip-link {
   z-index: 1000;
   padding: 10px 14px;
   border-radius: 10px;
-  background: #0a3424;
+  background: var(--site-forest);
   color: #fff;
   font-weight: 700;
   text-decoration: none;
@@ -1960,3 +1960,34 @@ html.site .skip-link:focus-visible {
   box-shadow: var(--site-focus);
 }
 html.site .app-topbar ~ :focus:not(:focus-visible) { outline: none; }
+
+/* ---------- Tela de abertura (Splash) com a marca Grãonex ---------- */
+/* Mesmo fundo verde da entrada; o fundo antigo (marrom com faixa clara na
+   diagonal) deixava o nome claro sobre fundo claro e ilegível. */
+html.site .splash {
+  background: radial-gradient(120% 90% at 50% 0%, var(--site-forest-2) 0%, var(--site-forest) 45%, var(--site-forest-3) 100%) !important;
+  color: var(--site-cream);
+}
+html.site .splash-mark {
+  width: 88px;
+  height: 88px;
+  padding: 8px;
+  border-radius: 22px;
+  background: var(--site-paper-2);
+}
+html.site .splash-mark img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+html.site .splash h1 {
+  margin: 0;
+  color: var(--site-cream);
+  font: 700 2.2rem/1.1 "Karla Text", system-ui, sans-serif;
+  font-style: normal;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+html.site .splash p {
+  color: rgb(246 239 225 / 72%);
+}

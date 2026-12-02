@@ -24,6 +24,14 @@ html.site {
   --site-muted: #7a7366;
   --site-brand: var(--color-sidebar, #1c1a17);
   --site-gold: #b8863b;
+  --site-gold-bright: #d4a24c;
+  /* Verde da marca Grãonex (entrada, abertura, botão de entrar). */
+  --site-forest: #0a3424;
+  --site-forest-2: #0f4a32;
+  --site-forest-3: #06231a;
+  --site-cream: #f6efe1;
+  --site-paper: #fffaf0;
+  --site-paper-2: #fbf7ee;
   --site-action: color-mix(in srgb, var(--color-sidebar, #1c1a17) 88%, #2e8b57);
   --site-action-hover: color-mix(in srgb, var(--site-action) 82%, #ffffff);
   --site-danger: #b3362d;
@@ -77,7 +85,7 @@ html.site .app-sidebar__brand > div {
 
 html.site .app-sidebar__brand strong {
   display: block !important;
-  color: #fffaf0 !important;
+  color: var(--site-paper) !important;
   font-size: 1.02rem !important;
   line-height: 1.15 !important;
   white-space: normal !important;
@@ -117,7 +125,7 @@ html.site .app-sidebar__nav button {
 
 html.site .app-sidebar__nav button:hover {
   background: rgb(255 255 255 / 8%) !important;
-  color: #fffaf0 !important;
+  color: var(--site-paper) !important;
 }
 
 html.site .app-sidebar__nav button.active {
@@ -132,7 +140,7 @@ html.site .app-sidebar__nav button.active .nav-icon {
 
 html.site .app-sidebar__footer button {
   background: rgb(255 255 255 / 8%) !important;
-  color: #fffaf0 !important;
+  color: var(--site-paper) !important;
   border: 1px solid rgb(255 255 255 / 14%) !important;
   box-shadow: none !important;
 }
@@ -220,7 +228,7 @@ html.site .context-pill--active-company {
 html.site .context-pill--active-company > span,
 html.site .context-pill--active-company strong,
 html.site .context-pill--active-company small {
-  color: #fffaf0 !important;
+  color: var(--site-paper) !important;
 }
 
 html.site .context-pill.context-pill--user {
@@ -854,11 +862,11 @@ html.site .transfer-message {
   align-items: start;
   gap: 10px;
   padding: 12px 12px 12px 14px;
-  border: 1px solid #e3ddd2;
+  border: 1px solid var(--site-line);
   border-left-width: 4px;
   border-radius: 12px;
   background: #fff;
-  color: #1c1a17;
+  color: var(--site-ink);
   box-shadow: 0 12px 32px rgb(28 26 23 / 18%);
   font: 500 0.92rem/1.4 "Karla Text", system-ui, sans-serif;
   pointer-events: auto;
@@ -885,12 +893,12 @@ html.site .transfer-message {
   font-weight: 800;
 }
 
-.site-toast--success { border-left-color: #237a4b; }
-.site-toast--success .site-toast__icon { background: #237a4b; }
-.site-toast--error { border-left-color: #b3362d; background: #fffafa; }
-.site-toast--error .site-toast__icon { background: #b3362d; }
-.site-toast--warning { border-left-color: #b8863b; }
-.site-toast--warning .site-toast__icon { background: #b8863b; }
+.site-toast--success { border-left-color: var(--site-success); }
+.site-toast--success .site-toast__icon { background: var(--site-success); }
+.site-toast--error { border-left-color: var(--site-danger); background: #fffafa; }
+.site-toast--error .site-toast__icon { background: var(--site-danger); }
+.site-toast--warning { border-left-color: var(--site-gold); }
+.site-toast--warning .site-toast__icon { background: var(--site-gold); }
 
 html.site button.site-toast__close {
   min-height: 0 !important;
@@ -899,7 +907,7 @@ html.site button.site-toast__close {
   padding: 0 !important;
   border: 0 !important;
   background: transparent !important;
-  color: #7a7366 !important;
+  color: var(--site-muted) !important;
   box-shadow: none !important;
   font-size: 1.2rem !important;
   line-height: 1 !important;
@@ -920,7 +928,7 @@ html.site button.site-toast__close {
   height: 44px;
   padding: 0 32px;
   overflow-x: auto;
-  border-bottom: 1px solid #e3ddd2;
+  border-bottom: 1px solid var(--site-line);
   background: rgb(255 255 255 / 92%);
   backdrop-filter: blur(6px);
   scrollbar-width: thin;
@@ -929,7 +937,7 @@ html.site button.site-toast__close {
 .site-section-nav__label {
   flex: 0 0 auto;
   margin-right: 6px;
-  color: #b8863b;
+  color: var(--site-gold);
   font: 700 0.68rem/1 "Karla Text", system-ui, sans-serif;
   letter-spacing: 0.12em;
   text-transform: uppercase;
@@ -942,21 +950,21 @@ html.site .site-section-nav button {
   border: 1px solid transparent !important;
   border-radius: 999px !important;
   background: transparent !important;
-  color: #4a453e !important;
+  color: var(--site-ink-2) !important;
   box-shadow: none !important;
   font-size: 0.82rem !important;
   font-weight: 600 !important;
 }
 
 html.site .site-section-nav button:hover {
-  background: #f8f6f2 !important;
-  border-color: #e3ddd2 !important;
+  background: var(--site-surface-2) !important;
+  border-color: var(--site-line) !important;
 }
 
 html.site .site-section-nav button.is-active {
-  border-color: color-mix(in srgb, #b8863b 50%, #fff) !important;
-  background: color-mix(in srgb, #b8863b 12%, #fff) !important;
-  color: #1c1a17 !important;
+  border-color: color-mix(in srgb, var(--site-gold) 50%, #fff) !important;
+  background: color-mix(in srgb, var(--site-gold) 12%, #fff) !important;
+  color: var(--site-ink) !important;
 }
 
 html.site.site-has-section-nav .content-section {
@@ -1106,7 +1114,7 @@ html.site button.site-command-trigger {
 
 html.site button.site-command-trigger:hover {
   background: rgb(255 255 255 / 12%) !important;
-  color: #fffaf0 !important;
+  color: var(--site-paper) !important;
 }
 
 html.site .site-command-trigger kbd {
@@ -1137,7 +1145,7 @@ html.site .is-collapsed .site-command-trigger kbd {
 .site-command__panel {
   width: min(560px, calc(100vw - 32px));
   overflow: hidden;
-  border: 1px solid #e3ddd2;
+  border: 1px solid var(--site-line);
   border-radius: 14px;
   background: #fff;
   box-shadow: 0 28px 70px rgb(28 26 23 / 30%);
@@ -1148,7 +1156,7 @@ html.site .site-command__panel input {
   min-height: 54px;
   padding: 0 18px;
   border: 0 !important;
-  border-bottom: 1px solid #e3ddd2 !important;
+  border-bottom: 1px solid var(--site-line) !important;
   border-radius: 0 !important;
   font: 500 1.05rem "Karla Text", system-ui, sans-serif;
   box-shadow: none !important;
@@ -1176,16 +1184,16 @@ html.site button.site-command__item {
 }
 
 html.site button.site-command__item.is-active {
-  background: color-mix(in srgb, #b8863b 14%, #fff) !important;
+  background: color-mix(in srgb, var(--site-gold) 14%, #fff) !important;
 }
 
 .site-command__item strong {
-  color: #1c1a17;
+  color: var(--site-ink);
   font-size: 0.95rem;
 }
 
 .site-command__item small {
-  color: #7a7366;
+  color: var(--site-muted);
   font-size: 0.74rem;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -1194,7 +1202,7 @@ html.site button.site-command__item.is-active {
 .site-command__empty {
   margin: 0;
   padding: 18px;
-  color: #7a7366;
+  color: var(--site-muted);
 }
 
 /* ---------- Janelas de cadastro (cliente, empresa, regra) ----------

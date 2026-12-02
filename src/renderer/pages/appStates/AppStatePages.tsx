@@ -223,9 +223,9 @@ function currentMonthToDateRange(): { periodStart: string; periodEnd: string } {
 export function Splash(): JSX.Element {
   return (
     <main className="splash">
-      <div className="splash-mark">OC</div>
-      <h1>Operacoes Cafe</h1>
-      <p>Carregando banco local e configuracoes da instalacao...</p>
+      <div className="splash-mark"><img src="assets/branding/graonex/icon.png" alt="" /></div>
+      <h1>Grãonex</h1>
+      <p>Carregando…</p>
     </main>
   );
 }
