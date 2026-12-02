@@ -18,6 +18,7 @@ import { copyBrandingAssetFromPath, getBrandingDialogFilters } from "../services
 import type { AppContext } from "../services/context.js";
 import { inspectWorkbook, previewSheet, readSheetRows, validateSpreadsheetPath } from "../services/spreadsheetService.js";
 import { multiplyDecimalByCents } from "../../../src/shared/utils/decimal.js";
+import { ownEntityShortLabel } from "../../../src/shared/utils/chargeIssuerLabel.js";
 import { inspectXmlFile, safeXmlTargetName } from "../services/xmlNfeService.js";
 import { lookupCnpj } from "../services/cnpjLookupService.js";
 import { AuthError, AuthService, getIpcPolicy } from "../services/security.js";
@@ -56,7 +57,8 @@ function getChargeControlRows(repository: AppRepository, chargeIds: string[]) {
     return {
       charge: detail.charge,
       clientName: repository.getBusinessPartner(detail.charge.clientPartnerId).displayName,
-      companyName: repository.getLegalEntity(detail.charge.ownLegalEntityId).legalName,
+      // Nome curto (VILLA MG, GRAO SP) para a folha de controle.
+      companyName: ownEntityShortLabel(repository.getLegalEntity(detail.charge.ownLegalEntityId)),
       payments: [...allocations.entries()].map(([paymentId, allocatedAmountCents]) => ({
         payment: repository.getClientPaymentForReport(paymentId),
         allocatedAmountCents

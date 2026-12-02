@@ -58,12 +58,23 @@ describe("controle interno de cobrancas", () => {
     expect(control?.rowCount).toBe(6);
     expect(control?.pageSetup.orientation).toBe("portrait");
 
-    const html = buildChargeControlPrintHtml({ ...input, filterDescription: "Período escolhido" });
+    const html = buildChargeControlPrintHtml({
+      ...input,
+      rows: input.rows.map((row) => ({ ...row, companyName: "VILLA MG", charge: { ...row.charge, periodicity: "BIWEEKLY" } as ClientCharge })),
+      filterDescription: "Período escolhido"
+    });
+    expect(html).toContain("Pagamentos das cobranças em aberto");
     expect(html).toContain("Cliente &amp; Teste");
-    expect(html).toContain("<span>1º:</span>");
-    expect(html).toContain("<span>2º:</span>");
+    // Empresa curta e periodicidade embaixo do cliente.
+    expect(html).toContain("VILLA MG · Quinzenal");
+    expect(html).toContain("01/10 a 15/10/2026");
+    // Venceu em 20/10 e a folha e' de 21/10: marca "Vencida".
+    expect(html).toContain("Vencida 20/10");
+    expect(html).toMatch(/de R\$\s1\.500,00<\/small><small>já pago R\$\s500,00/);
+    expect(html).toContain('<span class="n">1º</span>');
+    expect(html).toContain('<span class="n">2º</span>');
+    expect(html).toContain("Total em aberto · 1 cobrança(s)");
     expect(html).toContain("Período escolhido");
-    expect(html).not.toContain("Empresa Teste Ltda");
     expect(html).not.toContain("Cliente quitado");
     expect(html).toContain("A4 portrait");
   });
