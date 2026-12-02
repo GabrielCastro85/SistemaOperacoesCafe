@@ -34,7 +34,6 @@ Modelo de entrada:
 
 ## Em andamento
 
-- **2026-12-02, Claude — revisão do site, quarto lote:** Gabriel pediu "Pode fazer o próximo lote de melhorias". Plano: acentos nos cabeçalhos e colunas das telas, contador de filtros do Resumo, nome da empresa cortado no menu, carregando em Cobranças e Notas. Gabriel autorizou "Commitar e publicar"; publicando (push para codex e master).
 
 
 
@@ -51,6 +50,7 @@ Modelo de entrada:
 
 ## Situação atual
 
+- **2026-12-02, revisão do site (quarto lote) publicada:** commit `edbd574` em `codex/central-server-neon` e `master`; o site serve `index-DmH-M80B.js`. Conferidos em produção "Sem filtros" no Resumo e o botão de recolher/expandir clicável nos dois estados do menu.
 - **2026-12-02, revisão do site (terceiro lote) publicada:** commit `806ab0c` em `codex/central-server-neon` e `master`; o site serve `index-DJu8V7EX.js`. Conferidos em produção os Perfis de acesso e Reconhecimento de produtos.
 - **2026-12-02, revisão geral do site publicada:** commit `d3bc5a4` em `codex/central-server-neon` e `master`. O site no ar serve `index-BgJzaKBS.js`. Em produção foram conferidos o título da aba por tela, o menu sem Backups/Integridade, Configurações sem o grupo de segurança e os status dos usuários em português.
 
@@ -147,7 +147,7 @@ Menu Visão geral > Comparativo, rota `/comparison`. Lógica em `electron/main/s
 - Testado:
   - tsc, eslint (só os 9 avisos que já existiam em Notas), 419 testes e build do site passaram;
   - na prévia local, com a sessão real: "Sem filtros" no Resumo, nome inteiro no menu, botão de recolher e expandir clicável nos dois estados, gaveta do celular sem mudança, Notas e Cobranças terminando de carregar.
-- Não commitado nem publicado.
+- Publicado em `edbd574` (codex e master), conferido no site.
 
 ### 2026-12-02 - Claude (revisão do site, terceiro lote)
 - Pedido do Gabriel: "Pode fazer o próximo lote de melhorias".
