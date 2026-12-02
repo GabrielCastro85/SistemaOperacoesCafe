@@ -106,9 +106,10 @@ export function CompanyNotesPage({ data }: { data: BootstrapData }): JSX.Element
   const ownLegalEntityId = data.profile?.defaultLegalEntityId ?? null;
   const ownLegalEntity = data.legalEntities.find((entity) => entity.id === ownLegalEntityId) ?? null;
   const today = localDate(new Date());
-  const [search, setSearch] = useState("");
-  const [periodStart, setPeriodStart] = useState(today);
-  const [periodEnd, setPeriodEnd] = useState(today);
+  const query = new URLSearchParams(window.location.hash.split("?")[1]);
+  const [search, setSearch] = useState(() => query.get("fornecedor") ?? "");
+  const [periodStart, setPeriodStart] = useState(() => query.get("inicio") ?? today);
+  const [periodEnd, setPeriodEnd] = useState(() => query.get("fim") ?? today);
   const [scope, setScope] = useState<"CURRENT" | "ALL">("CURRENT");
   const [result, setResult] = useState<CompanyPeriodNotesResult | null>(null);
   // Unidade do fornecedor (CNPJ emitente): "" = todas (ex.: PRIME COFFEE MG e SP).

@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import type { BootstrapData, BusinessPartner, BusinessPartnerLegalEntity, FiscalDocument, FiscalDocumentDetail, OperationScope, Product, SheetPreview, SpreadsheetImportJob, SpreadsheetImportRow, WorkbookInspection, XmlFileInspection, XmlImportFile, XmlImportJob } from "../../../shared/types/domain";
-import { formatCurrencyFromCents, formatDateBr, formatDateOnlyBr, formatSacks, onlyDigits, parseCurrencyToCents } from "../../../shared/utils/format";
-import { DateInput, EmptyState, FileDropzone, ListStepsIcon, PageHeader, StatusBadge, Stepper, Tabs } from "../../design-system";
+import type { BootstrapData, BusinessPartner, BusinessPartnerLegalEntity, FiscalDocument, FiscalDocumentDetail, Product, SheetPreview, SpreadsheetImportJob, SpreadsheetImportRow, WorkbookInspection, XmlFileInspection, XmlImportFile, XmlImportJob } from "../../../shared/types/domain";
+import { formatCurrencyFromCents, formatDateBr, formatDateOnlyBr, onlyDigits, parseCurrencyToCents } from "../../../shared/utils/format";
+import { EmptyState, ListStepsIcon, PageHeader, StatusBadge, Stepper, Tabs } from "../../design-system";
 import type { StepperStep } from "../../design-system";
 import { SelectField, TextField } from "../../components/forms/LegacyFields";
 import { PartnerQuickSearch } from "../../components/forms/PartnerQuickSearch";
@@ -9,10 +9,9 @@ import { Feedback } from "../../components/feedback/Feedback";
 import { AdminBlock, FormGrid } from "../../components/layout/SectionPrimitives";
 import { useAutoScroll } from "../../hooks/useAutoScroll";
 import { useCentralDataRefresh } from "../../hooks/useCentralDataRefresh";
+import { isWebSite } from "../../layouts/CompanySwitcher";
 import { requestDecision, requestTextInput } from "../../utils/dialogs";
-import { isPackagingDocument, PACKAGING_OVERRIDE_PREFIX } from "../../../shared/utils/packagingBilling";
 import { NumberingAudit } from "./NumberingAudit";
-import { CollectorStatusList } from "./components/CollectorStatusList";
 import { useManualFiscalDocumentForm } from "./hooks/useManualFiscalDocumentForm";
 import { useXmlImportState } from "./hooks/useXmlImportState";
 import { XmlImportHistory } from "./components/XmlImportHistory";
@@ -26,10 +25,16 @@ import { FiscalDocumentsTable, type FiscalDocumentRowView } from "./components/F
 import { classifyWarehouseXml, inferXmlOperationType, parseNfeExtractedPreview, resolveOwnAndCounterparty, sortXmlQueueByCompanyAndNumber, xmlSkipReason, xmlSkipReasonLabel } from "./xmlPreview";
 import { formatOperationScope, IGNORED_IN_CHARGE_REASON, OPERATION_SCOPE_OPTIONS } from "../../../shared/utils/operationLabels";
 import { SkippedXmlNotesPanel } from "./components/SkippedXmlNotesPanel";
-import { formatProductUnit } from "../../../shared/utils/productLabels";
-import { formatStatusLabel } from "../../../shared/utils/statusLabels";
+import { buildSelectedXmlView, decimalTextBr, xmlQuantityInSacks, inferXmlOperationScope, xmlInspectionIsWarehouse, xmlImportIsVisuallyDeleted, xmlImportFileIsVisuallyDeleted, DocumentSortKey, SortDirection, OperationsPageTab, VulpeDevScanResult, CollectorMonitorStatus, collectorCommandLabel, brazilDateValue } from "./operationsFormatters";
 
-import { buildSelectedXmlView, decimalTextBr, xmlQuantityInSacks, formatFileSize, formatCnpjCompact, xmlQueueSummaryLine, xmlPartySummary, inferXmlOperationScope, xmlInspectionIsWarehouse, xmlImportIsVisuallyDeleted, xmlImportFileIsVisuallyDeleted, DocumentSortKey, SortDirection, OperationsPageTab, VulpeDevScanResult, VulpeDevStatusResult, CollectorMonitorStatus, collectorCommandLabel, brazilDateValue } from "./operationsFormatters";
+const xmlTypeLabels: Record<XmlImportFile["xmlType"], string> = {
+  NFE_PROC: "NF-e processada",
+  NFE: "NF-e",
+  EVENT_CANCELLATION: "Cancelamento",
+  EVENT_CORRECTION_LETTER: "Carta de correção",
+  EVENT_OTHER: "Outro evento da NF-e",
+  UNKNOWN: "Tipo não identificado"
+};
 
 export function OperationsPage({ data }: { data: BootstrapData }): JSX.Element {
 
@@ -51,7 +56,7 @@ export function OperationsPage({ data }: { data: BootstrapData }): JSX.Element {
   const [partnerLegalEntities, setPartnerLegalEntities] = useState<BusinessPartnerLegalEntity[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
   const [documents, setDocuments] = useState<FiscalDocument[]>([]);
-  const [documentSearch, setDocumentSearch] = useState("");
+  const [documentSearch, setDocumentSearch] = useState(() => new URLSearchParams(window.location.hash.split("?")[1]).get("nota") ?? "");
   const [showCanceledDocuments, setShowCanceledDocuments] = useState(false);
   const [documentLimit, setDocumentLimit] = useState(20);
   const [documentSort, setDocumentSort] = useState<{ key: DocumentSortKey | null; direction: SortDirection }>({
@@ -61,39 +66,27 @@ export function OperationsPage({ data }: { data: BootstrapData }): JSX.Element {
   const [documentServiceInfo, setDocumentServiceInfo] = useState<Record<string, { sacks: string; rateCents: number | null; serviceCents: number; missingRate: boolean }>>({});
   const detailState = useFiscalDocumentDetailState();
   const {
-    detailCompanySearchTerm, setDetailCompanySearchTerm,
+    setDetailCompanySearchTerm,
     detailSecondaryPartnerId, setDetailSecondaryPartnerId,
-    financialServiceEnabled, setFinancialServiceEnabled,
-    freightDaeAmount, setFreightDaeAmount,
-    freightDaeEnabled, setFreightDaeEnabled,
-    freightDaeReference, setFreightDaeReference,
-    invoiceDaeAmount, setInvoiceDaeAmount,
-    invoiceDaeEnabled, setInvoiceDaeEnabled,
-    invoiceDaeReference, setInvoiceDaeReference,
+    setFinancialServiceEnabled,
+    setFreightDaeAmount, setFreightDaeEnabled, setFreightDaeReference,
+    setInvoiceDaeAmount, setInvoiceDaeEnabled, setInvoiceDaeReference,
     packagingUnitValue, setPackagingUnitValue,
     productId, setProductId,
-    quantity, setQuantity,
-    replacementPartnerId, setReplacementPartnerId,
-    returnDate, setReturnDate,
-    returnQuantity, setReturnQuantity,
-    returnReason, setReturnReason,
-    returnUnit, setReturnUnit,
-    sacks, setSacks,
+    quantity, setReplacementPartnerId,
+    setReturnDate, setReturnQuantity, setReturnReason, setReturnUnit,
+    sacks,
     scope, setScope,
-    unitPrice, setUnitPrice
+    unitPrice
   } = detailState;
   const [reviewBeforeConfirm, setReviewBeforeConfirm] = useState(false);
   const manualForm = useManualFiscalDocumentForm();
   const {
     billingObservations, setBillingObservations,
     partnerId, setPartnerId,
-    number, setNumber,
-    contractNumber, setContractNumber,
-    accessKey, setAccessKey,
-    total, setTotal,
-    issueDate, setIssueDate,
+    number, contractNumber, accessKey, total, issueDate,
     operationType, setOperationType,
-    manualIssuerSearchTerm, setManualIssuerSearchTerm,
+    setManualIssuerSearchTerm,
     manualIssuerPartnerLegalEntityId, setManualIssuerPartnerLegalEntityId,
     manualCounterpartyLegalEntityId, setManualCounterpartyLegalEntityId,
     manualSecondaryPartnerId, setManualSecondaryPartnerId
@@ -101,6 +94,11 @@ export function OperationsPage({ data }: { data: BootstrapData }): JSX.Element {
   const [detail, setDetail] = useState<FiscalDocumentDetail | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [pageTab, setPageTab] = useState<OperationsPageTab>("issued");
+  const [notesWorkspace, setNotesWorkspace] = useState<"registered" | "import" | "numbering" | "history">("registered");
+  const [openedXmlHistory, setOpenedXmlHistory] = useState<Awaited<ReturnType<typeof window.operationsCafe.getXmlImportJob>> | null>(null);
+  const [xmlActivity, setXmlActivity] = useState<"reading" | "validating" | "saving" | null>(null);
+  const xmlBusy = useRef(false);
+  const isWeb = isWebSite();
   const [workbook, setWorkbook] = useState<WorkbookInspection | null>(null);
   const [preview, setPreview] = useState<SheetPreview | null>(null);
   const [importJob, setImportJob] = useState<{ job: SpreadsheetImportJob; rows: SpreadsheetImportRow[] } | null>(null);
@@ -136,7 +134,7 @@ export function OperationsPage({ data }: { data: BootstrapData }): JSX.Element {
     xmlInvoiceDaeReferences, setXmlInvoiceDaeReferences,
     xmlInvoiceDaeAmounts, setXmlInvoiceDaeAmounts,
     selectedXmlToken, setSelectedXmlToken,
-    xmlDetailTab, setXmlDetailTab
+    setXmlDetailTab
   } = xmlState;
   // Compra/venda por nota: o XML define (empresa propria emitente = venda, destinataria = compra); o usuario pode trocar.
   // Valor por saca so desta nota (texto digitado e motivo); vazio = usa a regra do cliente.
@@ -520,10 +518,12 @@ export function OperationsPage({ data }: { data: BootstrapData }): JSX.Element {
     try {
       const openedJob = await window.operationsCafe.getXmlImportJob(jobId);
       const visibleFiles = openedJob.files.filter((file) => !xmlImportFileIsVisuallyDeleted(file));
-      setXmlJob(xmlImportIsVisuallyDeleted(openedJob.job) || visibleFiles.length === 0 ? null : { ...openedJob, files: visibleFiles });
-      setSelectedXmlToken(null);
+      const visible = xmlImportIsVisuallyDeleted(openedJob.job) || visibleFiles.length === 0 ? null : { ...openedJob, files: visibleFiles };
+      if (isWeb) setOpenedXmlHistory(visible);
+      else setXmlJob(visible);
+      if (!isWeb) setSelectedXmlToken(null);
       setMessage(visibleFiles.length && !xmlImportIsVisuallyDeleted(openedJob.job) ? "Detalhes da importacao XML carregados." : "Importacao XML excluida. Ela nao aparece mais na tela.");
-      if (visibleFiles.length && !xmlImportIsVisuallyDeleted(openedJob.job)) scrollXmlIntoView(xmlResultRef);
+      if (visible) scrollTo(xmlResultRef);
     } catch (errorValue) {
       setMessage(`Erro: ${errorValue instanceof Error ? errorValue.message : "falha ao detalhar importacao XML."}`);
     }
@@ -551,8 +551,8 @@ export function OperationsPage({ data }: { data: BootstrapData }): JSX.Element {
         if (!confirmed) return;
 
         await window.operationsCafe.cancelXmlImportJob(current.job.id);
-        setXmlJob(null);
-        setSelectedXmlToken(null);
+        if (xmlJob?.job.id === id) setXmlJob(null);
+        setOpenedXmlHistory((opened) => opened?.job.id === id ? null : opened);
         setMessage("Importacao XML excluida. Nenhuma nota foi criada.");
         await load();
         return;
@@ -561,8 +561,8 @@ export function OperationsPage({ data }: { data: BootstrapData }): JSX.Element {
       const reason = await requestTextInput({ title: "Reverter XML", label: "Motivo da reversao XML" });
       if (!reason) return;
       await window.operationsCafe.revertXmlImportJob(current.job.id, reason);
-      setXmlJob(null);
-      setSelectedXmlToken(null);
+      if (xmlJob?.job.id === id) setXmlJob(null);
+      setOpenedXmlHistory((opened) => opened?.job.id === id ? null : opened);
       setMessage("Importacao XML revertida e removida da tela.");
       await load();
     } catch (errorValue) {
@@ -688,6 +688,7 @@ export function OperationsPage({ data }: { data: BootstrapData }): JSX.Element {
   }
 
   async function prepareXmlImport(source: "single" | "multiple" | "folder"): Promise<void> {
+    if (xmlBusy.current) return;
     try {
       setVulpeScan(null);
       const selected =
@@ -703,6 +704,7 @@ export function OperationsPage({ data }: { data: BootstrapData }): JSX.Element {
   }
 
   async function prepareVulpeDevImport(source: "VILLA_MG" | "VILLA_ES" | "VILLA_SP" | "GRAO_MG" | "GRAO_SP" | "ALL"): Promise<void> {
+    if (xmlBusy.current) return;
     try {
       if (!vulpePeriodStart || !vulpePeriodEnd) throw new Error("Informe as datas inicial e final.");
       if (vulpePeriodStart > vulpePeriodEnd) throw new Error("A data inicial nao pode ser posterior a data final.");
@@ -725,6 +727,7 @@ export function OperationsPage({ data }: { data: BootstrapData }): JSX.Element {
   }
 
   async function prepareDroppedXmlImport(files: File[]): Promise<void> {
+    if (xmlBusy.current) return;
     try {
       // A extensao vem do nome do arquivo: no site o "caminho" e um token (web-file:...), sem .xml.
       const droppedXml = files.filter((file) => file.name.toLowerCase().endsWith(".xml"));
@@ -749,11 +752,19 @@ export function OperationsPage({ data }: { data: BootstrapData }): JSX.Element {
     sourceType: "FILE" | "MULTIPLE_FILES" | "FOLDER" | "DRAG_DROP",
     autoSkipNonBillable = false
   ): Promise<number> {
-    if (selected.length === 0) return 0;
-    const inspections = sortXmlQueueByCompanyAndNumber(
-      await window.operationsCafe.inspectXmlFiles(selected.map((file) => file.token)),
-      data.legalEntities
-    );
+    if (selected.length === 0 || xmlBusy.current) return 0;
+    xmlBusy.current = true;
+    setXmlActivity("reading");
+    let inspections: XmlFileInspection[];
+    try {
+      inspections = sortXmlQueueByCompanyAndNumber(
+        await window.operationsCafe.inspectXmlFiles(selected.map((file) => file.token)),
+        data.legalEntities
+      );
+    } finally {
+      xmlBusy.current = false;
+      setXmlActivity(null);
+    }
     const invalidCount = inspections.filter((file) => file.status === "ERROR").length;
     setXmlSelectionSource(sourceType);
     setXmlSelections(selected);
@@ -794,7 +805,7 @@ export function OperationsPage({ data }: { data: BootstrapData }): JSX.Element {
   }
 
   async function validateXmlImport(): Promise<void> {
-    if (xmlSelections.length === 0) return;
+    if (xmlSelections.length === 0 || xmlBusy.current) return;
     if (vulpeScan) {
       const missingPartner = xmlQueue.find((file) =>
         file.status !== "ERROR"
@@ -827,6 +838,8 @@ export function OperationsPage({ data }: { data: BootstrapData }): JSX.Element {
       scrollXmlIntoView(xmlDataRef);
       return;
     }
+    xmlBusy.current = true;
+    setXmlActivity("validating");
     try {
       const job = await window.operationsCafe.createXmlImportDraft({
         organizationId,
@@ -896,9 +909,12 @@ export function OperationsPage({ data }: { data: BootstrapData }): JSX.Element {
       setXmlJob(validated);
       setMessage("Fila XML validada.");
       await load();
-      scrollXmlIntoView(xmlResultRef);
+      scrollTo(xmlResultRef);
     } catch (errorValue) {
       setMessage(`Erro XML: ${errorValue instanceof Error ? errorValue.message : "falha ao validar XML."}`);
+    } finally {
+      xmlBusy.current = false;
+      setXmlActivity(null);
     }
   }
 
@@ -913,20 +929,25 @@ export function OperationsPage({ data }: { data: BootstrapData }): JSX.Element {
   }
 
   async function setXmlFileDeferred(file: XmlImportFile, deferred: boolean): Promise<void> {
-    if (!xmlJob) return;
     try {
-      const updated = await window.operationsCafe.setXmlImportFileDeferred({ jobId: xmlJob.job.id, fileId: file.id, deferred });
-      setXmlJob(updated);
+      const updated = await window.operationsCafe.setXmlImportFileDeferred({ jobId: file.importJobId, fileId: file.id, deferred });
+      if (xmlJob?.job.id === file.importJobId) {
+        setXmlJob(updated);
+        const queued = xmlQueue.find((item) => item.fileHash === file.fileHash);
+        if (queued) setXmlDeferredSelections((current) => ({ ...current, [queued.token]: deferred }));
+      }
+      setOpenedXmlHistory((opened) => opened?.job.id === file.importJobId ? updated : opened);
       setMessage(deferred ? `${file.originalFileName} ignorada por enquanto. Restaure quando quiser lançar.` : `${file.originalFileName} voltou para a fila de lançamento.`);
     } catch (errorValue) {
       setMessage(`Erro XML: ${errorValue instanceof Error ? errorValue.message : "falha ao adiar a nota."}`);
     }
   }
 
-  async function executeXmlImport(): Promise<void> {
-    if (!xmlJob) return;
+  async function executeXmlImport(historicalJob?: XmlImportJob): Promise<void> {
+    const job = historicalJob ?? xmlJob?.job;
+    if (!job || xmlBusy.current) return;
     // Cada nota precisa do proprio cliente ou do cliente padrao (mesma regra da validacao).
-    const noteWithoutPartner = vulpeScan ? undefined : xmlQueue.find((file) =>
+    const noteWithoutPartner = historicalJob || vulpeScan ? undefined : xmlQueue.find((file) =>
       file.status !== "ERROR"
       && !file.xmlType.startsWith("EVENT_")
       && !xmlInspectionIsWarehouse(file)
@@ -940,9 +961,15 @@ export function OperationsPage({ data }: { data: BootstrapData }): JSX.Element {
       scrollXmlIntoView(xmlDataRef);
       return;
     }
+    xmlBusy.current = true;
+    setXmlActivity("saving");
     try {
-      const executed = await window.operationsCafe.executeXmlImportJob({ jobId: xmlJob.job.id, tokens: xmlSelections.map((file) => file.token) });
-      setXmlJob(executed);
+      const tokens = xmlJob?.job.id === job.id ? xmlSelections.map((file) => file.token) : [];
+      const executed = await window.operationsCafe.executeXmlImportJob({ jobId: job.id, tokens });
+      if (historicalJob) {
+        setOpenedXmlHistory(executed);
+        if (xmlJob?.job.id === job.id) setXmlJob(executed);
+      } else setXmlJob(executed);
       const warningCount = executed.job.itemsWithoutOperation;
       setMessage(
         warningCount > 0
@@ -950,9 +977,12 @@ export function OperationsPage({ data }: { data: BootstrapData }): JSX.Element {
           : "Importacao XML processada."
       );
       await load();
-      scrollTo(xmlHistoryRef);
+      scrollTo(isWeb ? xmlResultRef : xmlHistoryRef);
     } catch (errorValue) {
       setMessage(`Erro XML: ${errorValue instanceof Error ? errorValue.message : "falha ao importar XML."}`);
+    } finally {
+      xmlBusy.current = false;
+      setXmlActivity(null);
     }
   }
 
@@ -985,8 +1015,9 @@ export function OperationsPage({ data }: { data: BootstrapData }): JSX.Element {
     if (!clientPartnerId) return;
     const secondaryPartnerId = xmlSecondaryResolutionSelections[fileId] || null;
     try {
-      const importFile = xmlJob?.files.find((file) => file.id === fileId);
-      const inspected = importFile
+      const historyFile = notesWorkspace === "history" ? openedXmlHistory?.files.find((file) => file.id === fileId) : undefined;
+      const importFile = historyFile ?? xmlJob?.files.find((file) => file.id === fileId);
+      const inspected = importFile && !historyFile
         ? (xmlQueue.find((candidate) => candidate.accessKey && candidate.accessKey === importFile.accessKey)
           ?? xmlQueue.find((candidate) => candidate.originalFileName === importFile.originalFileName))
         : null;
@@ -1002,11 +1033,15 @@ export function OperationsPage({ data }: { data: BootstrapData }): JSX.Element {
         invoiceDaeAmountCents: inspected && xmlInvoiceDaeEnabled[inspected.token] ? parseCurrency(xmlInvoiceDaeAmounts[inspected.token] ?? "") : 0,
         hasFinancialService: inspected ? xmlFinancialServiceEnabled[inspected.token] === true : false
       });
-      if (xmlJob) setXmlJob(await window.operationsCafe.getXmlImportJob(xmlJob.job.id));
+      if (importFile) {
+        const updated = await window.operationsCafe.getXmlImportJob(importFile.importJobId);
+        if (xmlJob?.job.id === importFile.importJobId) setXmlJob(updated);
+        setOpenedXmlHistory((opened) => opened?.job.id === importFile.importJobId ? updated : opened);
+      }
       setMessage(
         secondaryPartnerId
-          ? "Nota triangulada: parceiro principal e secundario associados. Clique em \"Importar XMLs\" novamente para reprocessar."
-          : "Cliente/corretor associado. Clique em \"Importar XMLs\" novamente para reprocessar."
+          ? "Nota triangulada: parceiros associados. Use a ação do lote para reprocessar."
+          : "Cliente/corretor associado. Use a ação do lote para reprocessar."
       );
     } catch (errorValue) {
       setMessage(`Erro XML: ${errorValue instanceof Error ? errorValue.message : "falha ao salvar resolucao."}`);
@@ -1065,7 +1100,7 @@ export function OperationsPage({ data }: { data: BootstrapData }): JSX.Element {
   const xmlFileOperationType = (token: string, extractedData: XmlFileInspection["extractedData"]): "PURCHASE" | "SALE" =>
     xmlOperationTypeOverrides[token] ?? inferXmlOperationType(parseNfeExtractedPreview(extractedData ?? null), data.legalEntities) ?? operationType;
   const selectedXmlView = buildSelectedXmlView({ selectedXmlFile, partnerId, vulpeScan, xmlPartnerOverrides, legalEntities: data.legalEntities, ownLegalEntity, xmlScopeOverrides, scope, operationType, resolveOperationType: xmlFileOperationType });
-  const { selectedXmlIsEvent, selectedXmlEvent, selectedXmlPartnerId, selectedXmlPreview, selectedWarehouseMovement, selectedXmlExtractedContract, selectedXmlParties, selectedXmlItem, selectedXmlSacks, selectedXmlInferredScope, selectedXmlScope, selectedXmlOperationType, selectedXmlOwnMismatch } = selectedXmlView;
+  const { selectedXmlIsEvent, selectedXmlPartnerId, selectedWarehouseMovement, selectedXmlParties, selectedXmlSacks, selectedXmlScope, selectedXmlOperationType } = selectedXmlView;
   const hasValidXmlSelection = xmlQueue.some((file) => file.status !== "ERROR");
   const xmlQueueRequiresCommercialPartner = xmlQueue.some((file) =>
     file.status !== "ERROR"
@@ -1108,7 +1143,8 @@ export function OperationsPage({ data }: { data: BootstrapData }): JSX.Element {
           : assignedPartner?.displayName ?? "Escolher cliente"
     };
   });
-  const validXmlBatchRows = xmlBatchRows.filter((row) => row.file.status !== "ERROR");
+  const readableXmlFileCount = xmlQueue.filter((file) => file.status !== "ERROR").length;
+  const deferredXmlFileCount = xmlQueue.filter(xmlFileDeferredSelected).length;
   // Remessas/retornos simbolicos de armazem: so movimentam estoque no papel e
   // muitas vezes nao interessam. Podem ser marcadas para nao cadastrar.
   const symbolicWarehouseTokens = xmlQueue
@@ -1121,25 +1157,31 @@ export function OperationsPage({ data }: { data: BootstrapData }): JSX.Element {
   }
 
   const xmlJobStatus = xmlJob?.job.status;
-  const visibleXmlJobFiles = xmlJob?.files.filter((file) => !xmlImportFileIsVisuallyDeleted(file)) ?? [];
-  const visibleXmlJob = xmlJob && !xmlImportIsVisuallyDeleted(xmlJob.job) && visibleXmlJobFiles.length > 0
-    ? { ...xmlJob, files: visibleXmlJobFiles }
+  const displayedXmlJob = isWeb && notesWorkspace === "history" ? openedXmlHistory : xmlJob;
+  const visibleXmlJobFiles = displayedXmlJob?.files.filter((file) => !xmlImportFileIsVisuallyDeleted(file)) ?? [];
+  const visibleXmlJob = displayedXmlJob && !xmlImportIsVisuallyDeleted(displayedXmlJob.job) && visibleXmlJobFiles.length > 0
+    ? { ...displayedXmlJob, files: visibleXmlJobFiles }
     : null;
+  const canProcessDisplayedXml = Boolean(visibleXmlJob && (
+    visibleXmlJob.job.id === xmlJob?.job.id ||
+    visibleXmlJob.job.status === "COMPLETED" || visibleXmlJob.job.status === "COMPLETED_WITH_ERRORS"
+  ) && visibleXmlJob.files.some((file) => !xmlFileDeferred(file) && ["VALID", "WARNING", "DUPLICATE"].includes(file.status)));
+  const xmlJobFinished = xmlJobStatus === "COMPLETED" || xmlJobStatus === "COMPLETED_WITH_ERRORS";
   const visibleXmlHistory = xmlHistory.filter((job) => !xmlImportIsVisuallyDeleted(job));
   const xmlImportSteps: StepperStep[] = [
-    { id: "import", label: "Importar arquivo", status: xmlQueue.length > 0 ? "complete" : "current" },
-    { id: "read", label: "Leitura automatica", status: xmlQueue.length > 0 ? "complete" : "pending" },
-    { id: "rule", label: xmlQueueHasWarehouseMovement && !xmlQueueRequiresCommercialPartner ? "Reconhecer armazem" : "Aplicar regra", status: xmlJob ? "complete" : xmlQueue.length > 0 ? "current" : "pending" },
+    { id: "import", label: "Adicionar arquivos", status: xmlQueue.length > 0 ? "complete" : "current" },
+    { id: "rule", label: "Conferir e validar", status: xmlJob ? "complete" : xmlQueue.length > 0 ? "current" : "pending" },
     {
       id: "save",
-      label: "Salvar nota",
+      label: "Salvar no sistema",
       status:
-        xmlJobStatus === "COMPLETED" || xmlJobStatus === "COMPLETED_WITH_ERRORS"
+        xmlJobFinished
           ? "complete"
           : xmlJob
             ? "current"
             : "pending"
-    }
+    },
+    { id: "result", label: "Ver resultado", status: xmlJobFinished ? "current" : "pending" }
   ];
   const visibleServiceCents = Object.values(documentServiceInfo).reduce((sum, item) => sum + item.serviceCents, 0);
   // Nota triangulada: a mesma nota gerou uma operacao de compra (fornecedor)
@@ -1235,8 +1277,11 @@ export function OperationsPage({ data }: { data: BootstrapData }): JSX.Element {
     return searchableValues.some((value) => normalizeDocumentSearch(value).includes(term));
   };
 
-  const canceledDocumentsCount = documents.filter((document) => document.status === "CANCELED").length;
-  const filteredDocuments = documents
+  const documentsInView = pageTab === "received" ? documents.filter((document) => document.direction === "INBOUND")
+    : pageTab === "issued" ? documents.filter((document) => document.direction === "OUTBOUND")
+      : documents;
+  const canceledDocumentsCount = documentsInView.filter((document) => document.status === "CANCELED").length;
+  const filteredDocuments = documentsInView
     .filter((document) => showCanceledDocuments || document.status !== "CANCELED")
     .filter(documentMatchesSearch);
 
@@ -1276,7 +1321,7 @@ export function OperationsPage({ data }: { data: BootstrapData }): JSX.Element {
         title="Notas e operações"
         description="Cadastre notas manuais, acompanhe operações, pendências e importações locais de planilhas e XML."
       />
-      <Stepper
+      {!isWeb || (detail && (pageTab === "documents" || ((pageTab === "received" || pageTab === "issued") && notesWorkspace === "registered"))) ? <Stepper
         activeId="documents"
         steps={[
           { id: "documents", label: "Notas fiscais", status: "current" },
@@ -1284,7 +1329,7 @@ export function OperationsPage({ data }: { data: BootstrapData }): JSX.Element {
           { id: "classification", label: "Classificação", status: detail?.operations.length ? "complete" : "pending" },
           { id: "review", label: "Revisão", status: detail?.document.status === "CONFIRMED" ? "complete" : "pending" }
         ]}
-      />
+      /> : null}
       <Tabs
         active={pageTab}
         items={[
@@ -1294,6 +1339,7 @@ export function OperationsPage({ data }: { data: BootstrapData }): JSX.Element {
           { id: "spreadsheets", label: "Planilhas" }
         ]}
         onChange={(nextTab) => {
+          if (xmlBusy.current) return;
           const next = nextTab as OperationsPageTab;
           if (next === "documents" && (pageTab === "received" || pageTab === "issued")) {
             setOperationType(pageTab === "received" ? "PURCHASE" : "SALE");
@@ -1307,13 +1353,26 @@ export function OperationsPage({ data }: { data: BootstrapData }): JSX.Element {
             setXmlQueue([]);
             setXmlJob(null);
             setSelectedXmlToken(null);
+            if (next === "received" && notesWorkspace === "numbering") setNotesWorkspace("registered");
           }
           setPageTab(next);
         }}
       />
-      {pageTab === "documents" && <>
-      <AdminBlock title="Lancamento manual de nota">
+      {isWeb && (pageTab === "received" || pageTab === "issued") ? (
+        <div className="notes-workspaces">
+          <Tabs active={notesWorkspace} items={[
+            { id: "registered", label: "Notas cadastradas" },
+            { id: "import", label: "Importar XML" },
+            ...(pageTab === "issued" ? [{ id: "numbering" as const, label: "Conferir numeração" }] : []),
+            { id: "history", label: "Histórico de XML" }
+          ]} onChange={(next) => { if (!xmlBusy.current) { setNotesWorkspace(next); setDocumentLimit(20); } }} />
+        </div>
+      ) : null}
+      {pageTab === "documents" && <AdminBlock title="Lançamento manual de nota">
       <ManualFiscalDocumentForm form={manualForm} documents={documents} ownLegalEntity={ownLegalEntity} partners={partners} secondaryPartners={secondaryPartners} partnerLegalEntities={partnerLegalEntities} visibleServiceCents={visibleServiceCents} onCreate={() => void createDocument()} />
+      </AdminBlock>}
+      {(pageTab === "documents" || (isWeb && (pageTab === "received" || pageTab === "issued") && notesWorkspace === "registered")) && <>
+      <AdminBlock title={pageTab === "received" ? "Notas recebidas cadastradas" : pageTab === "issued" ? "Notas emitidas cadastradas" : "Notas cadastradas"}>
         <div className="toolbar document-search-toolbar">
           <TextField
             label="Pesquisar notas por numero, contrato, cliente, empresa ou CNPJ"
@@ -1329,7 +1388,7 @@ export function OperationsPage({ data }: { data: BootstrapData }): JSX.Element {
             </button>
           ) : null}
           <span className="muted">
-            Exibindo {Math.min(visibleDocuments.length, filteredDocuments.length)} de {filteredDocuments.length} nota(s){!showCanceledDocuments && canceledDocumentsCount > 0 ? ` · ${canceledDocumentsCount} cancelada(s) oculta(s)` : filteredDocuments.length !== documents.length ? ` filtradas de ${documents.length}` : ""}
+            Exibindo {visibleDocuments.length} de {filteredDocuments.length} nota(s){!showCanceledDocuments && canceledDocumentsCount > 0 ? ` · ${canceledDocumentsCount} cancelada(s) oculta(s)` : filteredDocuments.length !== documentsInView.length ? ` filtradas de ${documentsInView.length}` : ""}
           </span>
         </div>
         <FiscalDocumentsTable
@@ -1374,29 +1433,34 @@ export function OperationsPage({ data }: { data: BootstrapData }): JSX.Element {
       </AdminBlock></div>
       </>}
       {(pageTab === "received" || pageTab === "issued") && <>
-      <AdminBlock title={pageTab === "received" ? "Notas recebidas de fornecedores" : "Notas emitidas para clientes"}>
-        <div className={`notes-direction-hero notes-direction-hero--${pageTab}`}>
+      {(!isWeb || notesWorkspace === "import") && <>
+      <AdminBlock title={pageTab === "received" ? "Importar notas recebidas" : "Importar notas emitidas"}>
+        {!isWeb ? <div className={`notes-direction-hero notes-direction-hero--${pageTab}`}>
           <div className="notes-direction-hero__icon" aria-hidden="true">{pageTab === "received" ? "↓" : "↑"}</div>
           <div>
             <span>{pageTab === "received" ? "ENTRADAS / COMPRAS" : "SAIDAS / VENDAS"}</span>
             <strong>{pageTab === "received" ? "Localize as notas que fornecedores emitiram para cada uma das suas empresas." : "Localize as notas emitidas por cada uma das suas empresas."}</strong>
             <small>{pageTab === "received" ? "O nome e o CNPJ exato do fornecedor ficam visiveis antes do lancamento." : "O cliente e o CNPJ destinatario ficam visiveis antes do lancamento."}</small>
           </div>
-        </div>
-        <NotesSearchPanel available={vulpeDevAvailable} pageTab={pageTab} vulpeDevSources={vulpeDevSources} vulpePeriodStart={vulpePeriodStart} vulpePeriodEnd={vulpePeriodEnd} setVulpePeriodStart={setVulpePeriodStart} setVulpePeriodEnd={setVulpePeriodEnd} vulpeScan={vulpeScan} setVulpeScan={setVulpeScan} collectorStatuses={collectorStatuses} setCollectorStatuses={setCollectorStatuses} collectorMonitorError={collectorMonitorError} setCollectorMonitorError={setCollectorMonitorError} collectorCommandBusy={collectorCommandBusy} onCollectorCommand={sendCollectorCommand} setMessage={setMessage} onPrepareSource={prepareVulpeDevImport} />
+        </div> : null}
+        {vulpeDevAvailable ? <details className="xml-preview-disclosure xml-source-panel" open={!isWeb}>
+          <summary>Buscar arquivos no coletor</summary>
+          <NotesSearchPanel available={vulpeDevAvailable} pageTab={pageTab} vulpeDevSources={vulpeDevSources} vulpePeriodStart={vulpePeriodStart} vulpePeriodEnd={vulpePeriodEnd} setVulpePeriodStart={setVulpePeriodStart} setVulpePeriodEnd={setVulpePeriodEnd} vulpeScan={vulpeScan} setVulpeScan={setVulpeScan} collectorStatuses={collectorStatuses} setCollectorStatuses={setCollectorStatuses} collectorMonitorError={collectorMonitorError} setCollectorMonitorError={setCollectorMonitorError} collectorCommandBusy={collectorCommandBusy} onCollectorCommand={sendCollectorCommand} setMessage={setMessage} onPrepareSource={prepareVulpeDevImport} />
+        </details> : null}
         <div className="xml-stepper-top">
           <Stepper activeId={xmlImportSteps.find((step) => step.status === "current")?.id ?? "save"} steps={xmlImportSteps} />
+          {xmlActivity ? <p className="xml-activity" role="status">{{ reading: "Lendo os arquivos XML…", validating: "Validando os arquivos do lote…", saving: "Salvando a importação…" }[xmlActivity]}</p> : null}
         </div>
-        <div className="import-columns">
+        <fieldset className="import-columns xml-workbench" data-has-files={xmlQueue.length > 0} disabled={xmlActivity !== null} aria-label="Arquivos e classificação">
           <div className="import-column import-column--queue" ref={xmlDataRef}>
-            <XmlImportQueue pageTab={pageTab} partnerId={partnerId} includeXmlSubfolders={includeXmlSubfolders} setIncludeXmlSubfolders={setIncludeXmlSubfolders} xmlQueue={xmlQueue} xmlDeferredSelections={xmlDeferredSelections} setXmlDeferredSelections={setXmlDeferredSelections} selectedXmlFile={selectedXmlFile} setSelectedXmlToken={setSelectedXmlToken} xmlQueueHasWarehouseMovement={xmlQueueHasWarehouseMovement} xmlQueueRequiresCommercialPartner={xmlQueueRequiresCommercialPartner} xmlQueueMissingPartner={xmlQueueMissingPartner} hasValidXmlSelection={hasValidXmlSelection} vulpeScan={vulpeScan} onPrepareDropped={prepareDroppedXmlImport} onPrepare={prepareXmlImport} onValidate={validateXmlImport} />
+            <XmlImportQueue pageTab={pageTab} includeXmlSubfolders={includeXmlSubfolders} setIncludeXmlSubfolders={setIncludeXmlSubfolders} xmlQueue={xmlQueue} xmlDeferredSelections={xmlDeferredSelections} onToggleDeferred={(token) => setXmlDeferredSelections((current) => ({ ...current, [token]: !current[token] }))} selectedXmlFile={selectedXmlFile} setSelectedXmlToken={setSelectedXmlToken} xmlQueueHasWarehouseMovement={xmlQueueHasWarehouseMovement} xmlQueueRequiresCommercialPartner={xmlQueueRequiresCommercialPartner} xmlQueueMissingPartner={xmlQueueMissingPartner} hasValidXmlSelection={hasValidXmlSelection} validated={Boolean(xmlJob)} onPrepareDropped={prepareDroppedXmlImport} onPrepare={prepareXmlImport} onValidate={validateXmlImport} />
           </div>
 
-          <div className="import-column">
+          <div className="import-column xml-file-preview">
             <XmlImportDataColumn selectedXmlFile={selectedXmlFile} view={selectedXmlView} xml={xmlState} setMessage={setMessage} />
           </div>
 
-          <div className="import-column">
+          <div className="import-column xml-file-classification">
             <h3><ListStepsIcon /> Cliente e operação</h3>
             {selectedWarehouseMovement ? (
               <p className="muted">Movimentações de armazém são registradas somente no controle de cafés armazenados e não passam pelas regras comerciais.</p>
@@ -1542,15 +1606,15 @@ export function OperationsPage({ data }: { data: BootstrapData }): JSX.Element {
               </>
             )}
           </div>
-        </div>
+        </fieldset>
             {xmlQueue.length ? (
             <div className="xml-action-footer">
-              <span className="muted">{xmlQueue.length} nota(s) na fila{selectedXmlFile && xmlFileDeferredSelected(selectedXmlFile) ? " · nota selecionada adiada por enquanto" : ""}</span>
+              <span className="muted">{xmlQueue.length} arquivo(s) no lote{selectedXmlFile && xmlFileDeferredSelected(selectedXmlFile) ? " · arquivo selecionado adiado" : ""}</span>
               <div className="xml-action-footer__buttons">
-              <button onClick={() => { setXmlSelections([]); setXmlQueue([]); setXmlJob(null); setXmlScopeOverrides({}); setXmlManualRates({}); setXmlManualReasons({}); setXmlPartnerOverrides({}); setXmlIgnoredSelections({}); setXmlNoChargeSelections({}); setXmlDeferredSelections({}); setXmlContractNumbers({}); setXmlBillingObservations({}); setXmlFreightDaeEnabled({}); setXmlFreightDaeReferences({}); setXmlFreightDaeAmounts({}); setXmlFinancialServiceEnabled({}); setXmlInvoiceDaeEnabled({}); setXmlInvoiceDaeReferences({}); setXmlInvoiceDaeAmounts({}); setSelectedXmlToken(null); setVulpeScan(null); }} disabled={xmlQueue.length === 0}>Cancelar importação</button>
-              <button className="primary" onClick={() => void executeXmlImport()} disabled={!xmlJob || xmlQueueMissingPartner}>
+              <button onClick={() => { setXmlSelections([]); setXmlQueue([]); setXmlJob(null); setXmlScopeOverrides({}); setXmlManualRates({}); setXmlManualReasons({}); setXmlPartnerOverrides({}); setXmlIgnoredSelections({}); setXmlNoChargeSelections({}); setXmlDeferredSelections({}); setXmlContractNumbers({}); setXmlBillingObservations({}); setXmlFreightDaeEnabled({}); setXmlFreightDaeReferences({}); setXmlFreightDaeAmounts({}); setXmlFinancialServiceEnabled({}); setXmlInvoiceDaeEnabled({}); setXmlInvoiceDaeReferences({}); setXmlInvoiceDaeAmounts({}); setSelectedXmlToken(null); setVulpeScan(null); }} disabled={xmlActivity !== null}>{xmlJobFinished ? "Limpar fila" : "Limpar seleção"}</button>
+              {!isWeb ? <button className="primary" onClick={() => void executeXmlImport()} disabled={!xmlJob || xmlQueueMissingPartner || xmlActivity !== null}>
                 {xmlQueueHasWarehouseMovement && !xmlQueueRequiresCommercialPartner ? "Importar movimentação" : "Importar XMLs"}
-              </button>
+              </button> : null}
               </div>
             </div>
             ) : null}
@@ -1559,9 +1623,9 @@ export function OperationsPage({ data }: { data: BootstrapData }): JSX.Element {
             <div className="section-title-row">
               <div>
                 <h3>Revisão da fila</h3>
-                <p className="muted">Confira todos os XMLs antes de validar e salvar. Clique em uma linha para ver os detalhes completos ao lado.</p>
+                <p className="muted">Selecione um arquivo para conferir os dados e a classificação.</p>
               </div>
-              <span className="summary-pill">{validXmlBatchRows.length} de {xmlQueue.length} pronto(s)</span>
+              <span className="summary-pill">{readableXmlFileCount} lido(s) de {xmlQueue.length}{deferredXmlFileCount ? ` · ${deferredXmlFileCount} adiado(s)` : ""}</span>
             </div>
             {vulpeScan && symbolicWarehouseTokens.length > 0 ? (
               <div className="toolbar">
@@ -1580,7 +1644,8 @@ export function OperationsPage({ data }: { data: BootstrapData }): JSX.Element {
                   type="button"
                   className={`table-row xml-batch-grid xml-batch-row ${row.file.token === selectedXmlFile?.token ? "active" : ""}`}
                   aria-pressed={row.file.token === selectedXmlFile?.token}
-                  onClick={() => setSelectedXmlToken(row.file.token)}
+                  disabled={xmlActivity !== null}
+                  onClick={() => { setSelectedXmlToken(row.file.token); scrollTo(xmlDataRef); }}
                 >
                   <span data-label="Arquivo / NF"><strong>{row.file.originalFileName}</strong><small>NF {row.preview?.number ?? "-"} · {row.preview?.issuedAt ? formatDateBr(row.preview.issuedAt) : "data nao lida"}</small></span>
                   <span data-label="Origem"><strong>{row.parties.originLabel}</strong><small>{row.parties.isThirdPartyOrigin ? "Terceirizada/externa" : "CNPJ proprio"}</small></span>
@@ -1601,33 +1666,63 @@ export function OperationsPage({ data }: { data: BootstrapData }): JSX.Element {
             </div>
           </div>
         ) : null}
-        <div ref={xmlResultRef}>
+      </AdminBlock>
+      </>}
+      {pageTab === "issued" && (!isWeb || notesWorkspace === "numbering") ? <NumberingAudit legalEntities={data.legalEntities} periodStart={vulpePeriodStart} periodEnd={vulpePeriodEnd} onPeriodChange={(start, end) => { setVulpePeriodStart(start); setVulpePeriodEnd(end); setVulpeScan(null); }} /> : null}
+      {isWeb && notesWorkspace === "history" ? <div ref={xmlHistoryRef}>
+        <XmlImportHistory jobs={visibleXmlHistory} limit={xmlHistoryLimit} canRevert={xmlImportCanBeReverted} onShowMore={() => setXmlHistoryLimit((current) => current + 15)} onDetail={(jobId) => void openXmlImportJob(jobId)} onRevert={(jobId) => void removeXmlImportJob(jobId)} />
+      </div> : null}
+      {(!isWeb || notesWorkspace === "import" || notesWorkspace === "history") ? (
+        <section className={visibleXmlJob ? "xml-lot-result work-anchor" : undefined} ref={xmlResultRef} aria-label="Resultado do lote XML" aria-busy={xmlActivity === "saving"}>
         {visibleXmlJob ? (
           <div className="section-title-row xml-result-actions">
             <div>
-              <h3>Resultado da importação XML</h3>
-              <p className="muted">Use o historico para revisar importacoes anteriores. Se o XML ainda nao virou nota, exclua a importacao inteira.</p>
+              <div className="xml-result-heading">
+                <h3>{visibleXmlJob.job.status === "VALIDATED" ? "Resultado da validação" : "Resultado da importação XML"}</h3>
+                <StatusBadge status={visibleXmlJob.job.status} />
+              </div>
+              <p className="muted">{visibleXmlJob.job.status === "VALIDATED" ? "Confira quais arquivos podem ser salvos e quais exigem atenção." : "Confira o que foi salvo e os arquivos que ainda precisam de revisão."}</p>
             </div>
             <div className="actions">
-              <button onClick={() => scrollTo(xmlHistoryRef)}>Ver histórico</button>
-              <button className="danger" disabled={!xmlImportCanBeReverted(visibleXmlJob.job)} onClick={() => void removeXmlImportJob()}>Excluir/Reverter importacao</button>
+              {isWeb && canProcessDisplayedXml ? <button className="primary" disabled={xmlActivity !== null || (visibleXmlJob.job.id === xmlJob?.job.id && xmlQueueMissingPartner)} onClick={() => void executeXmlImport(notesWorkspace === "history" ? visibleXmlJob.job : undefined)}>{xmlActivity === "saving" ? "Salvando…" : visibleXmlJob.job.status === "VALIDATED" ? "Salvar notas e eventos" : "Reprocessar arquivos"}</button> : null}
             </div>
           </div>
         ) : null}
-        {visibleXmlJob ? <div className="cards"><article><span>Arquivos</span><strong>{visibleXmlJob.files.length}</strong></article><article><span>Validos</span><strong>{visibleXmlJob.files.filter((file) => file.status === "VALID" || file.status === "IMPORTED").length}</strong></article><article><span>Eventos</span><strong>{visibleXmlJob.job.importedEvents}</strong></article><article><span>Notas</span><strong>{visibleXmlJob.files.filter((file) => file.fiscalDocumentId).length}</strong></article><article><span>Erros</span><strong>{visibleXmlJob.files.filter((file) => file.status === "ERROR").length}</strong></article><article><span>Itens sem operacao</span><strong>{visibleXmlJob.job.itemsWithoutOperation}</strong></article></div> : null}
+        {visibleXmlJob ? <dl className="xml-lot-stats">
+          <div><dt>Arquivos no lote</dt><dd>{visibleXmlJob.files.length}</dd></div>
+          {visibleXmlJob.job.status === "VALIDATED" ? <div data-state="success"><dt>Prontos para salvar</dt><dd>{visibleXmlJob.files.filter((file) => !xmlFileDeferred(file) && ["VALID", "WARNING"].includes(file.status)).length}</dd></div> : <>
+            <div data-state="success"><dt>Notas salvas</dt><dd>{visibleXmlJob.job.importedNotes}</dd></div>
+            <div><dt>Eventos registrados</dt><dd>{visibleXmlJob.job.importedEvents}</dd></div>
+          </>}
+          <div data-state="warning"><dt>Pendências</dt><dd>{visibleXmlJob.files.filter((file) => file.status === "PENDING_REVIEW" && !xmlFileDeferred(file)).length}</dd></div>
+          <div data-state="danger"><dt>Erros</dt><dd>{visibleXmlJob.files.filter((file) => file.status === "ERROR" && !xmlFileDeferred(file)).length}</dd></div>
+          <div><dt>Adiados</dt><dd>{visibleXmlJob.files.filter(xmlFileDeferred).length}</dd></div>
+          {visibleXmlJob.job.itemsWithoutOperation > 0 ? <div data-state="warning"><dt>Itens sem operação</dt><dd>{visibleXmlJob.job.itemsWithoutOperation}</dd></div> : null}
+        </dl> : null}
+        {visibleXmlJob ? <div className="xml-result-tools">
+          {notesWorkspace !== "history" ? <button disabled={xmlActivity !== null} onClick={() => { if (isWeb) setNotesWorkspace("history"); scrollTo(xmlHistoryRef); }}>Ver histórico</button> : null}
+          <button className="danger" disabled={xmlActivity !== null || !xmlImportCanBeReverted(visibleXmlJob.job)} onClick={() => void removeXmlImportJob(visibleXmlJob.job.id)}>Excluir/Reverter importação</button>
+        </div> : null}
         {visibleXmlJob ? (
           <div className="table xml-result-table">
             <div className="table-head xml-files-grid"><span>Arquivo</span><span>Status</span><span>Tipo</span><span>Chave</span><span>Detalhe</span><span>Ações</span></div>
             {visibleXmlJob.files.filter((file) => !xmlFileDeferred(file)).map((file) => (
-              <div key={file.id} className="table-row xml-files-grid">
-                <span data-label="Arquivo">{file.originalFileName}</span>
+              <div key={file.id} className="table-row xml-files-grid" data-xml-status={file.status}>
+                <span data-label="Arquivo"><strong>{file.originalFileName}</strong></span>
                 <span data-label="Situação"><StatusBadge status={file.status} label={xmlFileStatusLabel(file)} /></span>
-                <span data-label="Tipo">{file.xmlType}</span>
+                <span data-label="Tipo">{xmlTypeLabels[file.xmlType]}</span>
                 <span data-label="Chave">{file.accessKey ?? "-"}</span>
                 <span data-label="Detalhe">{xmlFileDetailMessage(file)}</span>
                 <span className="row-actions">
                   {["VALID", "WARNING", "PENDING_REVIEW", "DUPLICATE"].includes(file.status) ? <button onClick={() => void setXmlFileDeferred(file, true)}>Ignorar por enquanto</button> : null}
-                  {file.fiscalDocumentId ? <button onClick={() => void window.operationsCafe.getFiscalDocument(file.fiscalDocumentId as string).then((opened) => { setDetail(opened); setPageTab("documents"); scrollTo(manualDetailRef); })}>Abrir nota</button> : <small className="muted">Nota ainda não salva</small>}
+                  {file.fiscalDocumentId ? <button onClick={() => void window.operationsCafe.getFiscalDocument(file.fiscalDocumentId as string).then((opened) => {
+                    setDetail(opened);
+                    if (isWeb && opened.document.direction !== "UNKNOWN") {
+                      setPageTab(opened.document.direction === "INBOUND" ? "received" : "issued");
+                      setNotesWorkspace("registered");
+                    } else setPageTab("documents");
+                    scrollTo(manualDetailRef);
+                  })}>Abrir nota</button> : null}
                   {file.fiscalDocumentId ? <button className="danger" onClick={() => {
                     const doc = documents.find((item) => item.id === file.fiscalDocumentId);
                     if (doc) void deleteDocument(doc);
@@ -1640,7 +1735,7 @@ export function OperationsPage({ data }: { data: BootstrapData }): JSX.Element {
         ) : null}
         {visibleXmlJob && visibleXmlJob.files.some((file) => xmlFileDeferred(file)) ? (
           <div className="table xml-result-table xml-deferred-block">
-            <p className="muted">Ignoradas por enquanto ({visibleXmlJob.files.filter((file) => xmlFileDeferred(file)).length}). Restaure para voltar à fila de lançamento.</p>
+            <p className="muted">Arquivos adiados. Restaure para voltar à fila de lançamento.</p>
             <div className="table-head xml-files-grid"><span>Arquivo</span><span>Status</span><span>Tipo</span><span>Chave</span><span>Detalhe</span><span>Acoes</span></div>
             {visibleXmlJob.files.filter((file) => xmlFileDeferred(file)).map((file) => (
               <div key={file.id} className="table-row xml-files-grid xml-row--deferred">
@@ -1687,12 +1782,11 @@ export function OperationsPage({ data }: { data: BootstrapData }): JSX.Element {
             })}
           </div>
         ) : null}
-        </div>
-      </AdminBlock>
-      {pageTab === "issued" ? <NumberingAudit legalEntities={data.legalEntities} periodStart={vulpePeriodStart} periodEnd={vulpePeriodEnd} onPeriodChange={(start, end) => { setVulpePeriodStart(start); setVulpePeriodEnd(end); setVulpeScan(null); }} /> : null}
-      <div ref={xmlHistoryRef}>
+        </section>
+      ) : null}
+      {!isWeb ? <div ref={xmlHistoryRef}>
         <XmlImportHistory jobs={visibleXmlHistory} limit={xmlHistoryLimit} canRevert={xmlImportCanBeReverted} onShowMore={() => setXmlHistoryLimit((current) => current + 15)} onDetail={(jobId) => void openXmlImportJob(jobId)} onRevert={(jobId) => void removeXmlImportJob(jobId)} />
-      </div>
+      </div> : null}
       </>}
       <Feedback message={message} />
     </section>

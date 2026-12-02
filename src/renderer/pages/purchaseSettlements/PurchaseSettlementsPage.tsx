@@ -10,6 +10,8 @@ import { SelectField } from "../../components/forms/LegacyFields";
 import { AdminBlock, FormGrid } from "../../components/layout/SectionPrimitives";
 import { DateInput, EmptyState, PageHeader, Tabs } from "../../design-system";
 import { useAutoScroll } from "../../hooks/useAutoScroll";
+import { WorkProgress } from "../../components/layout/WorkProgress";
+import { isWebSite } from "../../layouts/CompanySwitcher";
 
 const INCLUDE_ALL_COMPANIES_IN_PURCHASES = true;
 
@@ -276,20 +278,26 @@ export function PurchaseSettlementsPage({ data }: { data: BootstrapData }): JSX.
     <section className="content-section settings purchase-settlements-page">
       <PageHeader eyebrow="Notas de entrada" title="Acertos a pagar por saca" description="Agrupe notas de entrada por fornecedor, confira sacas e valores por saca, e gere a conta a pagar para controle financeiro." />
 
-      <div className="settings-tabs">
-        <button className={tab === "gerar" ? "active" : ""} onClick={() => setTab("gerar")}>Gerar acerto</button>
-        <button className={tab === "resumo" ? "active" : ""} onClick={() => setTab("resumo")}>Resumo por fornecedor</button>
-        <button className={tab === "historico" ? "active" : ""} onClick={() => setTab("historico")}>Historico</button>
+      <div className="settings-tabs work-tabs" role="group" aria-label="Seções de acertos">
+        <button type="button" aria-pressed={tab === "gerar"} className={tab === "gerar" ? "active" : ""} onClick={() => setTab("gerar")}>Gerar</button>
+        <button type="button" aria-pressed={tab === "historico"} className={tab === "historico" ? "active" : ""} onClick={() => setTab("historico")}>Histórico</button>
+        <button type="button" aria-pressed={tab === "resumo"} className={tab === "resumo" ? "active" : ""} onClick={() => setTab("resumo")}>Resumo por fornecedor</button>
       </div>
 
       {tab === "gerar" ? (
         <AdminBlock title="Gerar acerto de entrada">
+          {isWebSite() ? <WorkProgress label="Etapas do acerto" steps={[
+            { label: "Fornecedor", state: supplierId ? "complete" : "current", target: "purchase-period-fields" },
+            { label: "Período", state: searchedOperations ? "complete" : supplierId ? "current" : undefined, target: "purchase-period-fields" },
+            { label: "Notas", state: eligible.length ? "complete" : searchedOperations ? "current" : undefined, target: "purchase-notes" },
+            { label: "Revisão", state: eligible.length ? "current" : undefined, target: "purchase-review-total" }
+          ]} summary={searchedOperations ? <><span>{new Set(eligible.map((operation) => operation.fiscalDocumentId)).size} nota(s) no acerto</span><strong>{formatCurrencyFromCents(totalCents)}</strong></> : undefined} /> : null}
           <div className="charge-context-note">
             <span>Escopo do acerto</span>
             <strong>Todas as empresas do sistema</strong>
             <small>Inclui notas para Villa, Grao & Grao e notas trianguladas para terceiros. O CNPJ do emitente deve estar vinculado a um fornecedor com regra de entrada.</small>
           </div>
-          <FormGrid>
+          <div id="purchase-period-fields" className="work-anchor" tabIndex={-1}><FormGrid>
             <PartnerQuickSearch label="Fornecedor" value={supplierId} onChange={setSupplierId} partners={suppliers} legalEntities={partnerLegalEntities} />
             <DateInput label="Inicio" value={periodStart} onChange={(event) => setPeriodStart(event.target.value)} />
             <DateInput label="Fim" value={periodEnd} onChange={(event) => setPeriodEnd(event.target.value)} />
@@ -303,8 +311,9 @@ export function PurchaseSettlementsPage({ data }: { data: BootstrapData }): JSX.
           <div className="toolbar">
             <button onClick={() => void findOperations()}>Buscar notas de entrada</button>
           </div>
+          </div>
 
-          <div className="charges-columns" ref={operationsRef}>
+          <div className="charges-columns work-anchor" id="purchase-notes" ref={operationsRef} tabIndex={-1}>
             <div className="charges-column">
               <h3>Notas de entrada no periodo</h3>
               {eligible.length ? (
@@ -335,7 +344,7 @@ export function PurchaseSettlementsPage({ data }: { data: BootstrapData }): JSX.
                 <EmptyState title={searchedOperations ? "Nenhuma nota de entrada elegivel" : "Nenhuma nota carregada"} description={searchedOperations ? "Esse fornecedor nao tem notas de entrada confirmadas e nao acertadas no periodo selecionado." : "Clique em 'Buscar notas de entrada' para listar as notas elegiveis do fornecedor no periodo."} />
               )}
             </div>
-            <div className="charges-column">
+            <div className="charges-column work-anchor" id="purchase-review-total" tabIndex={-1}>
               <h3>Resumo do acerto</h3>
               <div className="charges-final-card">
                 <span>Sacas a pagar</span>

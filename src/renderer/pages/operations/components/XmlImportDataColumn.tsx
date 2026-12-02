@@ -1,8 +1,9 @@
 import React from "react";
 import type { XmlFileInspection } from "../../../../shared/types/domain";
-import { EmptyState, StatusBadge } from "../../../design-system";
+import { EmptyState } from "../../../design-system";
 import type { buildSelectedXmlView } from "../operationsFormatters";
-import { formatCurrencyFromCents, formatDateBr } from "../../../../shared/utils/format";
+import { formatCnpj, formatCurrencyFromCents, formatDateBr } from "../../../../shared/utils/format";
+import { isWebSite } from "../../../layouts/CompanySwitcher";
 import { decimalTextBr } from "../operationsFormatters";
 import type { useXmlImportState } from "../hooks/useXmlImportState";
 
@@ -17,10 +18,13 @@ export function XmlImportDataColumn({ selectedXmlFile, view, xml, setMessage }: 
   setMessage: React.Dispatch<React.SetStateAction<string | null>>;
 }): JSX.Element {
   const { xmlBillingObservations, xmlContractNumbers, xmlFinancialServiceEnabled, xmlFreightDaeAmounts, xmlFreightDaeEnabled, xmlFreightDaeReferences, xmlInvoiceDaeAmounts, xmlInvoiceDaeEnabled, xmlInvoiceDaeReferences, setXmlBillingObservations, setXmlContractNumbers, setXmlFinancialServiceEnabled, setXmlFreightDaeAmounts, setXmlFreightDaeEnabled, setXmlFreightDaeReferences, setXmlInvoiceDaeAmounts, setXmlInvoiceDaeEnabled, setXmlInvoiceDaeReferences, setXmlJob } = xml;
-  const { selectedXmlIsEvent, selectedXmlEvent, selectedXmlPartnerId, selectedXmlPreview, selectedWarehouseMovement, selectedXmlExtractedContract, selectedXmlParties, selectedXmlItem, selectedXmlSacks, selectedXmlInferredScope, selectedXmlScope, selectedXmlOperationType, selectedXmlOwnMismatch } = view;
+  const { selectedXmlEvent, selectedXmlPreview, selectedWarehouseMovement, selectedXmlExtractedContract, selectedXmlParties, selectedXmlItem, selectedXmlSacks, selectedXmlOwnMismatch } = view;
   return (
     <>
-            <h3>Dados extraídos</h3>
+            <div className="xml-preview-heading">
+              <h3>{selectedXmlEvent ? "Prévia do evento" : "Prévia da NF-e"}</h3>
+              {selectedXmlPreview?.number ? <span>NF {selectedXmlPreview.number} · Série {selectedXmlPreview.series ?? "—"}</span> : null}
+            </div>
             {selectedXmlEvent ? (
               <>
                 <div className="operation-warning-card operation-warning-card--neutral">
@@ -52,11 +56,13 @@ export function XmlImportDataColumn({ selectedXmlFile, view, xml, setMessage }: 
                   <div className="xml-detail-card">
                     <span className="xml-detail-label">Emitente</span>
                     <strong title={selectedXmlParties.issuerLabel ?? undefined}>{selectedXmlParties.issuerLabel ?? "Não identificado"}</strong>
+                    {selectedXmlParties.issuerCnpj?.length === 14 ? <small>{formatCnpj(selectedXmlParties.issuerCnpj)}</small> : null}
                     <small>Origem: {selectedXmlParties.originLabel}</small>
                   </div>
                   <div className="xml-detail-card">
                     <span className="xml-detail-label">Destinatário</span>
                     <strong title={selectedXmlParties.recipientLabel ?? undefined}>{selectedXmlParties.recipientLabel ?? "Não identificado"}</strong>
+                    {selectedXmlParties.recipientCnpj?.length === 14 ? <small>{formatCnpj(selectedXmlParties.recipientCnpj)}</small> : null}
                   </div>
                 </div>
                 <div className="xml-detail-card xml-detail-card--total">
@@ -70,8 +76,9 @@ export function XmlImportDataColumn({ selectedXmlFile, view, xml, setMessage }: 
                     <strong>{selectedXmlPreview.productsAmountCents != null ? formatCurrencyFromCents(selectedXmlPreview.productsAmountCents) : "-"}</strong>
                   </div>
                 </div>
-                <div className="xml-detail-card">
-                  <span className="xml-detail-label">Documento</span>
+                <details className="xml-preview-disclosure" open={!isWebSite()}>
+                  <summary>Dados fiscais e chave de acesso</summary>
+                  <div className="xml-detail-card">
                   <dl className="kv-list">
                     <div><dt>Emissão</dt><dd>{selectedXmlPreview.issuedAt ? formatDateBr(selectedXmlPreview.issuedAt) : "-"}</dd></div>
                     <div><dt>Número/Série</dt><dd>{selectedXmlPreview.number ?? "-"}/{selectedXmlPreview.series ?? "-"}</dd></div>
@@ -83,11 +90,14 @@ export function XmlImportDataColumn({ selectedXmlFile, view, xml, setMessage }: 
                       {selectedXmlPreview.accessKey ? <button type="button" className="xml-copy-key" onClick={() => void navigator.clipboard.writeText(selectedXmlPreview.accessKey ?? "").then(() => setMessage("Chave da NF-e copiada.")).catch(() => setMessage("Nao foi possivel copiar a chave."))}>Copiar</button> : null}
                     </dd></div>
                   </dl>
-                </div>
+                  </div>
+                </details>
                 {selectedXmlFile && !selectedWarehouseMovement ? (
-                  <div className="xml-notes-block">
-                    <label>Contrato desta nota<input maxLength={200} value={xmlContractNumbers[selectedXmlFile.token] ?? selectedXmlExtractedContract} onChange={(event) => setXmlContractNumbers((current) => ({ ...current, [selectedXmlFile.token]: event.target.value }))} placeholder="Ex.: contrato 123/2026" /></label>
-                    <label>Observações desta nota (saem na cobrança)<textarea rows={3} maxLength={500} value={xmlBillingObservations[selectedXmlFile.token] ?? ""} onChange={(event) => setXmlBillingObservations((current) => ({ ...current, [selectedXmlFile.token]: event.target.value }))} placeholder="Ex.: lote, pedido ou referencia comercial" /></label>
+                  <details className="xml-preview-disclosure" open={!isWebSite()}>
+                    <summary>Contrato, observações e valores adicionais</summary>
+                    <div className="xml-notes-block">
+                    <label>Contrato desta nota<input maxLength={200} value={xmlContractNumbers[selectedXmlFile.token] ?? selectedXmlExtractedContract} onChange={(event) => { setXmlJob(null); setXmlContractNumbers((current) => ({ ...current, [selectedXmlFile.token]: event.target.value })); }} placeholder="Ex.: contrato 123/2026" /></label>
+                    <label>Observações desta nota (saem na cobrança)<textarea rows={3} maxLength={500} value={xmlBillingObservations[selectedXmlFile.token] ?? ""} onChange={(event) => { setXmlJob(null); setXmlBillingObservations((current) => ({ ...current, [selectedXmlFile.token]: event.target.value })); }} placeholder="Ex.: lote, pedido ou referencia comercial" /></label>
                     <div className="note-options" role="group" aria-label="Itens desta nota que entram na cobranca">
                       <span className="note-options__title">O que esta nota tem</span>
                       <div className={`note-option${xmlFinancialServiceEnabled[selectedXmlFile.token] ? " is-on" : ""}`}>
@@ -125,7 +135,8 @@ export function XmlImportDataColumn({ selectedXmlFile, view, xml, setMessage }: 
                         </div>;
                       })}
                     </div>
-                  </div>
+                    </div>
+                  </details>
                 ) : null}
               </>
             ) : selectedXmlFile?.status === "ERROR" ? (

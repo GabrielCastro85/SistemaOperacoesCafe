@@ -3,6 +3,8 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import type { BillingPeriodicity, BillingSummary, BootstrapData, BusinessPartner, BusinessPartnerLegalEntity, ClientCharge, ClientChargeDetail, ClientChargeOperation, ClientLedgerEntry, ClientPayment, FiscalDocument, LegalEntity, Operation, PartnerRateSummaryRow } from "../../../shared/types/domain";
 import { formatCurrencyFromCents, formatCurrencyInput, formatDateOnlyBr, formatDateTimeBr, parseCurrencyToCents } from "../../../shared/utils/format";
 import { DateInput, EmptyState, FilterBar, Input, LoadingState, PageHeader, Select, Tabs } from "../../design-system";
+import { WorkProgress } from "../../components/layout/WorkProgress";
+import { isWebSite } from "../../layouts/CompanySwitcher";
 import { Feedback } from "../../components/feedback/Feedback";
 import { PartnerQuickSearch } from "../../components/forms/PartnerQuickSearch";
 import { AdminBlock, FormGrid } from "../../components/layout/SectionPrimitives";
@@ -122,8 +124,8 @@ export function ChargesPage({ data }: { data: BootstrapData }): JSX.Element {
   const [partnerLegalEntities, setPartnerLegalEntities] = useState<BusinessPartnerLegalEntity[]>([]);
   const [legalEntities, setLegalEntities] = useState<LegalEntity[]>(data.legalEntities);
   const [charges, setCharges] = useState<ClientCharge[]>([]);
-  const [historySearch, setHistorySearch] = useState("");
-  const [historyStatus, setHistoryStatus] = useState("all");
+  const [historySearch, setHistorySearch] = useState(() => chargeHashParam("tab") === "history" ? chargeHashParam("search") : "");
+  const [historyStatus, setHistoryStatus] = useState(() => chargeHashParam("tab") === "history" && chargeHashParam("status") === "OVERDUE" ? "OVERDUE" : "all");
   const [historyLegalEntityId, setHistoryLegalEntityId] = useState("all");
   const [historyMonth, setHistoryMonth] = useState("");
   const [historyVisibleCount, setHistoryVisibleCount] = useState(HISTORY_PAGE_SIZE);
@@ -195,7 +197,7 @@ export function ChargesPage({ data }: { data: BootstrapData }): JSX.Element {
   const [lastReceipt, setLastReceipt] = useState<ClientPayment | null>(null);
   const [chargeReceipts, setChargeReceipts] = useState<ClientPayment[]>([]);
   const [searchedOperations, setSearchedOperations] = useState(false);
-  const [chargesTab, setChargesTab] = useState<"gerar" | "resumo" | "historico">("gerar");
+  const [chargesTab, setChargesTab] = useState<"gerar" | "resumo" | "historico">(() => chargeHashParam("tab") === "history" ? "historico" : "gerar");
   const [historyLoadState, setHistoryLoadState] = useState<"loading" | "ready" | "error">("loading");
   const scrollTo = useAutoScroll();
   const operationsRef = useRef<HTMLDivElement | null>(null);
@@ -1296,28 +1298,33 @@ export function ChargesPage({ data }: { data: BootstrapData }): JSX.Element {
         <strong>Cobranca com nota cancelada: revise os ajustes</strong>
         <span>{detail.canceledInvoices.map((invoice) => `NF ${invoice.documentNumber}: ${formatCurrencyFromCents(invoice.amountCents)}`).join("; ")}. Os valores e pagamentos foram preservados. Confira os ajustes ja registrados; em rascunho, remova as notas canceladas. Se a cobranca foi emitida, registre o ajuste correspondente na conta-corrente.</span>
       </div> : null}
-      <PageHeader eyebrow="Cobrancas" title="Cobranca por periodo" description="Fechamentos semanais, quinzenais e mensais por cliente/corretor, com ajustes e documentos prontos." />
-      <div className="cards">
+      <PageHeader eyebrow="Cobrancas" title="Cobranca por periodo" description="Fechamentos semanais, quinzenais e mensais por cliente/corretor, com ajustes e documentos prontos." actions={<a className="ui-button ui-button--secondary" href="#/assistant?consulta=fechamento">Conferir fechamento</a>} />
+      <div className="settings-tabs charge-page-tabs work-tabs" role="group" aria-label="Seções de cobranças">
+        <button type="button" aria-pressed={chargesTab === "gerar"} className={chargesTab === "gerar" ? "active" : ""} onClick={() => setChargesTab("gerar")}>Gerar</button>
+        <button type="button" aria-pressed={chargesTab === "historico"} className={chargesTab === "historico" ? "active" : ""} onClick={() => setChargesTab("historico")}>Histórico</button>
+        <button type="button" aria-pressed={chargesTab === "resumo"} className={chargesTab === "resumo" ? "active" : ""} onClick={() => setChargesTab("resumo")}>Resumo do período</button>
+      </div>
+      <div className="cards charge-period-cards">
         <article><span>Total a receber no periodo</span><strong>{summary ? formatCurrencyFromCents(summary.openCents) : "Calculando..."}</strong></article>
         <article><span>Recebido referente ao periodo</span><strong>{summary ? formatCurrencyFromCents(summary.receivedForOperationsPeriodCents) : "Calculando..."}</strong><small>Total recebido nas datas: {summary ? formatCurrencyFromCents(summary.cashReceivedCents) : "Calculando..."}</small></article>
         <article><span>Creditos</span><strong>{formatCurrencyFromCents(summary?.availableCreditsCents ?? 0)}</strong></article>
         <article><span>Operacoes nao cobradas</span><strong>{summary?.unbilledOperations ?? 0}</strong></article>
       </div>
 
-      <div className="settings-tabs charge-page-tabs" role="group" aria-label="Seções de cobranças">
-        <button type="button" aria-pressed={chargesTab === "gerar"} className={chargesTab === "gerar" ? "active" : ""} onClick={() => setChargesTab("gerar")}>Gerar planilha da cobranca</button>
-        <button type="button" aria-pressed={chargesTab === "resumo"} className={chargesTab === "resumo" ? "active" : ""} onClick={() => setChargesTab("resumo")}>Resumo do periodo</button>
-        <button type="button" aria-pressed={chargesTab === "historico"} className={chargesTab === "historico" ? "active" : ""} onClick={() => setChargesTab("historico")}>Historico</button>
-      </div>
-
       {chargesTab === "gerar" && (
       <AdminBlock title="Gerar cobranca">
+        {isWebSite() ? <WorkProgress label="Etapas da cobrança" steps={[
+          { label: "Cliente", state: clientId ? "complete" : "current", target: "charge-period-fields" },
+          { label: "Período", state: searchedOperations ? "complete" : clientId ? "current" : undefined, target: "charge-period-fields" },
+          { label: "Notas", state: selectedNoteCount ? "complete" : searchedOperations ? "current" : undefined, target: "charge-notes" },
+          { label: "Revisão", state: selectedNoteCount ? "current" : undefined, target: "charge-review-total" }
+        ]} summary={searchedOperations ? <><span>{selectedNoteCount} nota(s) selecionada(s)</span><strong>{loadingPeriod ? "Calculando…" : formatCurrencyFromCents(visibleFinalCents)}</strong></> : undefined} /> : null}
         <div className="charge-context-note">
           <span>Escopo da cobranca</span>
           <strong>Todas as empresas do sistema</strong>
           <small>Villa MG, Villa ES, Grao & Grao MG e Grao & Grao SP entram na mesma consulta. Cada nota mostra a empresa de origem.</small>
         </div>
-        <FormGrid>
+        <div id="charge-period-fields" className="work-anchor" tabIndex={-1}><FormGrid>
           <PartnerQuickSearch label="Cliente/corretor" value={clientId} onChange={(value) => { setClientId(value); void findOperationsForRange(periodStart, periodEnd, value); }} partners={partners} legalEntities={partnerLegalEntities} />
           <DateInput label="Inicio" value={periodStart} onChange={(event) => { setPeriodStart(event.target.value); void findOperationsForRange(event.target.value, periodEnd); }} />
           <DateInput label="Fim" value={periodEnd} onChange={(event) => { setPeriodEnd(event.target.value); void findOperationsForRange(periodStart, event.target.value); }} />
@@ -1361,6 +1368,7 @@ export function ChargesPage({ data }: { data: BootstrapData }): JSX.Element {
         <div className="toolbar">
           <button onClick={() => void suggestPeriod()}>Sugerir periodo</button>
           <button onClick={() => void findOperations()}>Buscar operacoes</button>
+        </div>
         </div>
 
         {searchedOperations ? (
@@ -1445,7 +1453,7 @@ export function ChargesPage({ data }: { data: BootstrapData }): JSX.Element {
           </div> : null}
         </div>
 
-        <div className="charges-columns" ref={operationsRef}>
+        <div className="charges-columns work-anchor" id="charge-notes" ref={operationsRef} tabIndex={-1}>
           <div className="charges-column">
             <h3>Selecione as notas da cobranca</h3>
             {eligible.length > 0 ? <div className="row-actions">
@@ -1607,7 +1615,7 @@ export function ChargesPage({ data }: { data: BootstrapData }): JSX.Element {
             <div className="toolbar">
               <button onClick={() => void applyAdjustments()}>Aplicar ajustes</button>
             </div>
-            <section className="charge-panel charge-panel--total">
+            <section className="charge-panel charge-panel--total work-anchor" id="charge-review-total" tabIndex={-1}>
             <h4 className="charge-panel__title">Total e documentos</h4>
             <div className="charges-final-card">
               <span>Valor final a cobrar</span>

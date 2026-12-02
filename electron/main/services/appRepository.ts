@@ -4523,11 +4523,22 @@ export class AppRepository {
       ORDER BY f.issue_date DESC, CAST(f.document_number AS INTEGER) DESC
       LIMIT 2000`).all(...params) as DbRecord[];
     const partyKey = input.mode === "SELLER" ? "recipient" : "issuer";
+    const ownDigits = (own.cnpj ?? "").replace(/\D/g, "");
+    const isOwnParty = (value: Record<string, unknown>) => Boolean(ownDigits && String(value.cnpjCpf ?? "").replace(/\D/g, "") === ownDigits);
     const term = input.search?.trim().toLocaleLowerCase("pt-BR") ?? "";
     const termDigits = term.replace(/\D/g, "");
     return rows.map((row) => {
       let party: Record<string, unknown> = {};
-      try { party = ((JSON.parse(String(row.fiscal_snapshot_json ?? "{}")) as Record<string, unknown>)[partyKey] ?? {}) as Record<string, unknown>; } catch { party = {}; }
+      try {
+        const snapshot = JSON.parse(String(row.fiscal_snapshot_json ?? "{}")) as Record<string, unknown>;
+        party = (snapshot[partyKey] ?? {}) as Record<string, unknown>;
+        // Nota de entrada emitida pela propria empresa (compra): o emitente e a
+        // empresa em operacao e quem vende e o destinatario. Mostra a outra parte.
+        if (isOwnParty(party)) {
+          const other = (snapshot[partyKey === "issuer" ? "recipient" : "issuer"] ?? {}) as Record<string, unknown>;
+          if (!isOwnParty(other)) party = other;
+        }
+      } catch { party = {}; }
       const sacksValues = String(row.sacks_list ?? "").split("|").filter(Boolean);
       return {
         fiscalDocumentId: String(row.id),
@@ -4588,8 +4599,13 @@ export class AppRepository {
       try { snapshot = document.fiscalSnapshotJson ? JSON.parse(document.fiscalSnapshotJson) as Record<string, unknown> : {}; } catch { snapshot = {}; }
       // Vendedor = emitente da nota. Sem XML: nota de saida foi emitida pela empresa em operacao.
       const outbound = document.direction !== "INBOUND";
-      const docSeller = fromSnapshot(snapshot.issuer) ?? (outbound ? ownParty() : partnerParty(document.partnerLegalEntityId));
-      const docBuyer = fromSnapshot(snapshot.recipient) ?? (outbound ? partnerParty(document.partnerLegalEntityId) : ownParty());
+      // Nota de entrada emitida pela propria empresa (o XML traz a empresa em
+      // operacao como emitente): quem vende e o destinatario da nota.
+      const snapshotIssuer = fromSnapshot(snapshot.issuer);
+      const snapshotRecipient = fromSnapshot(snapshot.recipient);
+      const ownIssuedEntry = !outbound && Boolean(snapshotIssuer?.isOwn) && !snapshotRecipient?.isOwn;
+      const docSeller = (ownIssuedEntry ? snapshotRecipient : snapshotIssuer) ?? (outbound ? ownParty() : partnerParty(document.partnerLegalEntityId));
+      const docBuyer = (ownIssuedEntry ? snapshotIssuer : snapshotRecipient) ?? (outbound ? partnerParty(document.partnerLegalEntityId) : ownParty());
       if (!docSeller || !docBuyer) { problems.push(`A NF ${document.documentNumber} nao tem os dados do emitente/destinatario (importe o XML ou cadastre a empresa).`); continue; }
       if (seller && key(seller) !== key(docSeller)) problems.push(`A NF ${document.documentNumber} tem outro vendedor (${docSeller.name}). Um recibo junta notas do mesmo vendedor e comprador.`);
       if (buyer && key(buyer) !== key(docBuyer)) problems.push(`A NF ${document.documentNumber} tem outro comprador (${docBuyer.name}). Um recibo junta notas do mesmo vendedor e comprador.`);

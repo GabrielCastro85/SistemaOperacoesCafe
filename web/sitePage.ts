@@ -18,16 +18,10 @@ function routeKey(): string {
   return (location.hash || "#/").split("?")[0];
 }
 
-// Secoes que comecam recolhidas (correcoes raras que empurravam o principal
-// para baixo). Depois que o usuario abre ou fecha, vale a escolha dele.
-const DEFAULT_CLOSED: Record<string, string[]> = {
-  "#/warehouse-stock": ["Ajustar estoque manualmente"]
-};
-
 function readClosed(): Record<string, string[]> {
   let stored: Record<string, string[]> = {};
   try { stored = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "{}") as Record<string, string[]>; } catch { stored = {}; }
-  return { ...DEFAULT_CLOSED, ...stored };
+  return stored;
 }
 
 function writeClosed(value: Record<string, string[]>): void {
@@ -76,10 +70,10 @@ let anchors: Array<{ element: HTMLElement; title: string }> = [];
 
 function visibleAnchors(): Array<{ element: HTMLElement; title: string }> {
   return [...document.querySelectorAll<HTMLElement>(ANCHORS)]
-    .filter((heading) => heading.offsetParent !== null && !heading.closest(ANCHOR_EXCLUDE))
+    .filter((heading) => heading.offsetParent !== null && !heading.closest(ANCHOR_EXCLUDE) && !heading.closest("details:not([open])"))
     .map((heading) => {
-      const owner = heading.closest<HTMLElement>(".admin-block, .ui-page-section");
-      const isSectionTitle = owner && (heading.parentElement === owner || heading.parentElement?.parentElement === owner);
+      const owner = heading.closest<HTMLElement>(".admin-block, .ui-page-section, .xml-lot-result");
+      const isSectionTitle = owner && (heading.parentElement === owner || heading.parentElement?.parentElement === owner || heading.closest(".xml-result-heading"));
       return { element: isSectionTitle ? owner : heading, title: (heading.textContent ?? "").replace(/\s+/g, " ").trim() };
     })
     .filter((item) => item.title && item.title.length <= 60);
@@ -162,6 +156,7 @@ export function startSitePage(): void {
   new MutationObserver(schedule).observe(document.body, { subtree: true, childList: true });
   window.addEventListener("resize", schedule);
   window.addEventListener("hashchange", schedule);
+  document.addEventListener("toggle", schedule, true);
   document.addEventListener("scroll", () => requestAnimationFrame(highlight), true);
 
   const toggleFrom = (target: EventTarget | null) => {

@@ -7,6 +7,7 @@ import { Alert, Badge, Button, Card, CheckCircleIcon, CoinsIcon, DateInput, Empt
 import { PartnerQuickSearch } from "../../components/forms/PartnerQuickSearch";
 import { requestTextInput } from "../../utils/dialogs";
 import { useCentralDataRefresh } from "../../hooks/useCentralDataRefresh";
+import { isWebSite } from "../../layouts/CompanySwitcher";
 
 const NEW_COMPANY_DEFAULT_COLORS = { primaryColor: "#1F6F4A", secondaryColor: "#0B3D26", accentColor: "#E0A94A" };
 
@@ -511,7 +512,7 @@ export function Dashboard({ organizations, legalEntities, locations, organizatio
         <Card><span className="kpi-icon"><SackIcon /></span><span>Sacas vendidas</span><strong>{sacks ? sacks.toLocaleString("pt-BR") : "0"}</strong><small>Volume das notas de venda lancadas</small></Card>
         <Card><span className="kpi-icon"><CoinsIcon /></span><span>Valor total dos servicos</span><strong>{formatCurrencyFromCents(totalServiceAmount)}</strong><small>Todos os servicos do periodo · Todas as empresas · cobrados ou ainda em aberto</small></Card>
         <Card><span className="kpi-icon"><WalletIcon /></span><span>A receber no periodo</span><strong>{formatCurrencyFromCents(totalReceivable)}</strong><small>Todas as empresas · {billingSummary?.unbilledOperations ?? 0} operacoes sem cobranca</small></Card>
-        <Card><span className="kpi-icon"><CheckCircleIcon /></span><span>Recebido referente ao periodo</span><strong>{formatCurrencyFromCents(billingSummary?.receivedForOperationsPeriodCents ?? 0)}</strong><small>Total recebido nas datas selecionadas: {formatCurrencyFromCents(billingSummary?.cashReceivedCents ?? 0)} · Todas as empresas</small></Card>
+        <Card><span className="kpi-icon"><CheckCircleIcon /></span><span>Recebido das operações do período</span><strong>{formatCurrencyFromCents(billingSummary?.receivedForOperationsPeriodCents ?? 0)}</strong><small>Recebido nas datas selecionadas: {formatCurrencyFromCents(billingSummary?.cashReceivedCents ?? 0)} · Todas as empresas</small></Card>
       </div>
 
       {hasAlerts && alerts ? (
@@ -526,7 +527,8 @@ export function Dashboard({ organizations, legalEntities, locations, organizatio
           {billingAlertFeedback ? <Alert tone={billingAlertFeedback.startsWith("Nao") ? "danger" : "success"}>{billingAlertFeedback}</Alert> : null}
           <div className="dashboard-alert-sections">
             {alerts.previousPeriodUnbilled.length ? (
-              <section className="dashboard-alert-section dashboard-alert-section--billing-pending">
+              <details className="dashboard-alert-section dashboard-alert-section--billing-pending" open={!isWebSite()}>
+                <summary><span>Pendências do mês anterior</span><strong>{alerts.previousPeriodUnbilled.reduce((sum, item) => sum + item.documentCount, 0)} nota(s)</strong></summary>
                 <div className="dashboard-alert-section__heading">
                   <div><span className="ui-eyebrow">Mês anterior</span><h3>Pendências de cobrança</h3></div>
                   <Badge tone="warning">{alerts.previousPeriodUnbilled.reduce((sum, item) => sum + item.documentCount, 0)} nota(s)</Badge>
@@ -557,10 +559,15 @@ export function Dashboard({ organizations, legalEntities, locations, organizatio
                     );
                   })}
                 </div>
-              </section>
+              </details>
             ) : null}
             {payablePreview.length ? (
-              <section className="dashboard-alert-section dashboard-alert-section--payables">
+              <details className="dashboard-alert-section dashboard-alert-section--payables" open={!isWebSite()}>
+                <summary>
+                  <span>Contas a pagar</span>
+                  <strong>{formatCurrencyFromCents(alerts.payablesDueSoon.reduce((sum, item) => sum + item.openAmountCents, 0))}</strong>
+                  <small>{alerts.payablesDueSoon.length} vencida(s) ou a vencer</small>
+                </summary>
                 <div className="dashboard-alert-section__heading">
                   <div><span className="ui-eyebrow">Próximos pagamentos</span><h3>Contas a pagar</h3></div>
                   <Button onClick={() => { window.location.hash = "#/finance/payables"; }}>Ver financeiro</Button>
@@ -581,26 +588,32 @@ export function Dashboard({ organizations, legalEntities, locations, organizatio
                   ))}
                   {remainingPayables > 0 ? <button className="alert-list__more" onClick={() => { window.location.hash = "#/finance/payables"; }}>Mais {remainingPayables} conta(s) a pagar</button> : null}
                 </div>
-              </section>
+              </details>
             ) : null}
 
             {overdueChargePreview.length ? (
-              <section className="dashboard-alert-section">
+              <details className="dashboard-alert-section" open={!isWebSite()}>
+                <summary>
+                  <span>Cobranças vencidas</span>
+                  <strong>{formatCurrencyFromCents(alerts.overdueCharges.reduce((sum, item) => sum + item.openAmountCents, 0))}</strong>
+                  <small>{alerts.overdueCharges.length} em aberto</small>
+                </summary>
                 <div className="dashboard-alert-section__heading"><div><span className="ui-eyebrow">Recebimentos</span><h3>Cobranças vencidas</h3></div></div>
                 <div className="alert-list">
             {overdueChargePreview.map((item) => (
-              <button key={item.chargeId} className="alert-item" onClick={() => { window.location.hash = "#/charges"; }}>
+              <button key={item.chargeId} className="alert-item" onClick={() => { window.location.hash = `#/charges?tab=history&status=OVERDUE&search=${encodeURIComponent(item.partnerName)}`; }}>
                 <Badge tone="danger">Cobranca vencida</Badge>
                 <span>{item.partnerName} - {formatCurrencyFromCents(item.openAmountCents)} em aberto ha {item.daysOverdue} dia(s)</span>
               </button>
             ))}
-            {remainingOverdueCharges > 0 ? <button className="alert-list__more" onClick={() => { window.location.hash = "#/charges"; }}>Mais {remainingOverdueCharges} cobranças vencidas</button> : null}
+            {remainingOverdueCharges > 0 ? <button className="alert-list__more" onClick={() => { window.location.hash = "#/charges?tab=history&status=OVERDUE"; }}>Mais {remainingOverdueCharges} cobranças vencidas</button> : null}
                 </div>
-              </section>
+              </details>
             ) : null}
 
             {(alerts.partnersNearCreditLimit.length || alerts.loansDueForCollection.length) ? (
-              <section className="dashboard-alert-section">
+              <details className="dashboard-alert-section" open={!isWebSite()}>
+                <summary><span>Outros alertas</span><strong>{alerts.partnersNearCreditLimit.length + alerts.loansDueForCollection.length} para conferir</strong></summary>
                 <div className="dashboard-alert-section__heading"><div><span className="ui-eyebrow">Acompanhamento</span><h3>Outros alertas</h3></div></div>
                 <div className="alert-list">
             {alerts.partnersNearCreditLimit.map((item) => (
@@ -616,7 +629,7 @@ export function Dashboard({ organizations, legalEntities, locations, organizatio
               </button>
             ))}
                 </div>
-              </section>
+              </details>
             ) : null}
           </div>
         </Card>

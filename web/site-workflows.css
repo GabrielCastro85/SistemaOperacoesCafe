@@ -1,0 +1,382 @@
+html.site {
+  --workflow-tint: color-mix(in srgb, var(--site-action) 7%, var(--site-surface));
+  --workflow-active: color-mix(in srgb, var(--site-action) 35%, var(--site-line));
+}
+
+html.site .app-shell {
+  --workflow-tint: color-mix(in srgb, var(--site-action) 7%, var(--site-surface));
+  --workflow-active: color-mix(in srgb, var(--site-action) 35%, var(--site-line));
+}
+
+html.site :is(.work-tabs, .notes-workspaces .ui-tabs) {
+  display: flex;
+  align-items: stretch;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+html.site :is(.work-tabs, .notes-workspaces .ui-tabs) > button {
+  min-height: 42px;
+  padding: 6px 14px;
+  white-space: normal;
+}
+
+html.site :is(.work-tabs, .notes-workspaces .ui-tabs) > button.active {
+  background: var(--workflow-tint) !important;
+  box-shadow: inset 0 -2px var(--site-action);
+  color: var(--site-action) !important;
+}
+
+html.site .work-progress {
+  position: sticky;
+  z-index: 3;
+  top: 0;
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 5px 16px;
+  padding: 7px 10px;
+  border: 1px solid var(--site-line);
+  border-radius: var(--site-radius-sm);
+  background: var(--site-surface);
+  box-shadow: var(--site-shadow);
+}
+
+html.site.site-has-section-nav .work-progress { top: 44px; }
+
+html.site .work-progress ol {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+html.site .work-progress li > :is(button, span) {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 7px;
+  color: var(--site-muted);
+  border: 0 !important;
+  background: transparent;
+  border-radius: 6px;
+  font-size: 0.85rem;
+}
+
+html.site .work-progress li[data-state="complete"] > *,
+html.site .work-progress li[data-state="current"] > *,
+html.site .work-progress li > button:hover {
+  color: var(--site-action);
+}
+
+html.site .work-progress li[data-state="current"] > *,
+html.site .work-progress li > button:hover {
+  background: var(--workflow-tint);
+}
+
+html.site .work-progress li > * > span {
+  display: inline-grid;
+  place-items: center;
+  width: 21px;
+  height: 21px;
+  border-radius: 50%;
+  background: var(--site-surface-2);
+  font-weight: 700;
+}
+
+html.site .work-progress li[data-state="current"] > * > span {
+  background: var(--site-action);
+  color: white;
+}
+
+html.site .work-progress__summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px 12px;
+  margin: 0;
+  color: var(--site-muted);
+  font-size: 0.85rem;
+}
+
+html.site .work-progress__summary strong { color: var(--site-action); }
+html.site .work-anchor { scroll-margin-block-start: 115px; }
+html.site #charge-period-fields > .form-grid,
+html.site #purchase-period-fields > .form-grid { margin-top: 0; }
+
+html.site .web-charges-page .charge-period-cards {
+  margin-block: 0;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+}
+
+html.site .dashboard-page .dashboard-grid--hero > .ui-card {
+  min-height: 0;
+  padding: 10px 12px 12px !important;
+}
+
+html.site .dashboard-page .dashboard-grid--hero .kpi-icon {
+  width: 28px;
+  height: 28px;
+}
+
+html.site .dashboard-page .dashboard-grid--hero .kpi-icon svg {
+  width: 15px;
+  height: 15px;
+}
+
+html.site .dashboard-alerts-card { margin-top: 0; }
+html.site .dashboard-page .dashboard-workspace { margin-block-start: 0; }
+html.site .dashboard-alerts-card > .ui-card { padding: 12px !important; }
+html.site .dashboard-alerts-card > .ui-card > .ui-card__header { margin-bottom: 0; }
+
+html.site .warehouse-kpis {
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+}
+
+html.site .dashboard-alerts-card .dashboard-alert-sections {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 235px), 1fr));
+  align-items: start;
+  gap: 10px;
+}
+
+html.site .dashboard-alert-section {
+  min-width: 0;
+  padding: 0;
+  border: 1px solid var(--site-line);
+  border-radius: var(--site-radius-sm);
+  background: var(--site-surface-2);
+}
+
+html.site .dashboard-alert-section > summary {
+  position: relative;
+  display: grid;
+  gap: 4px;
+  align-content: start;
+  min-height: 78px;
+  padding: 9px 40px 9px 12px;
+  border-radius: inherit;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+html.site .dashboard-alert-section[open] { grid-column: 1 / -1; }
+html.site .dashboard-alert-section[open] > summary { background: var(--workflow-tint); }
+html.site .dashboard-alert-section > summary > span { font-size: 0.88rem; font-weight: 650; }
+html.site .dashboard-alert-section > summary strong { color: var(--site-action); font-size: 1.14rem; }
+html.site .dashboard-alert-section > summary small { color: var(--site-muted); }
+html.site .dashboard-alert-section > summary::after,
+html.site .warehouse-adjustment > summary::after {
+  position: absolute;
+  inset: 12px 12px auto auto;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: 1px solid var(--site-line);
+  border-radius: 50%;
+  content: "+";
+}
+
+html.site :is(.dashboard-alert-section, .warehouse-adjustment)[open] > summary::after { content: "−"; }
+html.site .dashboard-alert-section > .alert-list { margin: 0; padding: 12px; }
+html.site .dashboard-alert-section__heading { margin: 10px 12px 0; }
+html.site .dashboard-workspace > [data-site-card="grafico"] { order: 0; }
+html.site .dashboard-workspace > [data-site-card="status"] { order: 1; }
+html.site .dashboard-workspace > [data-site-card="sacas-periodo"] { order: 2; }
+
+html.site .warehouse-adjustment > summary {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  padding-right: 45px;
+  gap: 3px 14px;
+  cursor: pointer;
+}
+
+html.site .warehouse-adjustment { scroll-margin-block-start: 58px; }
+html.site .warehouse-balances td[data-label="Sacas"] strong {
+  color: var(--site-action);
+  font-size: 1.1rem;
+}
+
+html.site .finance-due-cards,
+html.site .xml-lot-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr));
+  gap: 10px;
+  margin: 0;
+}
+
+html.site .finance-due-cards > button,
+html.site .xml-lot-stats > div {
+  display: grid;
+  justify-items: start;
+  align-content: start;
+  gap: 5px;
+  min-width: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--site-line);
+  border-radius: var(--site-radius-sm);
+  background: var(--site-surface-2);
+  white-space: normal;
+  text-align: left;
+}
+
+html.site .finance-due-cards > button[aria-pressed="true"] {
+  border-color: var(--workflow-active);
+  background: var(--workflow-tint);
+}
+
+html.site .finance-due-cards strong,
+html.site .xml-lot-stats dd {
+  margin: 0;
+  color: var(--site-action);
+  overflow-wrap: anywhere;
+  font-weight: 700;
+  font-size: 1.16rem;
+}
+
+html.site .finance-due-cards [data-due="overdue"] strong,
+html.site .xml-lot-stats [data-state="danger"] dd { color: var(--site-danger); }
+html.site .xml-lot-stats [data-state="success"] dd { color: var(--site-success); }
+html.site .xml-lot-stats [data-state="warning"] dd { color: #80551a; }
+html.site .xml-lot-stats dt,
+html.site .finance-due-cards small { color: var(--site-muted); }
+
+html.site .notes-workspaces { border-bottom: 1px solid var(--site-line); }
+html.site .xml-workbench { padding: 0; margin-inline: 0; border: 0; min-inline-size: 0; }
+html.site .web-operations-page .xml-workbench[data-has-files="false"] { grid-template-columns: minmax(0, 1fr) !important; }
+html.site .xml-workbench[data-has-files="false"] > :is(.xml-file-preview, .xml-file-classification) { display: none; }
+html.site .xml-source-panel > div { margin: 0 10px 10px; }
+html.site .xml-activity {
+  margin: 8px 0 0;
+  padding: 8px 12px;
+  border-left: 3px solid var(--site-action);
+  background: var(--workflow-tint);
+  color: var(--site-action);
+}
+
+html.site .xml-lot-result {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  padding: clamp(12px, 1.7vw, 22px);
+  border: 1px solid var(--site-line);
+  border-radius: var(--site-radius);
+  background: var(--site-surface);
+  box-shadow: var(--site-shadow);
+}
+
+html.site .xml-result-actions h3 { margin: 5px 0 0; }
+html.site .xml-result-heading,
+html.site .xml-result-tools {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+html.site .xml-result-tools button { white-space: normal; }
+html.site .xml-result-actions .actions:empty { display: none; }
+html.site .xml-result-actions .actions { flex-wrap: wrap; }
+html.site .xml-result-actions .actions button { white-space: normal; }
+html.site .xml-result-table [data-xml-status] {
+  border-inline-start: 3px solid var(--workflow-active);
+}
+html.site .xml-result-table [data-xml-status="ERROR"] { border-inline-start-color: var(--site-danger); }
+html.site .xml-result-table [data-xml-status="PENDING_REVIEW"] { border-inline-start-color: #a9712b; }
+html.site .xml-result-table [data-xml-status="IMPORTED"] { border-inline-start-color: var(--site-success); }
+html.site .xml-queue-list .xml-queue-party { overflow-wrap: anywhere; }
+html.site .web-operations-page .xml-batch-table > .xml-batch-row > span,
+html.site .web-operations-page .xml-batch-table .xml-batch-row > span > :is(strong, small) {
+  white-space: normal !important;
+  text-overflow: clip;
+  overflow-wrap: anywhere;
+  -webkit-line-clamp: unset;
+}
+html.site .xml-queue-list > li:has(> button[aria-pressed="true"]) {
+  border-radius: var(--site-radius-sm);
+  background: var(--workflow-tint);
+}
+
+html.site .xml-preview-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+
+html.site .xml-preview-heading h3 { margin: 0; }
+html.site .xml-preview-heading > span { color: var(--site-muted); font-size: 0.83rem; }
+html.site .xml-preview-disclosure {
+  min-width: 0;
+  border: 1px solid var(--site-line);
+  border-radius: var(--site-radius-sm);
+  background: var(--site-surface-2);
+}
+html.site .xml-preview-disclosure[open] { background: var(--site-surface); }
+html.site .xml-preview-disclosure > summary {
+  padding: 10px 12px;
+  color: var(--site-action);
+  font-weight: 650;
+  cursor: pointer;
+}
+html.site .xml-preview-disclosure > :is(.xml-detail-card, .xml-notes-block) {
+  margin: 0;
+  border: 0;
+  border-top: 1px solid var(--site-line);
+  border-radius: 0 0 var(--site-radius-sm) var(--site-radius-sm);
+}
+
+@media (max-width: 720px) {
+  html.site .web-charges-page .charge-period-cards,
+  html.site .warehouse-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+}
+
+@media (max-width: 600px) {
+  html.site .work-progress { padding: 5px 7px; }
+  html.site .work-progress ol { gap: 0 3px; }
+  html.site .work-progress li > :is(button, span) { gap: 3px; padding-inline: 3px; font-size: 0.78rem; }
+  html.site .work-progress li > * > span { width: 17px; height: 17px; }
+  html.site .dashboard-alerts-card .dashboard-alert-sections,
+  html.site .finance-due-cards,
+  html.site .xml-lot-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  html.site .dashboard-alert-section > summary { padding: 9px 26px 9px 9px; min-height: 93px; }
+  html.site .dashboard-alert-section > summary strong { font-size: 0.98rem; }
+  html.site .dashboard-alert-section > summary::after { inset: 9px 6px auto auto; width: 16px; height: 16px; }
+  html.site .warehouse-balances .warehouse-table,
+  html.site .warehouse-balances .warehouse-table tbody { display: block; min-width: 0; }
+  html.site .warehouse-balances .warehouse-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  html.site .warehouse-balances .warehouse-table tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding: 8px;
+    border-bottom: 1px solid var(--site-line);
+  }
+  html.site .warehouse-balances .warehouse-table td {
+    display: block;
+    padding: 4px;
+    text-align: left;
+    overflow-wrap: anywhere;
+    border: 0;
+  }
+  html.site .warehouse-balances td:is(:first-child, :last-child) { grid-column: 1 / -1; }
+  html.site .warehouse-balances td[data-label]:not(:first-child)::before {
+    display: block;
+    content: attr(data-label);
+    font-size: 0.76rem;
+    color: var(--site-muted);
+  }
+}

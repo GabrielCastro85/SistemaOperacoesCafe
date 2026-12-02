@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { BootstrapData, WarehouseMovement, WarehouseSummary } from "../../../shared/types/domain";
 import { formatCnpj, formatDateOnlyBr } from "../../../shared/utils/format";
 import { Card, DateInput, PageHeader } from "../../design-system";
 import { requestTextInput } from "../../utils/dialogs";
+import { isWebSite } from "../../layouts/CompanySwitcher";
 
 const today = (): string => new Date().toISOString().slice(0, 10);
 const yearStart = (): string => `${new Date().getFullYear()}-01-01`;
@@ -30,6 +31,7 @@ export function WarehouseStockPage({ data }: { data: BootstrapData }): JSX.Eleme
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [messageKind, setMessageKind] = useState<"error" | "success">("error");
+  const adjustmentPanel = useRef<HTMLDetailsElement>(null);
   const [adjustment, setAdjustment] = useState({
     ownLegalEntityId: legalEntities[0]?.id ?? "", warehouseName: "", warehouseCnpj: "", productDescription: "",
     adjustmentMode: "SET_BALANCE" as "SET_BALANCE" | "ADD" | "REMOVE", unit: "SACK" as "SACK" | "KG",
@@ -121,8 +123,24 @@ export function WarehouseStockPage({ data }: { data: BootstrapData }): JSX.Eleme
         <Card><span>Precisam de conferência</span><strong>{summary.pendingReviewCount}</strong><small>Referência da remessa não identificada</small></Card>
       </div>
 
-      <section className="warehouse-panel warehouse-adjustment">
-        <div className="warehouse-panel__heading"><div><span>Correção auditável</span><h2>Ajustar estoque manualmente</h2></div><small>Não altera nem apaga as NF-e originais</small></div>
+      <section className="warehouse-panel warehouse-balances">
+        <div className="warehouse-panel__heading"><div><span>Posição atual</span><h2>Saldo por armazém</h2></div><small>1 saca = 60 kg</small></div>
+        <div className="warehouse-table-wrap">
+          <table className="warehouse-table"><thead><tr><th>Armazém</th><th>Empresa</th><th>Produto</th><th className="number">Kg</th><th className="number">Sacas</th><th>Ação</th></tr></thead>
+            <tbody>{summary.balances.length ? summary.balances.map((row) => <tr key={`${row.ownLegalEntityId}:${row.warehouseCnpj}:${row.productDescription}`}><td data-label="Armazém"><strong>{row.warehouseName}</strong><small>{row.warehouseCnpj ? formatCnpj(row.warehouseCnpj) : "CNPJ não informado"}</small></td><td data-label="Empresa">{row.ownLegalEntityName}</td><td data-label="Produto">{row.productDescription}</td><td data-label="Kg" className="number">{quantity(row.quantityKg)}</td><td data-label="Sacas" className="number"><strong>{quantity(row.quantitySacks)}</strong></td><td><button type="button" className="warehouse-review-button" onClick={() => {
+              setAdjustment((current) => ({ ...current, ownLegalEntityId: row.ownLegalEntityId, warehouseName: row.warehouseName, warehouseCnpj: row.warehouseCnpj ?? "", productDescription: row.productDescription, adjustmentMode: "SET_BALANCE", unit: "SACK", quantity: row.quantitySacks }));
+              if (adjustmentPanel.current) {
+                adjustmentPanel.current.open = true;
+                adjustmentPanel.current.querySelector("summary")?.focus({ preventScroll: true });
+                adjustmentPanel.current.scrollIntoView({ behavior: "smooth", block: "start" });
+              }
+            }}>Ajustar saldo</button></td></tr>) : <tr><td colSpan={6} className="empty">Nenhum saldo armazenado reconhecido.</td></tr>}</tbody>
+          </table>
+        </div>
+      </section>
+
+      <details className="warehouse-panel warehouse-adjustment" ref={adjustmentPanel} open={!isWebSite()}>
+        <summary className="warehouse-panel__heading"><strong>Ajustar estoque manualmente</strong><small>Correção do saldo com histórico</small></summary>
         <div className="warehouse-adjustment__form">
           <label><span>Empresa proprietária</span><select value={adjustment.ownLegalEntityId} onChange={(event) => setAdjustment({ ...adjustment, ownLegalEntityId: event.target.value })}>{legalEntities.map((entity) => <option key={entity.id} value={entity.id}>{entity.tradeName}</option>)}</select></label>
           <label><span>Armazém</span><input list="warehouse-adjustment-names" value={adjustment.warehouseName} onChange={(event) => setAdjustment({ ...adjustment, warehouseName: event.target.value })} placeholder="Nome do armazém" /><datalist id="warehouse-adjustment-names">{[...new Set([...summary.balances.map((row) => row.warehouseName), ...movements.map((row) => row.warehouseName)])].map((name) => <option key={name} value={name} />)}</datalist></label>
@@ -135,16 +153,7 @@ export function WarehouseStockPage({ data }: { data: BootstrapData }): JSX.Eleme
           <label className="warehouse-adjustment__reason"><span>Motivo obrigatório</span><input value={adjustment.reason} onChange={(event) => setAdjustment({ ...adjustment, reason: event.target.value })} placeholder="Ex.: conferência física do armazém" /></label>
           <button type="button" onClick={() => void createAdjustment()} disabled={loading || !adjustment.ownLegalEntityId || !adjustment.warehouseName.trim() || adjustment.warehouseCnpj.replace(/\D/g, "").length !== 14 || !adjustment.productDescription.trim() || !adjustment.quantity.trim() || adjustment.reason.trim().length < 3}>{loading ? "Registrando..." : "Registrar ajuste"}</button>
         </div>
-      </section>
-
-      <section className="warehouse-panel">
-        <div className="warehouse-panel__heading"><div><span>Posição atual</span><h2>Saldo por armazém</h2></div><small>1 saca = 60 kg</small></div>
-        <div className="warehouse-table-wrap">
-          <table className="warehouse-table"><thead><tr><th>Armazém</th><th>Empresa</th><th>Produto</th><th className="number">Kg</th><th className="number">Sacas</th><th>Ação</th></tr></thead>
-            <tbody>{summary.balances.length ? summary.balances.map((row) => <tr key={`${row.ownLegalEntityId}:${row.warehouseCnpj}:${row.productDescription}`}><td><strong>{row.warehouseName}</strong><small>{row.warehouseCnpj ? formatCnpj(row.warehouseCnpj) : "CNPJ não informado"}</small></td><td>{row.ownLegalEntityName}</td><td>{row.productDescription}</td><td className="number">{quantity(row.quantityKg)}</td><td className="number"><strong>{quantity(row.quantitySacks)}</strong></td><td><button type="button" className="warehouse-review-button" onClick={() => { setAdjustment({ ...adjustment, ownLegalEntityId: row.ownLegalEntityId, warehouseName: row.warehouseName, warehouseCnpj: row.warehouseCnpj ?? "", productDescription: row.productDescription, adjustmentMode: "SET_BALANCE", unit: "SACK", quantity: row.quantitySacks }); window.scrollTo({ top: 0, behavior: "smooth" }); }}>Ajustar saldo</button></td></tr>) : <tr><td colSpan={6} className="empty">Nenhum saldo armazenado reconhecido.</td></tr>}</tbody>
-          </table>
-        </div>
-      </section>
+      </details>
 
       <section className="warehouse-panel">
         <div className="warehouse-panel__heading"><div><span>Auditoria</span><h2>Movimentações reconhecidas</h2></div><small>{movements.length} item(ns) no filtro</small></div>

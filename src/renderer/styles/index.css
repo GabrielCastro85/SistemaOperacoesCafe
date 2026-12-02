@@ -7467,3 +7467,20 @@ html.site .content-section .cards.cards--six,
 .skipped-xml-notes .ui-table td { vertical-align: top; }
 .skipped-xml-notes .ui-table td:nth-child(3), .skipped-xml-notes .ui-table td:nth-child(4) { min-width: 200px; }
 .skipped-xml-notes .ui-table td:nth-child(1), .skipped-xml-notes .ui-table td:nth-child(2), .skipped-xml-notes .ui-table td:nth-child(5), .skipped-xml-notes .ui-table td:nth-child(6), .skipped-xml-notes .ui-table td:nth-child(7) { white-space: nowrap; }
+
+.assistant-consultation-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.assistant-consultation-result {
+  display: grid;
+  gap: 0.75rem;
+  margin-top: 1rem;
+}
+
+.assistant-closing-group {
+  border-top: 1px solid var(--color-border);
+  padding-top: 0.75rem;
+}

@@ -69,6 +69,21 @@ describe("recibo de pagamento de notas", () => {
     } finally { db.close(); }
   });
 
+  it("nota de entrada emitida pela propria empresa: vendedor e o destinatario", async () => {
+    const { repo, db, createNote } = await setup();
+    try {
+      const id = createNote("1408", "400", 528_000_00);
+      db.prepare("UPDATE fiscal_documents SET direction = 'INBOUND' WHERE id = ?").run(id);
+      const list = repo.listInvoiceReceiptInvoices({ ownLegalEntityId, mode: "BUYER" });
+      expect(list.map((item) => item.counterpartyName)).toEqual(["DLG COMERCIO DE CAFE LTDA"]);
+      const draft = repo.getInvoiceReceiptDraft({ ownLegalEntityId, fiscalDocumentIds: [id] });
+      expect(draft.problems).toEqual([]);
+      expect(draft.seller.name).toBe("DLG COMERCIO DE CAFE LTDA");
+      expect(draft.seller.isOwn).toBe(false);
+      expect(draft.buyer.isOwn).toBe(true);
+    } finally { db.close(); }
+  });
+
   it("avisa quando as notas sao de compradores diferentes", async () => {
     const { repo, db, createNote } = await setup();
     try {

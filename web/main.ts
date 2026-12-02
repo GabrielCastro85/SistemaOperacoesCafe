@@ -7,6 +7,7 @@ import "../electron/preload/index.ts";
 import "../src/renderer/App.tsx";
 import "./site-theme.css";
 import "./site-layout.css";
+import "./site-workflows.css";
 import { startSiteCommand } from "./siteCommand";
 import { startSiteEnhancer } from "./siteEnhancer";
 import { startSiteLayout } from "./siteLayout";
