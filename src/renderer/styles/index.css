@@ -7456,7 +7456,7 @@ html.site .content-section .cards.cards--six,
 .company-notes__card--total { border-left: 4px solid #3b2a1a; }
 .company-notes__table { overflow-x: auto; }
 .company-notes__table td { white-space: nowrap; }
-.company-notes__table td:nth-child(3) { white-space: normal; min-width: 200px; }
+.company-notes__table td:nth-child(4) { white-space: normal; min-width: 200px; }
 @media (max-width: 760px) { .company-notes__filters { grid-template-columns: 1fr; } }
 
 /* Notas marcadas para nao cadastrar (busca da Vulpe) */

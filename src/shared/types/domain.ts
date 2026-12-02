@@ -2067,6 +2067,8 @@ export interface CompanyPeriodNoteRow {
   documentNumber: string;
   series: string | null;
   issueDate: string;
+  // Quando a nota entrou no sistema (ISO em UTC).
+  importedAt: string | null;
   status: FiscalDocumentStatus;
   issuerName: string | null;
   recipientName: string | null;

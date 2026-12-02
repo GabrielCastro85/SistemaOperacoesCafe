@@ -2534,7 +2534,7 @@ export class AppRepository {
   // Villa/Grao das que foram para outras empresas (ex.: PRIME -> MASSIMO
   // ZANETE), com sacas, valor e interno/externo. Pode olhar so a empresa em
   // que se esta operando ou todas (Villa e Grao).
-  listCompanyPeriodNotes(input: { organizationId?: string | null; ownLegalEntityId?: string | null; search: string; periodStart: string; periodEnd: string }): CompanyPeriodNotesResult {
+  listCompanyPeriodNotes(input: { organizationId?: string | null; ownLegalEntityId?: string | null; search: string; periodStart: string; periodEnd: string; dateField?: "ISSUE" | "IMPORT" | null }): CompanyPeriodNotesResult {
     const search = String(input.search ?? "").trim();
     const searchDigits = this.onlyDigits(search);
     const searchName = this.normalizeName(search).trim();
@@ -2546,7 +2546,15 @@ export class AppRepository {
     // "so a empresa em que estou operando" ela entra junto, desde que seja do
     // mesmo grupo (Villa ou Grao).
     const thirdPartyEntityIds = new Set(this.listLegalEntities({ status: "all" }).filter((entity) => this.isThirdPartyLegalEntity(entity)).map((entity) => entity.id));
-    const operations = this.listOperations({ organizationId: input.organizationId ?? undefined, periodStart: input.periodStart, periodEnd: input.periodEnd, status: "all" })
+    // Periodo pela data de emissao da nota (padrao) ou pela data em que ela
+    // entrou no sistema (coletor, XML ou lancamento manual): nota emitida em
+    // 30/11 e importada em 01/12 aparece em "importadas em 01/12".
+    const byImportDate = input.dateField === "IMPORT";
+    const importedDocumentIds = byImportDate ? this.fiscalDocumentIdsCreatedBetween(input.periodStart, input.periodEnd) : null;
+    const operations = this.listOperations(byImportDate
+      ? { organizationId: input.organizationId ?? undefined, status: "all" }
+      : { organizationId: input.organizationId ?? undefined, periodStart: input.periodStart, periodEnd: input.periodEnd, status: "all" })
+      .filter((operation) => !importedDocumentIds || importedDocumentIds.has(operation.fiscalDocumentId))
       .filter((operation) => operation.status !== "CANCELED")
       .filter((operation) => !input.ownLegalEntityId || operation.ownLegalEntityId === input.ownLegalEntityId || thirdPartyEntityIds.has(operation.ownLegalEntityId));
     const byDocument = new Map<string, Operation[]>();
@@ -2595,13 +2603,13 @@ export class AppRepository {
       return ownLabels.get(id)!;
     };
 
-    type DocRow = { id: string; document_number: string | null; series: string | null; issue_date: string; status: string; total_amount_cents: number | null; access_key: string | null; fiscal_snapshot_json: string | null; partner_legal_entity_id: string | null; secondary_responsible_partner_id: string | null; own_legal_entity_id: string; organization_id: string };
+    type DocRow = { id: string; document_number: string | null; series: string | null; issue_date: string; status: string; total_amount_cents: number | null; access_key: string | null; fiscal_snapshot_json: string | null; partner_legal_entity_id: string | null; secondary_responsible_partner_id: string | null; own_legal_entity_id: string; organization_id: string; created_at: string | null };
     const documents: DocRow[] = [];
     for (let index = 0; index < ids.length; index += 500) {
       const chunk = ids.slice(index, index + 500);
       documents.push(...this.db.prepare(`
         SELECT d.id, d.document_number, d.series, d.issue_date, d.status, d.total_amount_cents, d.access_key, d.fiscal_snapshot_json,
-          d.partner_legal_entity_id, d.secondary_responsible_partner_id, d.own_legal_entity_id, d.organization_id
+          d.partner_legal_entity_id, d.secondary_responsible_partner_id, d.own_legal_entity_id, d.organization_id, d.created_at
         FROM fiscal_documents d WHERE d.id IN (${chunk.map(() => "?").join(",")}) AND d.status <> 'CANCELED'
       `).all(...chunk) as DocRow[]);
     }
@@ -2657,6 +2665,7 @@ export class AppRepository {
         series: document.series,
         issueDate: document.issue_date,
         status: document.status as FiscalDocumentStatus,
+        importedAt: document.created_at ?? null,
         issuerName: issuerDisplayName,
         recipientName,
         issuerLabel,
@@ -2691,6 +2700,16 @@ export class AppRepository {
   }
 
   getMonthlyOperationTotals(organizationId: string, year: number, ownLegalEntityId?: string | null): Array<{ month: number; sacksDecimal: string; amountCents: number; operationCount: number }> {
+  // Notas que entraram no sistema entre duas datas do calendario de Brasilia
+  // (UTC-3, sem horario de verao desde 2019). created_at fica em UTC, as vezes
+  // com "Z" e as vezes com "+00:00": compara so os 19 primeiros caracteres.
+  private fiscalDocumentIdsCreatedBetween(periodStart: string, periodEnd: string): Set<string> {
+    const utc = (date: string, hours: number): string => new Date(Date.parse(`${date}T00:00:00Z`) + hours * 3_600_000).toISOString().slice(0, 19);
+    const rows = this.db.prepare("SELECT id FROM fiscal_documents WHERE substr(created_at, 1, 19) >= ? AND substr(created_at, 1, 19) < ?")
+      .all(utc(periodStart, 3), utc(periodEnd, 27)) as Array<{ id: string }>;
+    return new Set(rows.map((row) => row.id));
+  }
+
     this.assertOrganizationWritable(organizationId);
     this.refreshOperationServiceRates({ organizationId, ownLegalEntityId: ownLegalEntityId ?? undefined, periodStart: `${year}-01-01`, periodEnd: `${year}-12-31` });
     const rows = this.withoutCanceledDocuments(this.listOperations({ organizationId, ownLegalEntityId: ownLegalEntityId ?? undefined, status: "CONFIRMED", periodStart: `${year}-01-01`, periodEnd: `${year}-12-31` }))

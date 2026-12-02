@@ -80,6 +80,21 @@ describe("Notas por fornecedor", () => {
     // Buscar a propria Villa nao traz nada: ela nunca e' fornecedora aqui.
     expect(repo.listCompanyPeriodNotes({ organizationId: villaId, search: "villa coffee", periodStart: "2026-11-01", periodEnd: "2026-11-30" }).rows).toEqual([]);
     expect(() => repo.listCompanyPeriodNotes({ organizationId: villaId, search: "pr", periodStart: "2026-11-20", periodEnd: "2026-11-20" })).toThrow(/3 letras/);
+
+    // Pela data de importacao (horario de Brasilia): a NF 500, emitida em 20/11,
+    // entrou em 01/12 as 21h30 (02/12 00:30 em UTC); a 502 entrou em 01/12 as
+    // 00h30 (01/12 03:30 UTC); a 501 entrou em 30/11 as 23h (02:00 UTC de 01/12).
+    const setCreated = (number: string, createdAt: string) => db.prepare("UPDATE fiscal_documents SET created_at = ? WHERE document_number = ?").run(createdAt, number);
+    setCreated("500", "2026-12-02T00:30:00.000Z");
+    setCreated("502", "2026-12-01T03:30:00.000+00:00");
+    setCreated("501", "2026-12-01T02:00:00.000Z");
+    const imported = repo.listCompanyPeriodNotes({ organizationId: null, ownLegalEntityId: null, search: "prime", periodStart: "2026-12-01", periodEnd: "2026-12-01", dateField: "IMPORT" });
+    expect(imported.rows.map((row) => [row.documentNumber, row.issueDate, row.importedAt])).toEqual([
+      ["500", "2026-11-20", "2026-12-02T00:30:00.000Z"],
+      ["502", "2026-11-20", "2026-12-01T03:30:00.000+00:00"]
+    ]);
+    // Pela emissao (padrao), 01/12 nao tem nota.
+    expect(repo.listCompanyPeriodNotes({ organizationId: null, ownLegalEntityId: null, search: "prime", periodStart: "2026-12-01", periodEnd: "2026-12-01" }).rows).toEqual([]);
     db.close();
   });
 });

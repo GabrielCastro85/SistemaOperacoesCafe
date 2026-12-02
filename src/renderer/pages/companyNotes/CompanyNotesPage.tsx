@@ -30,6 +30,14 @@ function sumRows(rows: CompanyPeriodNoteRow[]): CompanyPeriodNotesTotal {
   return { documents: rows.length, sacksDecimal: String(Math.round(sacks * 10000) / 10000), totalAmountCents: rows.reduce((sum, row) => sum + row.totalAmountCents, 0) };
 }
 
+// Data e hora em que a nota entrou no sistema, no horario de Brasilia.
+function formatImportedAt(value: string | null): string {
+  if (!value) return "-";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "-";
+  return date.toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
+}
+
 function csvCell(value: string | number): string {
   const text = String(value);
   return /[";\n]/.test(text) ? `"${text.replace(/"/g, "\"\"")}"` : text;
@@ -66,7 +74,7 @@ function NotesGroup({ title, rows, total, emptyLabel }: { title: string; rows: C
             <table className="ui-table" data-no-site-total>
               <thead>
                 <tr>
-                  <th>Data</th><th>NF</th><th>Emitente → Destinatário</th><th>Nossa empresa</th><th>Cliente/corretor</th><th>Operação</th><th>Tipo</th><th>Produto</th>
+                  <th>Emissão</th><th>Importada em</th><th>NF</th><th>Emitente → Destinatário</th><th>Nossa empresa</th><th>Cliente/corretor</th><th>Operação</th><th>Tipo</th><th>Produto</th>
                   <th className="align-right">Sacas</th><th className="align-right">Valor da nota</th>
                 </tr>
               </thead>
@@ -74,6 +82,7 @@ function NotesGroup({ title, rows, total, emptyLabel }: { title: string; rows: C
                 {rows.map((row) => (
                   <tr key={row.documentId}>
                     <td>{formatDateBr(row.issueDate)}</td>
+                    <td>{formatImportedAt(row.importedAt)}</td>
                     <td><strong>{row.documentNumber}</strong></td>
                     <td title={`${row.issuerName ?? "-"} → ${row.recipientName ?? "-"}`}>{row.issuerLabel ?? "-"} <span className="muted">→</span> {row.recipientLabel ?? "-"}</td>
                     <td>{row.ownEntityLabel}</td>
@@ -88,7 +97,7 @@ function NotesGroup({ title, rows, total, emptyLabel }: { title: string; rows: C
               </tbody>
               <tfoot>
                 <tr>
-                  <td colSpan={8}><strong>Total ({total.documents} nota(s))</strong></td>
+                  <td colSpan={9}><strong>Total ({total.documents} nota(s))</strong></td>
                   <td className="align-right"><strong>{formatSacks(total.sacksDecimal)}</strong></td>
                   <td className="align-right"><strong>{formatCurrencyFromCents(total.totalAmountCents)}</strong></td>
                 </tr>
@@ -111,6 +120,8 @@ export function CompanyNotesPage({ data }: { data: BootstrapData }): JSX.Element
   const [periodStart, setPeriodStart] = useState(() => query.get("inicio") ?? today);
   const [periodEnd, setPeriodEnd] = useState(() => query.get("fim") ?? today);
   const [scope, setScope] = useState<"CURRENT" | "ALL">("CURRENT");
+  // O periodo vale pela data de emissao da nota ou pela data em que ela foi importada.
+  const [dateField, setDateField] = useState<"ISSUE" | "IMPORT">(() => (query.get("data") === "importacao" ? "IMPORT" : "ISSUE"));
   const [result, setResult] = useState<CompanyPeriodNotesResult | null>(null);
   // Unidade do fornecedor (CNPJ emitente): "" = todas (ex.: PRIME COFFEE MG e SP).
   const [unitCnpj, setUnitCnpj] = useState("");
@@ -130,13 +141,14 @@ export function CompanyNotesPage({ data }: { data: BootstrapData }): JSX.Element
         ownLegalEntityId: scope === "CURRENT" ? ownLegalEntityId : null,
         search,
         periodStart,
-        periodEnd
+        periodEnd,
+        dateField
       });
       setResult(next);
       setUnitCnpj("");
       setScopeFilter("");
-      setSearchedLabel(`${search.trim()} · ${periodStart === periodEnd ? formatDateBr(periodStart) : `${formatDateBr(periodStart)} a ${formatDateBr(periodEnd)}`} · ${scope === "CURRENT" ? ownLegalEntity?.tradeName ?? "empresa atual" : "todas as empresas"}`);
-      if (!next.rows.length) setMessage("Nenhuma nota emitida por essa empresa no período.");
+      setSearchedLabel(`${search.trim()} · ${dateField === "IMPORT" ? "importadas em " : "emitidas em "}${periodStart === periodEnd ? formatDateBr(periodStart) : `${formatDateBr(periodStart)} a ${formatDateBr(periodEnd)}`} · ${scope === "CURRENT" ? ownLegalEntity?.tradeName ?? "empresa atual" : "todas as empresas"}`);
+      if (!next.rows.length) setMessage(dateField === "IMPORT" ? "Nenhuma nota dessa empresa foi importada no período." : "Nenhuma nota emitida por essa empresa no período.");
     } catch (error) {
       setResult(null);
       setMessage(errorText(error));
@@ -154,9 +166,9 @@ export function CompanyNotesPage({ data }: { data: BootstrapData }): JSX.Element
 
   function downloadCsv(): void {
     if (!visibleRows.length) return;
-    const header = ["Grupo", "Data", "NF", "Emitente", "CNPJ emitente", "Destinatario", "Nossa empresa", "Cliente/corretor", "Operacao", "Tipo", "Produto", "Sacas", "Valor da nota"];
+    const header = ["Grupo", "Emissao", "Importada em", "NF", "Emitente", "CNPJ emitente", "Destinatario", "Nossa empresa", "Cliente/corretor", "Operacao", "Tipo", "Produto", "Sacas", "Valor da nota"];
     const lines = [...visibleRows].sort((left, right) => Number(right.toOwnCompany) - Number(left.toOwnCompany)).map((row) => [
-      row.toOwnCompany ? "Destinatario Villa/Grao" : "Servico terceirizado", formatDateBr(row.issueDate), row.documentNumber, row.issuerLabel ?? row.issuerName ?? "", row.issuerCnpj ? formatCnpj(row.issuerCnpj) : "", row.recipientName ?? "", row.ownEntityLabel,
+      row.toOwnCompany ? "Destinatario Villa/Grao" : "Servico terceirizado", formatDateBr(row.issueDate), formatImportedAt(row.importedAt), row.documentNumber, row.issuerLabel ?? row.issuerName ?? "", row.issuerCnpj ? formatCnpj(row.issuerCnpj) : "", row.recipientName ?? "", row.ownEntityLabel,
       row.responsiblePartnerName ?? "", row.operationLabel, row.scopeLabel, row.productNames.join(", "), formatSacks(row.sacksDecimal),
       (row.totalAmountCents / 100).toFixed(2).replace(".", ",")
     ].map(csvCell).join(";"));
@@ -184,6 +196,11 @@ export function CompanyNotesPage({ data }: { data: BootstrapData }): JSX.Element
             <legend>Onde procurar</legend>
             <label><input type="radio" checked={scope === "CURRENT"} onChange={() => setScope("CURRENT")} /> Só {ownLegalEntity?.tradeName ?? "a empresa em que estou operando"}</label>
             <label><input type="radio" checked={scope === "ALL"} onChange={() => setScope("ALL")} /> Todas as empresas (Villa e Grão)</label>
+          </fieldset>
+          <fieldset className="company-notes__scope">
+            <legend>Período pela data de</legend>
+            <label><input type="radio" checked={dateField === "ISSUE"} onChange={() => setDateField("ISSUE")} /> Emissão da nota</label>
+            <label><input type="radio" checked={dateField === "IMPORT"} onChange={() => setDateField("IMPORT")} /> Importação no sistema</label>
           </fieldset>
           <button className="primary" type="submit" disabled={loading || !search.trim()}>{loading ? "Buscando..." : "Buscar notas"}</button>
         </form>
