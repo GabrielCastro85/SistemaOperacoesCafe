@@ -2700,7 +2700,6 @@ export class AppRepository {
     };
   }
 
-  getMonthlyOperationTotals(organizationId: string, year: number, ownLegalEntityId?: string | null): Array<{ month: number; sacksDecimal: string; amountCents: number; operationCount: number }> {
   // Notas que entraram no sistema entre duas datas do calendario de Brasilia
   // (UTC-3, sem horario de verao desde 2019). created_at fica em UTC, as vezes
   // com "Z" e as vezes com "+00:00": compara so os 19 primeiros caracteres.
@@ -2711,6 +2710,7 @@ export class AppRepository {
     return new Set(rows.map((row) => row.id));
   }
 
+  getMonthlyOperationTotals(organizationId: string, year: number, ownLegalEntityId?: string | null): Array<{ month: number; sacksDecimal: string; amountCents: number; operationCount: number }> {
     this.assertOrganizationWritable(organizationId);
     this.refreshOperationServiceRates({ organizationId, ownLegalEntityId: ownLegalEntityId ?? undefined, periodStart: `${year}-01-01`, periodEnd: `${year}-12-31` });
     const rows = this.withoutCanceledDocuments(this.listOperations({ organizationId, ownLegalEntityId: ownLegalEntityId ?? undefined, status: "CONFIRMED", periodStart: `${year}-01-01`, periodEnd: `${year}-12-31` }))
