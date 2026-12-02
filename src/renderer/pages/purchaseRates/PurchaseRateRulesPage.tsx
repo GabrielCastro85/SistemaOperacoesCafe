@@ -38,6 +38,7 @@ export function PurchaseRateRulesPage({ data }: { data: BootstrapData }): JSX.El
   const [counterpartyLegalEntities, setCounterpartyLegalEntities] = useState<BusinessPartnerLegalEntity[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
   const [rules, setRules] = useState<PurchaseRateRule[]>([]);
+  const [rulesLoaded, setRulesLoaded] = useState(false);
   const [search, setSearch] = useState("");
   const [scopeFilter, setScopeFilter] = useState("");
   const [modalMode, setModalMode] = useState<RateRuleModalMode>(null);
@@ -48,12 +49,15 @@ export function PurchaseRateRulesPage({ data }: { data: BootstrapData }): JSX.El
   const rulesListRef = useRef<HTMLDivElement | null>(null);
 
   const load = useCallback(async () => {
-    const supplierPartners = await window.operationsCafe.listBusinessPartners({ role: "SUPPLIER", status: "active" });
-    const allPartners = await window.operationsCafe.listBusinessPartners({ status: "active" });
-    const activeProducts = await window.operationsCafe.listProducts({ status: "active" });
-    const activeRules = await window.operationsCafe.listPurchaseRateRules({ organizationId, status: "active" });
-    const linkedLegalEntities = (await window.operationsCafe.listPartnerLegalEntitiesForPartners(allPartners.map((partner) => partner.id)).then((rows) => [rows])).flat();
-    const unlinkedLegalEntities = await window.operationsCafe.listUnlinkedPartnerLegalEntities(organizationId);
+    // Consultas independentes saem juntas; antes iam uma de cada vez e a lista demorava a aparecer.
+    const [supplierPartners, allPartners, activeProducts, activeRules, unlinkedLegalEntities] = await Promise.all([
+      window.operationsCafe.listBusinessPartners({ role: "SUPPLIER", status: "active" }),
+      window.operationsCafe.listBusinessPartners({ status: "active" }),
+      window.operationsCafe.listProducts({ status: "active" }),
+      window.operationsCafe.listPurchaseRateRules({ organizationId, status: "active" }),
+      window.operationsCafe.listUnlinkedPartnerLegalEntities(organizationId)
+    ]);
+    const linkedLegalEntities = await window.operationsCafe.listPartnerLegalEntitiesForPartners(allPartners.map((partner) => partner.id));
     const allCounterpartyLegalEntities = [...linkedLegalEntities, ...unlinkedLegalEntities]
       .filter((item) => item.isActive)
       .filter((item, index, items) => items.findIndex((candidate) => candidate.id === item.id) === index)
@@ -66,10 +70,15 @@ export function PurchaseRateRulesPage({ data }: { data: BootstrapData }): JSX.El
     setCounterpartyLegalEntities(allCounterpartyLegalEntities);
     setProducts(activeProducts);
     setRules(activeRules);
+    setRulesLoaded(true);
     setForm((current) => ({ ...current, partnerId: current.partnerId || supplierPartners[0]?.id || "" }));
   }, [organizationId]);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    void load()
+      .catch((errorValue: unknown) => setMessage(`Erro: ${errorValue instanceof Error ? errorValue.message : "falha ao carregar as regras de entrada."}`))
+      .finally(() => setRulesLoaded(true));
+  }, [load]);
 
   const filteredRules = rules.filter((rule) => {
     const haystack = `${supplierLabel(rule.businessPartnerId)} ${counterpartyLabel(rule.counterpartyPartnerLegalEntityId)} ${productLabel(rule.productId)} ${OPERATION_SCOPE_LABELS[rule.operationScope]}`.toLowerCase();
@@ -216,7 +225,7 @@ export function PurchaseRateRulesPage({ data }: { data: BootstrapData }): JSX.El
                 <span className="actions"><button onClick={() => openEditModal(item)}>Editar</button><button className="danger-action" onClick={() => void deleteRule(item)}>Excluir</button></span>
               </div>
             ))}
-            {filteredRules.length === 0 ? <div className="table-row"><span>Nenhuma regra de entrada encontrada.</span></div> : null}
+            {!rulesLoaded ? <div className="table-row" role="status"><span>Carregando regras…</span></div> : filteredRules.length === 0 ? <div className="table-row"><span>Nenhuma regra de entrada encontrada.</span></div> : null}
           </div>
         </AdminBlock>
       </div>

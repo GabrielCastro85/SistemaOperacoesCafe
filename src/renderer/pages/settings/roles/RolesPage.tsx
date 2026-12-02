@@ -15,7 +15,7 @@ export function RolesPage(): JSX.Element {
 
   return (
     <section className="content-section settings">
-      <PageHeader eyebrow="Configuracoes" title="Roles e permissoes" description="Matriz local deny-by-default aplicada aos IPCs do main process." />
+      <PageHeader eyebrow="Configurações" title="Perfis de acesso" description="O que cada perfil pode fazer no sistema. Uma permissão que não aparece no perfil fica bloqueada." />
       <div className="cards">
         {roles.map((role) => (
           <article className="card" key={role.id}>
@@ -27,7 +27,7 @@ export function RolesPage(): JSX.Element {
         ))}
       </div>
       <div className="table">
-        <div className="table-head permissions-grid"><span>Modulo</span><span>Permissao</span><span>Risco</span><span>Descricao</span></div>
+        <div className="table-head permissions-grid"><span>Módulo</span><span>Permissão</span><span>Risco</span><span>Descrição</span></div>
         {permissions.map((permission) => (
           <div key={permission.id} className="table-row permissions-grid">
             <span>{permission.module}</span>

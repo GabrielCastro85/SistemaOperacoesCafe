@@ -102,6 +102,7 @@ export function ConfirmationsPage({ data }: { data: BootstrapData }): JSX.Elemen
   const ownLegalEntityId = data.profile?.defaultLegalEntityId ?? data.legalEntities.find((item) => item.organizationId === organizationId)?.id ?? "";
   const [tab, setTab] = useState("Confirmacoes");
   const [confirmations, setConfirmations] = useState<DealConfirmation[]>([]);
+  const [confirmationsLoaded, setConfirmationsLoaded] = useState(false);
   const [detail, setDetail] = useState<DealConfirmationDetail | null>(null);
   const [previewBase64, setPreviewBase64] = useState<string | null>(null);
   const [summary, setSummary] = useState<DealConfirmationSummary | null>(null);
@@ -168,6 +169,7 @@ export function ConfirmationsPage({ data }: { data: BootstrapData }): JSX.Elemen
       window.operationsCafe.getDealConfirmationSummary({ organizationId, ownLegalEntityId: ownLegalEntityId || null, dateStart: null, dateEnd: null, sellerPartnerId: null, buyerPartnerId: null, productId: null, status: null, signatureStatus: null })
     ]);
     setConfirmations(dealList);
+    setConfirmationsLoaded(true);
     setPartners(partnerList);
     // Empresas vinculadas a um corretor + empresas ainda soltas (sem dono) --
     // a busca por empresa/CNPJ precisa achar as duas, ja que uma nota pode
@@ -837,7 +839,7 @@ export function ConfirmationsPage({ data }: { data: BootstrapData }): JSX.Elemen
                 <span className="actions"><button onClick={() => void openConfirmation(item.id)}>Abrir</button>{canDelete ? <button className="danger-action" onClick={() => void deleteDeal(item.id)}>Excluir</button> : null}</span>
               </div>;
             })}
-            {visibleConfirmations.length === 0 ? <EmptyState title="Nenhum fechamento encontrado" description="Ajuste os filtros de empresa ou período para consultar outros fechamentos." /> : null}
+            {!confirmationsLoaded ? <p className="muted" role="status">Carregando confirmações…</p> : visibleConfirmations.length === 0 ? <EmptyState title="Nenhum fechamento encontrado" description="Ajuste os filtros de empresa ou período para consultar outros fechamentos." /> : null}
           </div>
           {hiddenConfirmations > 0 ? (
             <div className="toolbar list-show-more">

@@ -19,7 +19,7 @@ export function BackupsPage(): JSX.Element {
       <PageHeader eyebrow="Seguranca local" title="Backups" description="Pacotes .cafebackup com banco, documentos, manifesto e hashes." />
       <div className="actions"><button className="primary" onClick={() => { window.location.hash = "#/settings/backups/new"; }}>Novo backup</button><button onClick={() => { window.location.hash = "#/settings/restore"; }}>Restaurar</button><button onClick={() => { window.location.hash = "#/settings/backups/settings"; }}>Configurar automatico</button></div>
       <div className="cards">
-        <article className="card"><span>Automatico</span><h3>{settings?.frequency ?? "..."}</h3><p>{settings?.automaticBackupEnabled ? "Ativo" : "Desativado"}</p></article>
+        <article className="card"><span>Automatico</span><h3>{settings ? ({ DISABLED: "Desativado", DAILY: "Diario", WEEKLY: "Semanal", MONTHLY: "Mensal" } as Record<string, string>)[settings.frequency] ?? settings.frequency : "..."}</h3><p>{settings?.automaticBackupEnabled ? "Ativo" : "Desativado"}</p></article>
         <article className="card"><span>Ultimo backup</span><h3>{backups[0]?.status ?? "Nenhum"}</h3><p>{backups[0]?.fileName ?? "Sem historico"}</p></article>
       </div>
       <div className="table">

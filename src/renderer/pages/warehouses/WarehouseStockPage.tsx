@@ -169,7 +169,7 @@ export function WarehouseStockPage({ data }: { data: BootstrapData }): JSX.Eleme
                 <td className="number"><strong>{row.movementType === "RETURN" ? "− " : "+ "}{quantity(String(Number(row.quantityKg) / 60))} sc</strong><small>{quantity(row.quantityKg)} kg</small></td>
                 <td><span className={`warehouse-status warehouse-status--${row.status.toLowerCase()}`}>{row.status === "ACTIVE" ? "Ativa" : row.status === "CANCELED" ? "Cancelada" : "Conferir"}</span>{row.status === "PENDING_REVIEW" ? <button type="button" className="warehouse-review-button" onClick={() => void reviewMovement(row)} disabled={loading}>Informar referência</button> : null}</td>
               </tr>
-            )) : <tr><td colSpan={7} className="empty">Nenhum movimento encontrado no período.</td></tr>}</tbody>
+            )) : <tr><td colSpan={7} className="empty" role={loading ? "status" : undefined}>{loading ? "Carregando movimentos…" : "Nenhum movimento encontrado no período."}</td></tr>}</tbody>
           </table>
         </div>
       </section>

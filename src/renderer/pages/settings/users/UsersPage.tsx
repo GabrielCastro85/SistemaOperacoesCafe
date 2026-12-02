@@ -3,6 +3,8 @@ import type { AppRole, AppUser, AuthSession } from "../../../../shared/types/dom
 import { PageHeader } from "../../../design-system";
 import { requestDecision } from "../../../utils/dialogs";
 
+const userStatusLabels: Record<AppUser["status"], string> = { ACTIVE: "Ativo", LOCKED: "Bloqueado", INACTIVE: "Inativo" };
+
 export function UsersPage(): JSX.Element {
   const [users, setUsers] = useState<AppUser[]>([]);
   const [roles, setRoles] = useState<AppRole[]>([]);
@@ -69,24 +71,24 @@ export function UsersPage(): JSX.Element {
 
   return (
     <section className="content-section settings">
-      <PageHeader eyebrow="Configuracoes" title="Usuarios" description="Cadastro local, bloqueio e atribuicao inicial de roles." />
+      <PageHeader eyebrow="Configurações" title="Usuários" description="Cadastro de quem acessa o sistema, bloqueio e perfil de acesso de cada usuário." />
       {isAdmin ? <div className="form-grid">
         <label>Nome<input value={form.displayName} onChange={(event) => setForm({ ...form, displayName: event.target.value })} /></label>
-        <label>Usuario<input value={form.username} onChange={(event) => setForm({ ...form, username: event.target.value })} /></label>
+        <label>Usuário<input value={form.username} onChange={(event) => setForm({ ...form, username: event.target.value })} /></label>
         <label>Email (opcional)<input value={form.email} onChange={(event) => setForm({ ...form, email: event.target.value })} /></label>
-        <label>Senha temporaria<input type="password" autoComplete="off" value={form.password} onChange={(event) => setForm({ ...form, password: event.target.value })} /></label>
-        <label>Role<select value={form.roleId} onChange={(event) => setForm({ ...form, roleId: event.target.value })}>{roles.map((role) => <option key={role.id} value={role.id}>{role.name}</option>)}</select></label>
-        <button className="primary" type="button" onClick={() => void create()}>Criar usuario</button>
-      </div> : <p className="muted">Todos os usuarios logados acessam o sistema completo. Somente o administrador cria ou altera usuarios.</p>}
+        <label>Senha temporária<input type="password" autoComplete="off" value={form.password} onChange={(event) => setForm({ ...form, password: event.target.value })} /></label>
+        <label>Perfil de acesso<select value={form.roleId} onChange={(event) => setForm({ ...form, roleId: event.target.value })}>{roles.map((role) => <option key={role.id} value={role.id}>{role.name}</option>)}</select></label>
+        <button className="primary" type="button" onClick={() => void create()}>Criar usuário</button>
+      </div> : <p className="muted">Todos os usuários logados acessam o sistema completo. Somente o administrador cria ou altera usuários.</p>}
       {message ? <p className="muted">{message}</p> : null}
       <div className="table">
-        <div className="table-head users-grid"><span>Nome</span><span>Usuario</span><span>Email</span><span>Status</span><span>Acoes</span></div>
+        <div className="table-head users-grid"><span>Nome</span><span>Usuário</span><span>E-mail</span><span>Status</span><span>Ações</span></div>
         {users.map((user) => (
           <div key={user.id} className="table-row users-grid">
             <span>{user.displayName}</span>
             <span>{user.username}</span>
             <span>{user.email ?? "-"}</span>
-            <span>{user.status}</span>
+            <span>{userStatusLabels[user.status] ?? user.status}</span>
             <span className="row-actions">
               {isAdmin ? user.status === "ACTIVE" ? <button onClick={() => void setStatus(user.id, "LOCKED")}>Bloquear</button> : <button onClick={() => void setStatus(user.id, "ACTIVE")}>Reativar</button> : null}
               {isAdmin ? <button className="danger-action" onClick={() => void setStatus(user.id, "INACTIVE")}>Inativar</button> : <span>-</span>}

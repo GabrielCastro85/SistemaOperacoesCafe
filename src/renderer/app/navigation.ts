@@ -64,7 +64,7 @@ export const navigationGroups: NavigationGroup[] = [
   {
     title: "Administração",
     items: [
-      { id: "users", label: "Usuarios", legacyMenu: "Usuarios", path: "/settings/users", icon: "◐" },
+      { id: "users", label: "Usuários", legacyMenu: "Usuarios", path: "/settings/users", icon: "◐" },
       { id: "roles", label: "Perfis de acesso", legacyMenu: "Roles", path: "/settings/roles", icon: "◎" },
       { id: "audit", label: "Auditoria", legacyMenu: "Auditoria", path: "/audit", icon: "▧" },
       { id: "backups", label: "Backups", legacyMenu: "Backups", path: "/settings/backups", icon: "▣" },
@@ -73,6 +73,14 @@ export const navigationGroups: NavigationGroup[] = [
     ]
   }
 ];
+
+// Telas que só fazem sentido no programa de computador (arquivos e banco locais).
+// No site elas ficam fora do menu, da busca de telas e da página de Configurações.
+const DESKTOP_ONLY_PATHS = ["/settings/backups", "/settings/restore", "/settings/integrity", "/settings/retention", "/settings/directories"];
+
+export function isDesktopOnlyPath(path: string): boolean {
+  return DESKTOP_ONLY_PATHS.some((prefix) => path === prefix || path.startsWith(`${prefix}/`));
+}
 
 export function routeIdFromLegacyMenu(menu: string): AppRouteId {
   return navigationGroups.flatMap((group) => group.items).find((item) => item.legacyMenu === menu)?.id ?? "dashboard";

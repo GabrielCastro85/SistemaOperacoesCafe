@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { AppVariant, AuthSession, Diagnostics, LegalEntity, Organization } from "../../shared/types/domain";
-import { navigationGroups, routeIdFromLegacyMenu } from "../app/navigation";
+import { isDesktopOnlyPath, navigationGroups, routeIdFromLegacyMenu } from "../app/navigation";
 import { buildUiTheme, themeToCssVariables } from "../design-system";
 import {
   AuditIcon,
@@ -130,7 +130,14 @@ export function AppLayout({
   const logoSrc = resolveOrganizationLogoSrc(organization, variant);
   const activeStateFlagSrc = stateFlagSrc(legalEntity?.state);
   const legalEntityLabel = legalEntity ? `${legalEntity.tradeName} - ${formatCnpj(legalEntity.cnpj)}` : "Nenhum CNPJ ativo";
-  const userLabel = session.permissions.includes("users.manage") ? "Administrador" : "Usuario";
+  const userLabel = session.permissions.includes("users.manage") ? "Administrador" : "Usuário";
+  const activeScreenLabel = navigationGroups.flatMap((group) => group.items).find((item) => item.id === activeRoute)?.label;
+
+  // No site, a aba do navegador e o histórico mostram o nome da tela aberta (antes todas se chamavam "Grãonex").
+  useEffect(() => {
+    if (!isWebSite()) return;
+    document.title = activeScreenLabel ? `${activeScreenLabel} · Grãonex` : "Grãonex";
+  }, [activeScreenLabel]);
 
   useEffect(() => {
     let active = true;
@@ -193,14 +200,14 @@ export function AppLayout({
           {collapsed ? "→" : "←"}
         </button>
         <nav className="app-sidebar__nav">
-          <button type="button" aria-label={showAdvanced ? "Ocultar administracao" : "Mostrar administracao"} title={showAdvanced ? "Ocultar administracao" : "Mostrar administracao"} aria-expanded={showAdvanced} onClick={() => setShowAdvanced((value) => !value)}>
+          <button type="button" aria-label={showAdvanced ? "Ocultar administração" : "Mostrar administração"} title={showAdvanced ? "Ocultar administração" : "Mostrar administração"} aria-expanded={showAdvanced} onClick={() => setShowAdvanced((value) => !value)}>
             <span className="nav-icon" aria-hidden="true"><UserAdminIcon /></span>
-            <span className="nav-label">{showAdvanced ? "Ocultar administracao" : "Mostrar administracao"}</span>
+            <span className="nav-label">{showAdvanced ? "Ocultar administração" : "Mostrar administração"}</span>
           </button>
           {navigationGroups.filter((group) => group.title !== "Administração" || showAdvanced || group.items.some((item) => item.id === activeRoute)).map((group) => (
             <section key={group.title}>
               <span className="nav-group-title">{group.title}</span>
-              {group.items.map((item) => (
+              {group.items.filter((item) => !(isWebSite() && isDesktopOnlyPath(item.path))).map((item) => (
                 <button
                   key={item.id}
                   className={activeRoute === item.id ? "active" : ""}

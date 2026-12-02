@@ -2,13 +2,13 @@
 // Ctrl+K. Lista todas as telas do menu do app (inclusive as de administracao,
 // mesmo com o grupo fechado) e abre a escolhida pelo endereco (#/rota).
 
-import { navigationGroups } from "../src/renderer/app/navigation";
+import { isDesktopOnlyPath, navigationGroups } from "../src/renderer/app/navigation";
 import { accentText } from "./siteText";
 
 interface Entry { label: string; group: string; path: string; search: string }
 
 const plain = (value: string): string => value.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
-const entries: Entry[] = navigationGroups.flatMap((group) => group.items.map((item) => ({
+const entries: Entry[] = navigationGroups.flatMap((group) => group.items.filter((item) => !isDesktopOnlyPath(item.path)).map((item) => ({
   label: accentText(item.label), group: accentText(group.title), path: item.path,
   search: plain(`${item.label} ${group.title} ${item.legacyMenu}`)
 })));

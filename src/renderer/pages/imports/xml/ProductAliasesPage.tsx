@@ -18,6 +18,7 @@ const productLabels: Record<Product["category"], string> = {
 export function ProductAliasesPage({ data }: { data: BootstrapData }): JSX.Element {
   const organizationId = data.profile?.defaultOrganizationId ?? data.organizations[0]?.id ?? "";
   const [aliases, setAliases] = useState<ProductAlias[]>([]);
+  const [aliasesLoaded, setAliasesLoaded] = useState(false);
   const [products, setProducts] = useState<Product[]>([]);
   const [sourceDescription, setSourceDescription] = useState("");
   const [productId, setProductId] = useState("");
@@ -34,6 +35,7 @@ export function ProductAliasesPage({ data }: { data: BootstrapData }): JSX.Eleme
       window.operationsCafe.listProducts({ organizationId, status: "active" })
     ]);
     setAliases(aliasList);
+    setAliasesLoaded(true);
     setProducts(productList);
     if (!productId && productList[0]) setProductId(productList[0].id);
   }, [organizationId, productId]);
@@ -121,7 +123,7 @@ export function ProductAliasesPage({ data }: { data: BootstrapData }): JSX.Eleme
       </Card>
       <Card title="Aliases cadastrados">
         {aliases.length === 0 ? (
-          <p className="muted">Nenhum alias cadastrado ainda.</p>
+          <p className="muted" role={aliasesLoaded ? undefined : "status"}>{aliasesLoaded ? "Nenhum alias cadastrado ainda." : "Carregando…"}</p>
         ) : (
           <div className="table">
             <div className="table-head document-grid">

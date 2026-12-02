@@ -37,7 +37,13 @@ const WORDS: Record<string, string> = {
   transferencia: "transferência", transferencias: "transferências", ultima: "última", ultimas: "últimas", ultimo: "último",
   ultimos: "últimos", unica: "única", unico: "único", usuario: "usuário", usuarios: "usuários", valida: "válida", valido: "válido",
   vigencia: "vigência", versao: "versão", voce: "você", ja: "já", tera: "terá", estao: "estão", entao: "então", alem: "além",
-  conteudos: "conteúdos", necessaria: "necessária", veiculo: "veículo", visao: "visão", padrao: "padrão", padroes: "padrões"
+  conteudos: "conteúdos", necessaria: "necessária", veiculo: "veículo", visao: "visão", padrao: "padrão", padroes: "padrões",
+  // Acrescentadas em 02/12/2026, achadas na revisão das telas.
+  variaveis: "variáveis", papeis: "papéis", modulo: "módulo", modulos: "módulos", permissao: "permissão", permissoes: "permissões",
+  numeracao: "numeração", numeracoes: "numerações", diretorios: "diretórios", diagnostico: "diagnóstico", organizacao: "organização",
+  organizacoes: "organizações", retencao: "retenção", seguranca: "segurança", elegivel: "elegível", elegiveis: "elegíveis",
+  temporaria: "temporária", atribuicao: "atribuição", frequencia: "frequência", diario: "diário", imutavel: "imutável",
+  orfaos: "órfãos", municipio: "município", municipios: "municípios", calendario: "calendário", conciliacao: "conciliação"
 };
 
 const PATTERN = new RegExp(`(?<![\\p{L}\\p{N}])(${Object.keys(WORDS).join("|")})(?![\\p{L}\\p{N}])`, "giu");

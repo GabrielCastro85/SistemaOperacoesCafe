@@ -2,14 +2,14 @@ import type { AccountPayable, CostCenter, ExpenseCategory, LegalEntity, Location
 import { formatCurrencyFromCents, formatDateOnlyBr } from "../../../../shared/utils/format";
 import { DataTable, StatusBadge } from "../../../design-system";
 
-export function PayablesTable({ payables, categories, legalEntities, locations, onOpen, onEdit, onConfirm, onPay, onCancel }: { payables: AccountPayable[]; categories: ExpenseCategory[]; costCenters?: CostCenter[]; legalEntities: LegalEntity[]; locations: Location[]; onOpen?: (id: string) => void; onEdit?: (id: string) => void; onConfirm?: (id: string) => void; onPay?: (id: string) => void; onCancel?: (id: string) => void }): JSX.Element {
+export function PayablesTable({ payables, categories, legalEntities, locations, loading = false, onOpen, onEdit, onConfirm, onPay, onCancel }: { payables: AccountPayable[]; categories: ExpenseCategory[]; costCenters?: CostCenter[]; legalEntities: LegalEntity[]; locations: Location[]; loading?: boolean; onOpen?: (id: string) => void; onEdit?: (id: string) => void; onConfirm?: (id: string) => void; onPay?: (id: string) => void; onCancel?: (id: string) => void }): JSX.Element {
   return (
     <div className="finance-payables-table">
       <DataTable
         rows={payables}
         responsiveCards
         getRowKey={(row) => row.id}
-        emptyLabel="Nenhuma conta em aberto."
+        emptyLabel={loading ? "Carregando contas…" : "Nenhuma conta em aberto."}
         columns={[
           { key: "due", header: "Vencimento", render: (row) => <span className="finance-date">{formatDateOnlyBr(row.dueDate)}</span> },
           { key: "account", header: "Conta", render: (row) => <div className="finance-table-detail"><strong>{row.description}</strong><small>{row.payeeNameSnapshot}</small></div> },

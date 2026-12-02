@@ -61,6 +61,9 @@ type BrokerRuleForm = typeof emptyBrokerRuleForm;
 
 export function PartnersPage({ data }: { data: BootstrapData; refresh?: () => Promise<BootstrapData> }): JSX.Element {
   const [items, setItems] = useState<BusinessPartner[]>([]);
+  // Até a primeira resposta, as listas mostram "Carregando…" em vez de "Nenhum… encontrado".
+  const [itemsLoaded, setItemsLoaded] = useState(false);
+  const [entitiesLoaded, setEntitiesLoaded] = useState(false);
   const [allPartners, setAllPartners] = useState<BusinessPartner[]>([]);
   const [selected, setSelected] = useState<BusinessPartner | null>(null);
   const [legalEntities, setLegalEntities] = useState<BusinessPartnerLegalEntity[]>([]);
@@ -102,6 +105,7 @@ export function PartnersPage({ data }: { data: BootstrapData; refresh?: () => Pr
   const loadPartnerList = useCallback(async () => {
     const searchedPartners = await window.operationsCafe.listBusinessPartners({ search, status: "active" });
     setItems(searchedPartners.filter((partner) => partner.roles.includes("CLIENT") || partner.roles.includes("SUPPLIER")));
+    setItemsLoaded(true);
   }, [search]);
   const loadAll = useCallback(async () => {
     const activePartners = await window.operationsCafe.listBusinessPartners({ status: "active" });
@@ -115,6 +119,7 @@ export function PartnersPage({ data }: { data: BootstrapData; refresh?: () => Pr
       organizationId ? window.operationsCafe.listUnlinkedPartnerLegalEntities(organizationId) : Promise.resolve([])
     ]);
     setAllLegalEntities([...linkedEntities, ...unlinkedEntities]);
+    setEntitiesLoaded(true);
   }, [organizationId]);
   const load = useCallback(async () => { await Promise.all([loadPartnerList(), loadAll()]); }, [loadPartnerList, loadAll]);
   useEffect(() => { void loadPartnerList(); }, [loadPartnerList]);
@@ -702,7 +707,7 @@ export function PartnersPage({ data }: { data: BootstrapData; refresh?: () => Pr
             <div className="table">
               <div className="table-head partner-grid"><span>Cliente/corretor</span><span>Papeis</span><span>Status</span><span>Atualizado</span><span>Acoes</span></div>
               {items.map((item) => <div key={item.id} className="table-row partner-grid"><span>{item.displayName}</span><span>{item.roles.map((role) => roleLabels[role]).join(", ")}</span><span>{item.isActive ? "Ativo" : "Inativo"}</span><span>{formatDateBr(item.updatedAt)}</span><span className="actions"><button onClick={() => void openEditModal(item)}>Editar</button><button className="danger-action" onClick={() => void deletePartner(item)}>Arquivar</button><button className="danger-action" onClick={() => void permanentlyDeletePartner(item)}>Excluir</button></span></div>)}
-              {items.length === 0 ? <div className="table-row"><span>Nenhum cliente/corretor/fornecedor encontrado.</span></div> : null}
+              {items.length === 0 ? <div className="table-row" role={itemsLoaded ? undefined : "status"}><span>{itemsLoaded ? "Nenhum cliente/corretor/fornecedor encontrado." : "Carregando clientes…"}</span></div> : null}
             </div>
           </div>
         </AdminBlock>
@@ -727,7 +732,7 @@ export function PartnersPage({ data }: { data: BootstrapData; refresh?: () => Pr
                   </div>
                 );
               })}
-              {companyItems.length === 0 ? <div className="table-row"><span>Nenhuma empresa encontrada.</span></div> : null}
+              {companyItems.length === 0 ? <div className="table-row" role={entitiesLoaded ? undefined : "status"}><span>{entitiesLoaded ? "Nenhuma empresa encontrada." : "Carregando empresas…"}</span></div> : null}
             </div>
           </div>
         </AdminBlock>

@@ -35,7 +35,7 @@ Modelo de entrada:
 ## Em andamento
 
 
-
+- **2026-12-02, Claude — revisão geral do site com skills:** pedido do Gabriel: "Olhe o site inteiro, todas as paginas, funções, botões, funcionalidades. Veja o que melhorar, o que pode ser adicionado, use a skill findskill pra isso e depois use a find skill novamente para fazer as mudanças. Pesquise por skills confiaveis e bem avaliadas." Primeiro lote de mudanças feito e testado (ver histórico de 2026-12-02, "revisão geral do site"). Dois lotes feitos e testados (ver histórico de 2026-12-02). Gabriel autorizou: "Commitar e publicar". Publicando: push para `codex/central-server-neon` e `master`, depois conferir o GitHub Pages e o site.
 
 - **2026-11-30, Codex — segunda revisão visual do GrãoBase:** Gabriel autorizou todas as propostas da revisão em produção e pediu atenção especial aos cards e às etapas de XML. Implementação das telas feita. Primeiro ensaio em dev com XML válido e inválido salvou 1 NF fictícia, exibiu 1 erro e reabriu a nota pelo histórico. Em validação final dos ajustes de responsividade, tema e estados do lote. Commit e publicação aguardam autorização.
 - **2026-11-23, Claude — modernização visual do Villa Coffee Operações (Fase 2 em andamento, não commitada):** pedido do Gabriel com 6 fases; ele aprovou o plano com ajustes e pediu parar após a Fase 2 para análise visual. Feito: menu lateral, cabeçalho compacto e faixa de cotações recolhível (site), em `index.css` (bloco final) e `web/`. Fase 3 (`OperationsPage.tsx`) em andamento: primeiro corte feito (funções puras movidas para `operationsFormatters.ts`). Pendente: análise visual da Fase 2 pelo Gabriel; o restante da extração (painéis e estados) segue em pequenos passos. Restrições do pedido: sem mudar regras de cálculo, XML, coletores, APIs, banco, autenticação.
@@ -125,6 +125,49 @@ Menu Visão geral > Comparativo, rota `/comparison`. Lógica em `electron/main/s
 - `npm run dist` gera **e publica** a versão no GitHub. Só execute quando o Gabriel pedir.
 
 ## Histórico (mais recente primeiro)
+
+### 2026-12-02 - Claude (revisão geral do site, segundo lote)
+- Pedido do Gabriel: "Sim, próximo lote" (as sugestões que ficaram do primeiro lote).
+- "Carregando…" em vez de "Nenhum… encontrado" enquanto a lista carrega:
+  - Clientes e empresas (as duas abas);
+  - Visão financeira (tabela de vencimentos; `PayablesTable` ganhou `loading`);
+  - Confirmações;
+  - Reconhecimento de produtos;
+  - Cafés armazenados;
+  - Auditoria.
+- Telas só do programa de computador ficam escondidas no site (menu, Ctrl+K e Configurações):
+  - quais: Backups, Restaurar, Integridade, Retenção, Diretórios;
+  - lista em `isDesktopOnlyPath` (`navigation.ts`); as rotas continuam existindo;
+  - Diagnóstico e Sobre continuam. "Perfil da instalação" já era escondido no site por uma regra de estilo antiga.
+- Acentos:
+  - 30 palavras novas no corretor do site (`web/siteText.ts`);
+  - acentos direto no código do menu (Usuários, Mostrar administração), de Configurações, Usuários, Perfis, Auditoria e do título de Relatórios.
+- "Cobranças vencidas" (R$ 1.997.815,32 em 80 cobranças, Villa MG): a regra soma o saldo das cobranças com status vencida.
+  - As 5 mais atrasadas têm 33 dias, então todas são do ciclo de outubro.
+  - Não parece erro de cálculo: provavelmente os pagamentos de outubro ainda não foram registrados no sistema. Falta o Gabriel confirmar.
+- Testado:
+  - tsc dos 4 projetos, eslint dos arquivos alterados, 419 testes e build do site passaram;
+  - na prévia local, com sessão real: menu sem Backups/Integridade, Configurações sem o grupo de segurança, título da aba por tela, "Carregando regras…" seguido das regras reais.
+- Não commitado nem publicado.
+
+### 2026-12-02 - Claude (revisão geral do site com skills)
+- Pedido do Gabriel: revisar o site inteiro usando a find-skills para achar skills confiáveis e bem avaliadas, e usá-la de novo para fazer as mudanças.
+- Skills instaladas (globais, em `~/.claude/skills`):
+  - revisão: `design-critique` (anthropics/knowledge-work-plugins) e `accessibility` (addyosmani/web-quality-skills), junto com `web-design-guidelines` (Vercel) e `ui-ux-pro-max`, que já estavam instaladas;
+  - implementação: `vercel-react-best-practices` (Vercel, 953 mil instalações).
+- Revisão: as 26 telas do menu foram abertas em produção (graobase.com.br), só para leitura, sem clicar em ações que gravam.
+- Feito (só no front, sem mudar regra de cálculo nem servidor):
+  - Regras por saca e Regras de entrada: as 6 consultas eram feitas uma após a outra, agora saem juntas (`Promise.all`). A lista mostra "Carregando regras…" em vez de "Nenhuma regra encontrada" enquanto carrega e mostra o erro se a consulta falhar.
+  - Resumo: os cartões mostram "…" enquanto carregam (antes mostravam 0). "Sacas vendidas" informa a empresa selecionada, porque os outros cartões somam todas as empresas. O gráfico mensal mostra "Carregando totais…" antes de dizer que não há operações.
+  - A aba do navegador mostra o nome da tela (ex.: "Cobranças · Grãonex"), só no site.
+  - Administração em português: status dos usuários (Ativo, Bloqueado, Inativo), "Perfil de acesso" no lugar de "Role", descrições de Perfis e Auditoria sem jargão técnico, resultado e ações comuns da auditoria traduzidos, frequência de backup traduzida.
+- Testado: tsc, 419 testes, eslint dos arquivos alterados e build do site passaram. Na prévia local: título da aba e mensagem de erro conferidos. Telas com dados não foram conferidas, porque a sessão local estava bloqueada.
+- Não commitado nem publicado.
+- Sugestões que ficaram de fora, para o Gabriel decidir:
+  - esconder no site as telas que só valem para o programa de computador (Backups, Integridade, Diagnóstico);
+  - mostrar "Carregando…" nas outras ~18 telas que dizem "Nenhum… encontrado" durante a carga;
+  - acentuar os textos no código (hoje o site corrige os acentos depois que a tela aparece);
+  - explicar o valor de "Cobranças vencidas" no Resumo (R$ 1,99 mi em 80 cobranças).
 
 ### 2026-12-02 - Claude (Notas e operações: uma aba só para recebidas e emitidas)
 - Pedido do Gabriel:

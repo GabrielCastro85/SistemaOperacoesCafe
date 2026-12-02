@@ -319,6 +319,7 @@ export function Dashboard({ organizations, legalEntities, locations, organizatio
   const [operationalIndicators, setOperationalIndicators] = useState<{ documents: number; pending: number; confirmed: number; operations: number; sacksDecimal: string; fiscalAmountCents: number; serviceAmountCents: number; allCompaniesServiceAmountCents: number } | null>(null);
   const [alerts, setAlerts] = useState<DashboardAlerts | null>(null);
   const [monthlyTotals, setMonthlyTotals] = useState<Array<{ month: number; sacksDecimal: string; amountCents: number; operationCount: number }>>([]);
+  const [monthlyTotalsLoaded, setMonthlyTotalsLoaded] = useState(false);
   const [chartYear, setChartYear] = useState(new Date().getFullYear());
   const [periodStart, setPeriodStart] = useState(() => currentMonthToDateRange().periodStart);
   const [periodEnd, setPeriodEnd] = useState(() => currentMonthToDateRange().periodEnd);
@@ -363,6 +364,7 @@ export function Dashboard({ organizations, legalEntities, locations, organizatio
     if (!organizationId) return;
     let canceled = false;
     setBillingSummary(null);
+    setOperationalIndicators(null);
     void loadDashboardSummary().catch(() => {
       if (!canceled) setBillingSummary(null);
     });
@@ -389,7 +391,10 @@ export function Dashboard({ organizations, legalEntities, locations, organizatio
 
   useEffect(() => {
     if (!organizationId) return;
-    void window.operationsCafe.getMonthlyOperationTotals({ organizationId, ownLegalEntityId, year: chartYear }).then(setMonthlyTotals);
+    setMonthlyTotalsLoaded(false);
+    void window.operationsCafe.getMonthlyOperationTotals({ organizationId, ownLegalEntityId, year: chartYear })
+      .then(setMonthlyTotals)
+      .finally(() => setMonthlyTotalsLoaded(true));
   }, [organizationId, ownLegalEntityId, chartYear]);
 
   useEffect(() => {
@@ -429,6 +434,10 @@ export function Dashboard({ organizations, legalEntities, locations, organizatio
   const totalReceivable = billingSummary?.openCents ?? 0;
   const totalServiceAmount = operationalIndicators?.allCompaniesServiceAmountCents ?? 0;
   const sacks = Number(operationalIndicators?.sacksDecimal ?? 0);
+  // Enquanto as consultas não voltam, os cartões mostram "…" em vez de zero (zero parecia resultado real).
+  const indicatorsLoading = operationalIndicators === null;
+  const billingLoading = billingSummary === null;
+  const selectedCompanyName = legalEntities.find((entity) => entity.id === ownLegalEntityId)?.tradeName ?? "Empresa selecionada";
   const maxMonthlyAmount = Math.max(1, ...monthlyTotals.map((item) => item.amountCents));
   const maxMonthlySacks = Math.max(1, ...monthlyTotals.map((item) => Number(item.sacksDecimal)));
   const monthBars = monthlyTotals.length ? monthlyTotals.map((item) => Math.round((item.amountCents / maxMonthlyAmount) * 100)) : Array.from({ length: 12 }, () => 0);
@@ -509,10 +518,10 @@ export function Dashboard({ organizations, legalEntities, locations, organizatio
         <DateInput label="Periodo - fim" value={periodEnd} onChange={(event) => setPeriodEnd(event.target.value)} />
       </FilterBar>
       <div className="dashboard-grid dashboard-grid--hero">
-        <Card><span className="kpi-icon"><SackIcon /></span><span>Sacas vendidas</span><strong>{sacks ? sacks.toLocaleString("pt-BR") : "0"}</strong><small>Volume das notas de venda lancadas</small></Card>
-        <Card><span className="kpi-icon"><CoinsIcon /></span><span>Valor total dos servicos</span><strong>{formatCurrencyFromCents(totalServiceAmount)}</strong><small>Todos os servicos do periodo · Todas as empresas · cobrados ou ainda em aberto</small></Card>
-        <Card><span className="kpi-icon"><WalletIcon /></span><span>A receber no periodo</span><strong>{formatCurrencyFromCents(totalReceivable)}</strong><small>Todas as empresas · {billingSummary?.unbilledOperations ?? 0} operacoes sem cobranca</small></Card>
-        <Card><span className="kpi-icon"><CheckCircleIcon /></span><span>Recebido das operações do período</span><strong>{formatCurrencyFromCents(billingSummary?.receivedForOperationsPeriodCents ?? 0)}</strong><small>Recebido nas datas selecionadas: {formatCurrencyFromCents(billingSummary?.cashReceivedCents ?? 0)} · Todas as empresas</small></Card>
+        <Card><span className="kpi-icon"><SackIcon /></span><span>Sacas vendidas</span><strong aria-busy={indicatorsLoading}>{indicatorsLoading ? "…" : sacks ? sacks.toLocaleString("pt-BR") : "0"}</strong><small>Volume das notas de venda lancadas · {selectedCompanyName}</small></Card>
+        <Card><span className="kpi-icon"><CoinsIcon /></span><span>Valor total dos servicos</span><strong aria-busy={indicatorsLoading}>{indicatorsLoading ? "…" : formatCurrencyFromCents(totalServiceAmount)}</strong><small>Todos os servicos do periodo · Todas as empresas · cobrados ou ainda em aberto</small></Card>
+        <Card><span className="kpi-icon"><WalletIcon /></span><span>A receber no periodo</span><strong aria-busy={billingLoading}>{billingLoading ? "…" : formatCurrencyFromCents(totalReceivable)}</strong><small>Todas as empresas · {billingLoading ? "…" : billingSummary?.unbilledOperations ?? 0} operacoes sem cobranca</small></Card>
+        <Card><span className="kpi-icon"><CheckCircleIcon /></span><span>Recebido das operações do período</span><strong aria-busy={billingLoading}>{billingLoading ? "…" : formatCurrencyFromCents(billingSummary?.receivedForOperationsPeriodCents ?? 0)}</strong><small>Recebido nas datas selecionadas: {billingLoading ? "…" : formatCurrencyFromCents(billingSummary?.cashReceivedCents ?? 0)} · Todas as empresas</small></Card>
       </div>
 
       {hasAlerts && alerts ? (
@@ -707,6 +716,8 @@ export function Dashboard({ organizations, legalEntities, locations, organizatio
               </div>
               <div className="chart-months"><span>Jan</span><span>Mar</span><span>Mai</span><span>Jul</span><span>Set</span><span>Nov</span></div>
             </>
+          ) : !monthlyTotalsLoaded ? (
+            <p className="muted" role="status">Carregando totais de {chartYear}…</p>
           ) : (
             <EmptyState title="Sem operacoes confirmadas" description={`Nenhuma operacao confirmada em ${chartYear} ainda.`} />
           )}
