@@ -51,8 +51,11 @@ function fixWord(original: string): string {
   return original[0] === original[0].toUpperCase() ? accented[0].toUpperCase() + accented.slice(1) : accented;
 }
 
+// "Carregando..." -> "Carregando…" (só três pontos colados ao fim de uma palavra).
+const ELLIPSIS = /(?<=[\p{L}\p{N})])\.\.\.(?!\.)/gu;
+
 export function accentText(value: string): string {
-  return value.replace(PATTERN, fixWord);
+  return value.replace(PATTERN, fixWord).replace(ELLIPSIS, "…");
 }
 
 function fixTextNode(node: Text): void {

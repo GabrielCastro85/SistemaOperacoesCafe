@@ -1357,3 +1357,14 @@ html.site .ui-button:disabled {
   color: #8f877a !important;
   box-shadow: none !important;
 }
+
+/* Números em tabelas e resumos com algarismos de mesma largura: valores,
+   sacas e datas ficam alinhados de uma linha para a outra. */
+html.site :is(td, th, .ui-card strong, .summary-card strong, [class*="summary"] strong, [class*="total"]) {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Títulos sem palavra solta na última linha. */
+html.site :is(h1, h2, h3) {
+  text-wrap: balance;
+}

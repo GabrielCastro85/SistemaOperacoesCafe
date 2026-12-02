@@ -34,7 +34,7 @@ function CentralConnectionField({ configured, password, onChange }: { configured
   }
   return (
     <>
-      <PasswordField label="Senha para autorizar este computador (somente no primeiro acesso)" value={password} onChange={onChange} />
+      <PasswordField label="Senha para autorizar este computador (somente no primeiro acesso)" value={password} onChange={onChange} autoComplete="off" />
       <small>Depois que um administrador autorizar este computador, todos os usuarios entram apenas com a propria senha.</small>
     </>
   );
@@ -56,12 +56,12 @@ function BrandLogoRow({ organization, variant }: { organization?: Organization |
   return (
     <div className="auth-brand-row">
       <img src="assets/branding/villa/logo.svg" alt="Villa Coffee" />
-      <img src="assets/branding/grao/logo.svg" alt="Grao e Grao" />
+      <img src="assets/branding/grao/logo.svg" alt="Grão & Grão" />
     </div>
   );
 }
 
-export function PasswordField({ label, value, onChange, autoFocus, onKeyDown }: { label: string; value: string; onChange: (value: string) => void; autoFocus?: boolean; onKeyDown?: (event: KeyboardEvent<HTMLInputElement>) => void }): JSX.Element {
+export function PasswordField({ label, value, onChange, autoFocus, onKeyDown, autoComplete = "current-password" }: { label: string; value: string; onChange: (value: string) => void; autoFocus?: boolean; onKeyDown?: (event: KeyboardEvent<HTMLInputElement>) => void; autoComplete?: string }): JSX.Element {
   const [visible, setVisible] = useState(false);
   const [capsLockOn, setCapsLockOn] = useState(false);
 
@@ -76,7 +76,8 @@ export function PasswordField({ label, value, onChange, autoFocus, onKeyDown }: 
         <input
           autoFocus={autoFocus}
           type={visible ? "text" : "password"}
-          autoComplete="off"
+          name="password"
+          autoComplete={autoComplete}
           value={value}
           onChange={(event) => onChange(event.target.value)}
           onKeyDown={(event) => { trackCapsLock(event); onKeyDown?.(event); }}
@@ -120,7 +121,7 @@ export function FirstAdminSetupPage({ onSession, organization, variant }: AuthPa
         <label>Nome<input value={displayName} onChange={(event) => setDisplayName(event.target.value)} /></label>
         <label>Usuario<input value={username} onChange={(event) => setUsername(event.target.value)} /></label>
         <label>Email (opcional)<input value={email} onChange={(event) => setEmail(event.target.value)} /></label>
-        <PasswordField label="Senha" value={password} onChange={setPassword} />
+        <PasswordField label="Senha" value={password} onChange={setPassword} autoComplete="new-password" />
         <CentralConnectionField configured={centralConfigured} password={centralPassword} onChange={setCentralPassword} />
         {error ? <div className="auth-error">{error}</div> : null}
         <button className="primary" type="button" onClick={() => void submit()}>Criar administrador</button>
@@ -135,32 +136,39 @@ export function LoginPage({ onSession, organization, variant }: AuthPageProps): 
   const [password, setPassword] = useState("");
   const [centralPassword, setCentralPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
 
   async function submit(): Promise<void> {
+    if (submitting) return;
     if (!username.trim() || !password) {
       setError("Informe o usuário e a senha.");
       return;
     }
+    setSubmitting(true);
     try {
       setError(null);
       onSession(await window.operationsCafe.authLogin({ username, password, centralPassword: centralPassword || undefined }));
     } catch (err) {
       setError(loginErrorMessage(err));
+    } finally {
+      setSubmitting(false);
     }
   }
 
+  // <form> faz o Enter funcionar nos dois campos, mostra "Ir" no teclado do
+  // celular e deixa o gerenciador de senhas oferecer salvar/preencher.
   return (
     <main className="auth-shell">
-      <section className="auth-panel">
+      <form className="auth-panel" noValidate onSubmit={(event) => { event.preventDefault(); void submit(); }}>
         <BrandLogoRow organization={organization} variant={variant} />
-        <span className="auth-eyebrow">Sistema de Operacoes de Cafe</span>
+        <span className="auth-eyebrow">Sistema de Operações de Café</span>
         <h1>Entrar</h1>
-        <label>Usuario<input autoFocus value={username} onChange={(event) => setUsername(event.target.value)} /></label>
-        <PasswordField label="Senha" value={password} onChange={setPassword} onKeyDown={(event) => { if (event.key === "Enter") void submit(); }} />
+        <label>Usuário<input autoFocus name="username" autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={username} onChange={(event) => setUsername(event.target.value)} /></label>
+        <PasswordField label="Senha" value={password} onChange={setPassword} />
         <CentralConnectionField configured={centralConfigured} password={centralPassword} onChange={setCentralPassword} />
-        {error ? <div className="auth-error">{error}</div> : null}
-        <button className="primary" type="button" onClick={() => void submit()}>Entrar</button>
-      </section>
+        {error ? <div className="auth-error" role="alert">{error}</div> : null}
+        <button className="primary" type="submit" disabled={submitting} aria-busy={submitting}>{submitting ? "Entrando…" : "Entrar"}</button>
+      </form>
     </main>
   );
 }
