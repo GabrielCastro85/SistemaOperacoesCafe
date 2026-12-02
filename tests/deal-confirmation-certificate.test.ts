@@ -69,6 +69,9 @@ describe("confirmacao assinada com certificado", () => {
     const texts = draw.mock.calls.map(([value]) => String(value));
     expect(texts).toContain("Assinado digitalmente por");
     expect(texts).toContain("VILLA COFFEE COMERCIO E EXP LTDA");
+    // Link clicavel para o validador oficial (ITI) dentro do carimbo.
+    expect(texts).toContain("Verifique em validar.iti.gov.br");
+    expect(pdfText).toMatch(/\/URI\s*\(https:\/\/validar\.iti\.gov\.br\/\)/);
     expect(issued.confirmation.status).toBe("ISSUED");
 
     // Certificado removido: a proxima emissao sai sem assinatura (empresa sem certificado).

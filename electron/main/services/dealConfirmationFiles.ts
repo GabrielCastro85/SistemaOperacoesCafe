@@ -1,5 +1,5 @@
 import ExcelJS from "exceljs";
-import { PDFDocument, PDFFont, PDFPage, StandardFonts, rgb } from "pdf-lib";
+import { PDFDocument, PDFFont, PDFPage, PDFString, StandardFonts, rgb } from "pdf-lib";
 import { createHash } from "node:crypto";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, extname, join } from "node:path";
@@ -200,14 +200,32 @@ function drawDigitalSignatureStamp(page: PDFPage, x: number, topY: number, width
   const boxX = x + 10;
   const boxWidth = width - 20;
   const boxTop = topY - 15;
-  const boxHeight = 12 + lines.length * 9;
+  const boxHeight = 12 + (lines.length + 1) * 9;
   page.drawRectangle({ x: boxX, y: boxTop - boxHeight, width: boxWidth, height: boxHeight, color: rgb(0.93, 0.97, 0.94), borderColor: green, borderWidth: 0.6 });
   lines.forEach((value, index) => {
     const usedFont = index === 1 ? bold : font;
     const size = index === 1 ? 6.6 : 6;
     page.drawText(truncate(value, usedFont, size, boxWidth - 12), { x: boxX + 6, y: boxTop - 10 - index * 9, size, font: usedFont, color: index === 0 ? green : rgb(0.12, 0.1, 0.08) });
   });
+  // Linha clicavel para o validador oficial do governo (ITI). Entra no PDF
+  // antes da assinatura, entao faz parte do conteudo assinado.
+  const linkText = truncate("Verifique em validar.iti.gov.br", font, 6, boxWidth - 12);
+  const linkY = boxTop - 10 - lines.length * 9;
+  const linkColor = rgb(0.06, 0.32, 0.6);
+  const linkWidth = font.widthOfTextAtSize(linkText, 6);
+  page.drawText(linkText, { x: boxX + 6, y: linkY, size: 6, font, color: linkColor });
+  page.drawLine({ start: { x: boxX + 6, y: linkY - 1 }, end: { x: boxX + 6 + linkWidth, y: linkY - 1 }, thickness: 0.4, color: linkColor });
+  const link = page.doc.context.obj({
+    Type: "Annot",
+    Subtype: "Link",
+    Rect: [boxX + 4, linkY - 3, boxX + 8 + linkWidth, linkY + 7],
+    Border: [0, 0, 0],
+    A: { Type: "Action", S: "URI", URI: PDFString.of(VALIDATOR_URL) }
+  });
+  page.node.addAnnot(page.doc.context.register(link));
 }
+
+const VALIDATOR_URL = "https://validar.iti.gov.br/";
 
 interface TextBoxOptions {
   font: PDFFont;
