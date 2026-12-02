@@ -20,6 +20,8 @@ import { useCentralDataRefresh } from "../../hooks/useCentralDataRefresh";
 interface SourceDocumentRow {
   document: FiscalDocument;
   sacks: string;
+  // Produtos dos itens da nota (ex.: Cafe Arabica, Cafe Conilon).
+  productNames: string[];
 }
 
 const MAX_NOTES_PER_CONFIRMATION = 6;
@@ -274,11 +276,15 @@ export function ConfirmationsPage({ data }: { data: BootstrapData }): JSX.Elemen
     const rows = await Promise.all(documents.map(async (document): Promise<SourceDocumentRow> => {
       const detailDoc = await window.operationsCafe.getFiscalDocument(document.id);
       const sacks = detailDoc.items.map((item) => item.sacksQuantity).filter((value): value is string => Boolean(value));
-      return { document, sacks: sacks.length ? sumDecimalTexts(sacks) : "0" };
+      // Produto cadastrado no item; sem cadastro, a descricao que veio no XML.
+      const productNames = [...new Set(detailDoc.items
+        .map((item) => (item.productId ? products.find((product) => product.id === item.productId)?.name : null) ?? item.description)
+        .filter((name): name is string => Boolean(name && name.trim())))];
+      return { document, sacks: sacks.length ? sumDecimalTexts(sacks) : "0", productNames };
     }));
     setSourceDocuments(rows);
     setSelectedDocumentIds({});
-  }, [organizationId, ownLegalEntityId, partnerLegalEntities, sourceClientId, sourceSearchMode, sourceLegalEntityId, sourceDateStart, sourceDateEnd, sourceDocumentNumberFilter]);
+  }, [organizationId, ownLegalEntityId, partnerLegalEntities, products, sourceClientId, sourceSearchMode, sourceLegalEntityId, sourceDateStart, sourceDateEnd, sourceDocumentNumberFilter]);
 
   useEffect(() => { void loadSourceDocuments(); }, [loadSourceDocuments]);
 
@@ -963,7 +969,7 @@ export function ConfirmationsPage({ data }: { data: BootstrapData }): JSX.Elemen
               )}
               {sourceDocuments.length ? (
                 <div className="table">
-                  <div className="table-head confirmation-source-grid"><span></span><span>NF</span><span>Empresa/Destinatario</span><span>Emissao</span><span>Sacas</span><span>Valor total</span></div>
+                  <div className="table-head confirmation-source-grid"><span></span><span>NF</span><span>Empresa/Destinatario</span><span>Produto</span><span>Emissao</span><span>Sacas</span><span>Valor total</span></div>
                   {sourceDocuments.map((row) => {
                     const company = partnerLegalEntities.find((entity) => entity.id === row.document.partnerLegalEntityId);
                     return (
@@ -991,6 +997,7 @@ export function ConfirmationsPage({ data }: { data: BootstrapData }): JSX.Elemen
                         </span>
                         <span>{row.document.documentNumber}</span>
                         <span>{company ? legalEntityDisplayName(company) : (fiscalDocumentCounterpartyNameFromSnapshot(row.document) ?? "Empresa nao vinculada")}</span>
+                        <span>{row.productNames.join(", ") || "-"}</span>
                         <span>{formatDateBr(row.document.issueDate)}</span>
                         <span>{row.sacks.replace(".", ",")}</span>
                         <span>{formatCurrencyFromCents(row.document.totalAmountCents)}</span>
