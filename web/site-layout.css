@@ -92,7 +92,7 @@ html.site .org-picker-panel {
   padding: 32px 34px !important;
   border: 1px solid var(--site-line) !important;
   border-radius: 20px !important;
-  background: #fff !important;
+  background: var(--site-surface) !important;
   box-shadow: 0 24px 60px rgb(28 26 23 / 10%) !important;
 }
 
@@ -107,7 +107,7 @@ html.site .org-picker-panel button.primary {
   min-height: 46px !important;
   border-color: var(--site-forest) !important;
   background: var(--site-forest) !important;
-  color: #fff !important;
+  color: var(--site-on-dark) !important;
   font-size: 1rem !important;
 }
 
@@ -278,7 +278,7 @@ html.site .dashboard-grid--hero > .ui-card[data-site-link]::after {
   content: "Ver detalhes →";
   display: block;
   margin-top: 8px;
-  color: var(--site-green, #1d6b3d);
+  color: var(--site-success);
   font-size: 0.78rem;
   font-weight: 700;
   opacity: 0;
@@ -384,7 +384,7 @@ html.site .sub-tabs > button {
 }
 
 html.site .sub-tabs > button.active {
-  background: var(--site-ink, #1c1a17) !important;
+  background: var(--site-ink) !important;
   color: var(--site-paper) !important;
 }
 
@@ -460,7 +460,7 @@ html.site .sub-tabs > button.active {
     margin-top: 4px;
     border-top: 1px solid var(--site-line) !important;
     border-radius: 0 0 var(--site-radius-sm) var(--site-radius-sm) !important;
-    color: #9b2c2c !important;
+    color: var(--site-danger) !important;
   }
 }
 
@@ -1175,8 +1175,8 @@ html.site .site-ticker {
   position: relative;
   overflow: hidden;
   border-bottom: 1px solid color-mix(in srgb, var(--brand-secondary, #d4a875) 22%, transparent);
-  background: var(--site-brand, #1c1a17);
-  color: #f4efe6;
+  background: var(--site-brand);
+  color: var(--site-cream);
   font-size: 12px;
   line-height: 1;
   height: 30px;
@@ -1198,7 +1198,7 @@ html.site .site-ticker__toggle {
   padding: 0 10px;
   border: 0;
   border-left: 1px solid color-mix(in srgb, var(--brand-secondary, #d4a875) 22%, transparent);
-  background: var(--site-brand, #1c1a17);
+  background: var(--site-brand);
   color: var(--brand-secondary, #d4a875);
   font: inherit;
   font-size: 11px;
@@ -1228,7 +1228,7 @@ html.site .site-ticker__item {
 }
 
 html.site .site-ticker__label {
-  color: #c9b48c;
+  color: var(--site-label-on-dark);
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.06em;
@@ -1238,9 +1238,9 @@ html.site .site-ticker__label {
 html.site .site-ticker__value { font-weight: 700; font-variant-numeric: tabular-nums; }
 
 html.site .site-ticker__change { font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; }
-html.site .site-ticker__change--up { color: #4fd18b; }
-html.site .site-ticker__change--down { color: #ff7b72; }
-html.site .site-ticker__change--flat { color: #b8b0a2; }
+html.site .site-ticker__change--up { color: var(--site-up-on-dark); }
+html.site .site-ticker__change--down { color: var(--site-down-on-dark); }
+html.site .site-ticker__change--flat { color: var(--site-flat-on-dark); }
 
 @keyframes site-ticker-scroll {
   from { transform: translateX(0); }
@@ -1282,10 +1282,10 @@ html.site .site-empty {
   gap: 8px;
   margin: 6px 0;
   padding: 26px 18px;
-  border: 1px dashed color-mix(in srgb, var(--site-gold, #b8863b) 46%, var(--site-line, #e3ddd2));
+  border: 1px dashed color-mix(in srgb, var(--site-gold) 46%, var(--site-line));
   border-radius: 12px;
-  background: color-mix(in srgb, var(--site-gold, #b8863b) 7%, #fff);
-  color: var(--site-ink-2, #4a453e);
+  background: color-mix(in srgb, var(--site-gold) 7%, var(--site-surface));
+  color: var(--site-ink-2);
   font-size: 14px;
   font-weight: 500;
   text-align: center;
@@ -1297,7 +1297,7 @@ html.site .site-empty::before {
   width: 34px;
   height: 34px;
   border-radius: 50%;
-  background: color-mix(in srgb, var(--site-gold, #b8863b) 16%, #fff) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a07432' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 13h4l2 3h4l2-3h4'/%3E%3Cpath d='M5.5 6h13L20 13v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-5z'/%3E%3C/svg%3E") center / 18px no-repeat;
+  background: color-mix(in srgb, var(--site-gold) 16%, var(--site-surface)) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a07432' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 13h4l2 3h4l2-3h4'/%3E%3Cpath d='M5.5 6h13L20 13v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-5z'/%3E%3C/svg%3E") center / 18px no-repeat;
 }
 
 /* Linha de tabela que so tem o aviso: sem as cores/bordas de linha. */
@@ -1319,7 +1319,7 @@ html.site td.site-empty {
   padding: 16px 18px !important;
   border: 0 !important;
   border-radius: 0;
-  background: color-mix(in srgb, var(--site-gold, #b8863b) 6%, #fff) !important;
+  background: color-mix(in srgb, var(--site-gold) 6%, var(--site-surface)) !important;
 }
 
 html.site td.site-empty::before {
@@ -1403,7 +1403,7 @@ html.site .dashboard-page .dashboard-grid--hero > .ui-card {
   padding: 14px;
   gap: 6px;
   background: linear-gradient(135deg, var(--dashboard-panel-deep), var(--dashboard-panel)) !important;
-  color: #fcfaf3;
+  color: var(--site-paper);
   border: 1px solid color-mix(in srgb, var(--dashboard-highlight) 23%, var(--dashboard-panel)) !important;
   border-radius: 12px;
   box-shadow: none !important;
@@ -1422,7 +1422,7 @@ html.site .dashboard-page .dashboard-grid--hero > .ui-card > strong {
 }
 
 html.site .dashboard-page .dashboard-grid--hero > .ui-card > small {
-  color: #eeeae2;
+  color: var(--site-cream);
   line-height: 1.35;
 }
 
@@ -1592,7 +1592,7 @@ html.site .ui-table-wrap--responsive-cards {
   }
 
   html.site .ui-table-wrap--responsive-cards tfoot.site-table-total {
-    background: color-mix(in srgb, var(--site-gold) 10%, #fff);
+    background: color-mix(in srgb, var(--site-gold) 10%, var(--site-surface));
   }
 
   html.site .ui-table-wrap--responsive-cards tfoot.site-table-total td {
@@ -1951,7 +1951,7 @@ html.site .skip-link {
   padding: 10px 14px;
   border-radius: 10px;
   background: var(--site-forest);
-  color: #fff;
+  color: var(--site-on-dark);
   font-weight: 700;
   text-decoration: none;
   transform: translateY(-200%);
