@@ -74,6 +74,25 @@ html.site .app-sidebar {
   box-shadow: none;
 }
 
+/* A coluna do menu crescia até o botão "Ir para… Ctrl K" e passava da largura
+   do menu (254px num menu de 238px): o fim do nome da empresa e metade do
+   botão de recolher ficavam cortados. */
+html.site .app-sidebar {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* O menu do app tem 4 blocos (marca, recolher, telas, rodapé), mas o site
+   acrescenta o "Ir para…" e ficam 5. Com as linhas pensadas para 4, o botão de
+   recolher caía numa linha de altura zero e a lista de telas o cobria (com o
+   menu recolhido, não dava para expandir). No celular o botão some e voltam a
+   ser 4 blocos, por isso a regra vale só em telas largas. */
+@media (min-width: 961px) {
+  html.site .app-sidebar,
+  html.site .professional-shell.is-collapsed .app-sidebar {
+    grid-template-rows: auto auto auto minmax(0, 1fr) auto;
+  }
+}
+
 html.site .app-sidebar__brand {
   padding-bottom: 14px;
   border-bottom: 1px solid rgb(255 255 255 / 10%);

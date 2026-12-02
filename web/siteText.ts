@@ -43,7 +43,19 @@ const WORDS: Record<string, string> = {
   numeracao: "numeração", numeracoes: "numerações", diretorios: "diretórios", diagnostico: "diagnóstico", organizacao: "organização",
   organizacoes: "organizações", retencao: "retenção", seguranca: "segurança", elegivel: "elegível", elegiveis: "elegíveis",
   temporaria: "temporária", atribuicao: "atribuição", frequencia: "frequência", diario: "diário", imutavel: "imutável",
-  orfaos: "órfãos", municipio: "município", municipios: "municípios", calendario: "calendário", conciliacao: "conciliação"
+  orfaos: "órfãos", municipio: "município", municipios: "municípios", calendario: "calendário", conciliacao: "conciliação",
+  // Terceiro grupo (02/12/2026): palavras sem acento achadas nos textos das telas.
+  instalacao: "instalação", condicao: "condição", condicoes: "condições", devolucao: "devolução", restauracao: "restauração",
+  alteracoes: "alterações", verificacao: "verificação", verificacoes: "verificações", primaria: "primária", secundaria: "secundária",
+  irreversivel: "irreversível", inscricao: "inscrição", distribuicao: "distribuição", validacao: "validação", tecnicas: "técnicas",
+  sequencia: "sequência", indisponivel: "indisponível", historicas: "históricas", geracao: "geração", executavel: "executável",
+  diretorio: "diretório", arabica: "arábica", agencia: "agência", visiveis: "visíveis", vigencias: "vigências", versoes: "versões",
+  varios: "vários", variavel: "variável", unitario: "unitário", temporario: "temporário", sessao: "sessão", sensiveis: "sensíveis",
+  salarios: "salários", reversao: "reversão", restricoes: "restrições", repeticoes: "repetições", remocao: "remoção",
+  recuperacao: "recuperação", politica: "política", periodicas: "periódicas", inicializacao: "inicialização", imovel: "imóvel",
+  formulario: "formulário", fisico: "físico", fisicos: "físicos", fisicas: "físicas", escritorio: "escritório", divisao: "divisão",
+  criacao: "criação", conversao: "conversão", composicao: "composição", compensacao: "compensação", automaticos: "automáticos",
+  arbitrario: "arbitrário", alocacao: "alocação", recorrencia: "recorrência", recorrencias: "recorrências"
 };
 
 const PATTERN = new RegExp(`(?<![\\p{L}\\p{N}])(${Object.keys(WORDS).join("|")})(?![\\p{L}\\p{N}])`, "giu");

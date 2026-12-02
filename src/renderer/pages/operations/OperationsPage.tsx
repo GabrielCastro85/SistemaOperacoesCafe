@@ -58,6 +58,7 @@ export function OperationsPage({ data }: { data: BootstrapData }): JSX.Element {
   const [partnerLegalEntities, setPartnerLegalEntities] = useState<BusinessPartnerLegalEntity[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
   const [documents, setDocuments] = useState<FiscalDocument[]>([]);
+  const [documentsLoaded, setDocumentsLoaded] = useState(false);
   const [documentSearch, setDocumentSearch] = useState(() => new URLSearchParams(window.location.hash.split("?")[1]).get("nota") ?? "");
   const [showCanceledDocuments, setShowCanceledDocuments] = useState(false);
   const [documentLimit, setDocumentLimit] = useState(20);
@@ -312,12 +313,13 @@ export function OperationsPage({ data }: { data: BootstrapData }): JSX.Element {
     setProducts(activeProducts);
     setProductId((current) => current || activeProducts[0]?.id || "");
     setDocuments(fiscalDocuments);
+    setDocumentsLoaded(true);
     setDocumentServiceInfo(serviceSummaries);
     setImportHistory(importJobs);
     setXmlHistory(xmlJobs.filter((job) => !xmlImportIsVisuallyDeleted(job)));
   }, [organizationId, ownLegalEntityId, operationType]);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => { void load().finally(() => setDocumentsLoaded(true)); }, [load]);
 
   // Recebe notas e alteracoes feitas em outro computador sem desmontar a
   // tela nem limpar a aba, a pesquisa ou um formulario em andamento.
@@ -1387,7 +1389,7 @@ export function OperationsPage({ data }: { data: BootstrapData }): JSX.Element {
           onOpen={(documentId) => { window.operationsCafe.getFiscalDocument(documentId).then((opened) => { setDetail(opened); scrollTo(manualDetailRef); }); }}
           onDelete={(doc) => { void deleteDocument(doc); }}
         >
-        {sortedDocuments.length === 0 ? (
+        {!documentsLoaded ? <p className="muted" role="status">Carregando notas…</p> : sortedDocuments.length === 0 ? (
           <EmptyState
             title="Nenhuma nota encontrada"
             description={documentSearch ? "Tente pesquisar por outro numero, cliente, empresa ou CNPJ." : canceledDocumentsCount > 0 && !showCanceledDocuments ? "Nao ha notas ativas nesta lista. Use 'Ver canceladas' para consultar o historico." : "Nenhuma nota cadastrada para este CNPJ."}

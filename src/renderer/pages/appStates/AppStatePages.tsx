@@ -524,7 +524,7 @@ export function Dashboard({ organizations, legalEntities, locations, organizatio
           <div className="actions"><Button onClick={() => { setDashboardError(null); void loadDashboardSummary().catch((error: unknown) => setDashboardError(error instanceof Error ? error.message : "falha inesperada")); }}>Tentar de novo</Button></div>
         </div>
       ) : null}
-      <FilterBar activeCount={[periodStart, periodEnd].filter(Boolean).length} onClear={() => { const defaults = currentMonthToDateRange(); setPeriodStart(defaults.periodStart); setPeriodEnd(defaults.periodEnd); }}>
+      <FilterBar activeCount={[periodStart !== currentMonthToDateRange().periodStart, periodEnd !== currentMonthToDateRange().periodEnd].filter(Boolean).length} onClear={() => { const defaults = currentMonthToDateRange(); setPeriodStart(defaults.periodStart); setPeriodEnd(defaults.periodEnd); }}>
         <DateInput label="Periodo - inicio" value={periodStart} onChange={(event) => setPeriodStart(event.target.value)} />
         <DateInput label="Periodo - fim" value={periodEnd} onChange={(event) => setPeriodEnd(event.target.value)} />
       </FilterBar>

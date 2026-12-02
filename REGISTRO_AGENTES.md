@@ -34,6 +34,8 @@ Modelo de entrada:
 
 ## Em andamento
 
+- **2026-12-02, Claude — revisão do site, quarto lote:** Gabriel pediu "Pode fazer o próximo lote de melhorias". Plano: acentos nos cabeçalhos e colunas das telas, contador de filtros do Resumo, nome da empresa cortado no menu, carregando em Cobranças e Notas. Gabriel autorizou "Commitar e publicar"; publicando (push para codex e master).
+
 
 
 
@@ -128,6 +130,24 @@ Menu Visão geral > Comparativo, rota `/comparison`. Lógica em `electron/main/s
 - `npm run dist` gera **e publica** a versão no GitHub. Só execute quando o Gabriel pedir.
 
 ## Histórico (mais recente primeiro)
+
+### 2026-12-02 - Claude (revisão do site, quarto lote)
+- Pedido do Gabriel: "Pode fazer o próximo lote de melhorias".
+- Acentos:
+  - `web/siteText.ts` diz que corrigir os textos no código pode quebrar textos usados como chave, por isso o site acentua na tela.
+  - Em vez de mexer no código, procurei nos textos das telas as palavras sem acento que o corretor não conhecia e acrescentei 59 (instalação, devolução, sequência, agência, arábica, recorrência etc.).
+- Contador de filtros (`FilterBar`):
+  - Resumo e Conta-corrente só contam o período diferente do mês atual. Antes mostravam "2 filtro(s) ativo(s)" no período padrão.
+  - O texto ficou "Sem filtros", "1 filtro ativo" ou "N filtros ativos", e o "Limpar" só aparece com filtro ativo.
+- Menu lateral do site (`web/site-theme.css`), dois defeitos que já existiam:
+  1. A coluna do menu crescia até 254px num menu de 238px: o fim do nome da empresa ("Villa Coffee Operações") e metade do botão de recolher ficavam cortados.
+  2. As linhas do menu eram pensadas para 4 blocos, mas o site acrescenta o "Ir para…". O botão de recolher ficava numa linha de altura zero, coberto pela lista de telas: com o menu recolhido, não dava para expandir clicando.
+  - Corrigido só em telas a partir de 961px. No celular o botão some e o menu continua igual.
+- "Carregando…" em Notas cadastradas e na lista de clientes de Cobranças. Também some se a consulta falhar, para não ficar preso.
+- Testado:
+  - tsc, eslint (só os 9 avisos que já existiam em Notas), 419 testes e build do site passaram;
+  - na prévia local, com a sessão real: "Sem filtros" no Resumo, nome inteiro no menu, botão de recolher e expandir clicável nos dois estados, gaveta do celular sem mudança, Notas e Cobranças terminando de carregar.
+- Não commitado nem publicado.
 
 ### 2026-12-02 - Claude (revisão do site, terceiro lote)
 - Pedido do Gabriel: "Pode fazer o próximo lote de melhorias".

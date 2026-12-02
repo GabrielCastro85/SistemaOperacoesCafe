@@ -171,6 +171,7 @@ export function ChargesPage({ data }: { data: BootstrapData }): JSX.Element {
   const [selectedPaymentAdjustmentIds, setSelectedPaymentAdjustmentIds] = useState<Set<string>>(new Set());
   const [summary, setSummary] = useState<BillingSummary | null>(null);
   const [partnerSummary, setPartnerSummary] = useState<PartnerRateSummaryRow[]>([]);
+  const [partnerSummaryLoaded, setPartnerSummaryLoaded] = useState(false);
   const [partnerSummarySearch, setPartnerSummarySearch] = useState("");
   const [includeAlreadyBilled, setIncludeAlreadyBilled] = useState(false);
   const [showEmptyPartners, setShowEmptyPartners] = useState(false);
@@ -396,9 +397,10 @@ export function ChargesPage({ data }: { data: BootstrapData }): JSX.Element {
 
   const loadPartnerSummary = useCallback(async () => {
     setPartnerSummary(await window.operationsCafe.getPartnerRateSummary({ organizationId, ownLegalEntityId, periodStart, periodEnd, includeAlreadyBilled, includeAllCompanies }));
+    setPartnerSummaryLoaded(true);
   }, [organizationId, ownLegalEntityId, periodStart, periodEnd, includeAlreadyBilled, includeAllCompanies]);
 
-  useEffect(() => { void loadPartnerSummary(); }, [loadPartnerSummary]);
+  useEffect(() => { void loadPartnerSummary().finally(() => setPartnerSummaryLoaded(true)); }, [loadPartnerSummary]);
 
   async function suggestPeriod(): Promise<void> {
     if (!clientId) { setMessage("Selecione um cliente/corretor antes de sugerir o periodo."); return; }
@@ -469,6 +471,7 @@ export function ChargesPage({ data }: { data: BootstrapData }): JSX.Element {
     setClientPeriodOperations(related);
     setSummary(billingSummary);
     setPartnerSummary(partnerRates);
+    setPartnerSummaryLoaded(true);
     setSearchedOperations(true);
     setMessage(leftovers.length
       ? `${new Set(leftovers.map((operation) => operation.fiscalDocumentId)).size} nota(s) que ficaram sem cobrança desde ${formatDateOnlyBr(previousCharge!.periodStart)} já vieram marcadas. Marque as outras notas ou use Selecionar todos.`
@@ -1691,7 +1694,7 @@ export function ChargesPage({ data }: { data: BootstrapData }): JSX.Element {
               </span>
             </div>
           ))}
-          {visiblePartnerSummary.length === 0 ? <EmptyState title="Nenhum cliente encontrado" description="Tente pesquisar por outro nome." /> : null}
+          {!partnerSummaryLoaded ? <p className="muted" role="status">Carregando clientes…</p> : visiblePartnerSummary.length === 0 ? <EmptyState title="Nenhum cliente encontrado" description="Tente pesquisar por outro nome." /> : null}
         </div>
       </AdminBlock>
       )}

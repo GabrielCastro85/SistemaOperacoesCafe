@@ -229,7 +229,7 @@ export function ClientLedgerPage({ data }: { data: BootstrapData }): JSX.Element
 
       {/* Sem cliente escolhido, o resumo e o historico so mostrariam zeros. */}
       {clientId ? <>
-      <FilterBar activeCount={[periodStart, periodEnd].filter(Boolean).length} onClear={() => { const defaults = currentMonthToDateRange(); setPeriodStart(defaults.periodStart); setPeriodEnd(defaults.periodEnd); }}>
+      <FilterBar activeCount={[periodStart !== currentMonthToDateRange().periodStart, periodEnd !== currentMonthToDateRange().periodEnd].filter(Boolean).length} onClear={() => { const defaults = currentMonthToDateRange(); setPeriodStart(defaults.periodStart); setPeriodEnd(defaults.periodEnd); }}>
         <DateInput label="Periodo - inicio" value={periodStart} onChange={(event) => setPeriodStart(event.target.value)} />
         <DateInput label="Periodo - fim" value={periodEnd} onChange={(event) => setPeriodEnd(event.target.value)} />
       </FilterBar>
