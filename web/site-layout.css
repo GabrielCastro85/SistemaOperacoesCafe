@@ -2039,3 +2039,69 @@ html.site .payables-summary {
 @media (max-width: 520px) {
   html.site .payables-summary { grid-template-columns: minmax(0, 1fr) !important; }
 }
+
+/* ---------- Visão financeira: um só estilo de cartão, sem números repetidos ---------- */
+/* "Vencido" e "Próximos 7 dias" já aparecem nos filtros do alto (Vencidas /
+   Próximos 7 dias); embaixo ficam só os totais que não se repetem. */
+html.site .finance-overview-page:has(.finance-due-cards) .finance-summary-card:is([data-kind="overdue"], [data-kind="week"]) {
+  display: none;
+}
+
+html.site .finance-overview-page .finance-summary-cards {
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  gap: 10px !important;
+  margin-block: 4px 20px !important;
+}
+@media (max-width: 760px) {
+  html.site .finance-overview-page .finance-summary-cards { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+}
+@media (max-width: 480px) {
+  html.site .finance-overview-page .finance-summary-cards { grid-template-columns: minmax(0, 1fr) !important; }
+}
+
+/* Mesma cara dos cartões de vencimento: borda fina, fundo claro, sem sombra. */
+html.site .finance-overview-page .finance-summary-card > .ui-card {
+  gap: 5px !important;
+  padding: 12px 14px !important;
+  border: 1px solid var(--site-line) !important;
+  border-radius: var(--site-radius-sm) !important;
+  background: var(--site-surface-2) !important;
+  box-shadow: none !important;
+}
+
+/* Rótulos iguais nos dois grupos de cartões. */
+html.site .finance-overview-page .finance-summary-card > .ui-card > span,
+html.site .finance-overview-page .finance-due-cards > button > span {
+  color: var(--site-muted);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+html.site .finance-overview-page .finance-summary-card > .ui-card > strong {
+  color: var(--site-ink);
+  font-size: 1.16rem !important;
+  font-weight: 700;
+  letter-spacing: normal !important;
+}
+/* Os filtros de vencimento são botões: o estilo geral de botão (branco, com
+   sombra) passava por cima; aqui ficam iguais aos cartões de total. */
+html.site .finance-overview-page .finance-due-cards > button {
+  min-height: 0 !important;
+  padding: 12px 14px !important;
+  border: 1px solid var(--site-line) !important;
+  border-radius: var(--site-radius-sm) !important;
+  background: var(--site-surface-2) !important;
+  box-shadow: none !important;
+  color: var(--site-ink) !important;
+  font-weight: 400 !important;
+}
+html.site .finance-overview-page .finance-due-cards > button:hover:not(:disabled) {
+  border-color: var(--site-line-strong) !important;
+  background: color-mix(in srgb, var(--site-gold) 6%, var(--site-surface-2)) !important;
+}
+html.site .finance-overview-page .finance-due-cards > button[aria-pressed="true"] {
+  border-color: var(--site-gold) !important;
+  background: color-mix(in srgb, var(--site-gold) 10%, var(--site-surface)) !important;
+}

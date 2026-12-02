@@ -5,14 +5,17 @@ import { Card } from "../../../design-system";
 function SummaryCard({
   label,
   value,
-  description
+  description,
+  kind
 }: {
   label: string;
   value: string;
   description?: string;
+  /** Marca para o site esconder cartões que repetem os filtros de vencimento. */
+  kind?: "overdue" | "week";
 }): JSX.Element {
   return (
-    <div className="finance-summary-card">
+    <div className="finance-summary-card" data-kind={kind}>
       <Card>
         <span>{label}</span>
         <strong title={value}>{value}</strong>
@@ -39,10 +42,12 @@ export function FinancialSummaryCards({ summary }: { summary: FinancialSummary |
       />
       <SummaryCard
         label="Vencido"
+        kind="overdue"
         value={formatCurrencyFromCents(summary?.overdueCents ?? 0)}
       />
       <SummaryCard
         label="Próximos 7 dias"
+        kind="week"
         value={formatCurrencyFromCents(summary?.dueNext7DaysCents ?? 0)}
       />
       <SummaryCard
