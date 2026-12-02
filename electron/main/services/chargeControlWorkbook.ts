@@ -115,28 +115,48 @@ export async function buildChargeControlWorkbook(input: ChargeControlWorkbookInp
   return Buffer.from(await workbook.xlsx.writeBuffer());
 }
 
+// Folha para imprimir e anotar os pagamentos das cobrancas em aberto: resumo no
+// topo (cobrancas, clientes, vencidas, total), uma faixa por cobranca com
+// cliente/empresa/periodicidade, periodo e vencimento (marca "Vencida"), saldo
+// (e quanto ja foi pago) e dois campos para anotar valor, data e conferido.
+// Continua compacta (A4 em pe) para caber muitas cobrancas por folha.
 export function buildChargeControlPrintHtml(input: ChargeControlWorkbookInput): string {
   const generatedAt = input.generatedAt ?? new Date();
+  const today = isoDateInSaoPaulo(generatedAt);
   const graonexIcon = graonexIconDataUrl();
-  const rows = openChargeRows(input.rows).map((item, index) => {
-    const client = escapeHtml(item.clientName);
-    const period = escapeHtml(`${formatDateOnlyBr(item.charge.periodStart)} a ${formatDateOnlyBr(item.charge.periodEnd)}`);
-    const amount = escapeHtml(formatCurrencyBr(item.charge.openAmountCents));
-    const pairClass = index % 2 === 0 ? "pair alternate" : "pair";
+  const charges = openChargeRows(input.rows).sort((left, right) =>
+    left.clientName.localeCompare(right.clientName, "pt-BR", { sensitivity: "base" })
+    || left.charge.periodStart.localeCompare(right.charge.periodStart));
+  const isOverdue = (charge: ClientCharge) => Boolean(charge.dueDate && charge.dueDate.slice(0, 10) < today) || charge.status === "OVERDUE";
+  const totalOpenCents = charges.reduce((sum, item) => sum + item.charge.openAmountCents, 0);
+  const overdue = charges.filter((item) => isOverdue(item.charge));
+  const overdueCents = overdue.reduce((sum, item) => sum + item.charge.openAmountCents, 0);
+  const clients = new Set(charges.map((item) => item.clientName.trim().toLocaleUpperCase("pt-BR"))).size;
+
+  const rows = charges.map((item, index) => {
+    const { charge } = item;
+    const late = isOverdue(charge);
+    const details = [item.companyName, PERIODICITY_LABELS[charge.periodicity] ?? ""].filter(Boolean).map(escapeHtml).join(" · ");
+    const due = charge.dueDate
+      ? late
+        ? `<span class="tag tag--late">Vencida ${escapeHtml(formatDayMonthBr(charge.dueDate))}</span>`
+        : `<small>Vence ${escapeHtml(formatDayMonthBr(charge.dueDate))}</small>`
+      : "";
+    const paidNote = charge.paidAmountCents > 0
+      ? `<small>de ${escapeHtml(formatCurrencyBr(charge.finalAmountCents))}</small><small>já pago ${escapeHtml(formatCurrencyBr(charge.paidAmountCents))}</small>`
+      : "";
+    const writeRow = (number: number) => `
+          <td class="write"><span class="n">${number}º</span><span class="line">R$</span></td>
+          <td class="write date"><span class="line">&nbsp;&nbsp;&nbsp;/&nbsp;&nbsp;&nbsp;&nbsp;/</span></td>
+          <td class="check"><span class="box"></span></td>`;
     return `
-      <tbody class="${pairClass}">
+      <tbody class="charge${index % 2 === 1 ? " charge--alt" : ""}${late ? " charge--late" : ""}">
         <tr>
-          <td rowspan="2" class="client">${client}</td>
-          <td rowspan="2">${period}</td>
-          <td rowspan="2" class="money">${amount}</td>
-          <td class="write"><span>1º:</span></td>
-          <td class="write"></td>
-          <td class="check">☐</td>
+          <td rowspan="2" class="client"><strong>${escapeHtml(item.clientName)}</strong>${details ? `<small>${details}</small>` : ""}</td>
+          <td rowspan="2" class="period"><span>${escapeHtml(formatPeriodBr(charge.periodStart, charge.periodEnd))}</span>${due}</td>
+          <td rowspan="2" class="money"><strong>${escapeHtml(formatCurrencyBr(charge.openAmountCents))}</strong>${paidNote}</td>${writeRow(1)}
         </tr>
-        <tr>
-          <td class="write"><span>2º:</span></td>
-          <td class="write"></td>
-          <td class="check">☐</td>
+        <tr>${writeRow(2)}
         </tr>
       </tbody>`;
   }).join("");
@@ -147,51 +167,118 @@ export function buildChargeControlPrintHtml(input: ChargeControlWorkbookInput): 
   <meta charset="utf-8">
   <title>Controle interno de pagamentos</title>
   <style>
-    @page { size: A4 portrait; margin: 6mm 6mm 10mm; }
+    @page { size: A4 portrait; margin: 8mm 7mm 11mm; }
     * { box-sizing: border-box; }
-    body { margin: 0; color: #261d16; font-family: Arial, sans-serif; font-size: 7.5pt; }
-    h1 { margin: 0; padding: 5px 8px; background: #063f2e; color: white; font-size: 13pt; text-align: center; }
-    .meta { margin: 0 0 5px; padding: 3px 6px; background: #fbf6eb; color: #6e5d50; text-align: center; font-size: 7pt; }
-    table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+    body { margin: 0; color: #231b14; font-family: "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; font-size: 7.8pt; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .top { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; padding: 0 2px 6px; border-bottom: 2px solid #063f2e; }
+    .eyebrow { color: #a07a3f; font-size: 6.8pt; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
+    h1 { margin: 1px 0 0; color: #063f2e; font-size: 14pt; font-weight: 700; letter-spacing: -.01em; }
+    .meta { color: #6e5d50; font-size: 7pt; line-height: 1.45; text-align: right; }
+    .summary { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 7px 0 8px; }
+    .kpi { padding: 5px 8px; border: 1px solid #e3d8c6; border-radius: 6px; background: #fbf8f2; }
+    .kpi span { display: block; color: #6e5d50; font-size: 6.5pt; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
+    .kpi strong { display: block; margin-top: 1px; font-size: 11pt; }
+    .kpi small { color: #6e5d50; font-size: 6.8pt; }
+    .kpi--late { border-color: #f0c9c4; background: #fdf3f2; }
+    .kpi--late strong { color: #a3261b; }
+    .kpi--total { border-color: #063f2e; background: #063f2e; color: #fff; }
+    .kpi--total span { color: #cfe3d8; }
+    table { width: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed; }
     thead { display: table-header-group; }
-    tbody.pair { break-inside: avoid; page-break-inside: avoid; }
-    th { padding: 4px 3px; background: #063f2e; color: white; border: 1px solid #c9a66b; font-size: 7pt; text-align: center; }
-    td { height: 22px; padding: 3px; border: 1px solid #cdbeaa; text-align: center; vertical-align: middle; }
-    tbody.alternate td { background: #eff8f2; }
-    td.client { font-weight: 700; text-align: left; }
-    td.money { font-weight: 700; font-size: 8pt; white-space: nowrap; }
-    td.write { text-align: left; }
-    td.write span { font-weight: 700; }
-    td.check { font-size: 12pt; }
+    tfoot { display: table-row-group; }
+    th { padding: 5px 6px; background: #063f2e; color: #fff; font-size: 6.6pt; font-weight: 700; letter-spacing: .05em; text-align: left; text-transform: uppercase; }
+    th:first-child { border-top-left-radius: 5px; }
+    th:last-child { border-top-right-radius: 5px; text-align: center; }
+    th.num { text-align: right; }
+    tbody.charge { break-inside: avoid; page-break-inside: avoid; }
+    td { height: 20px; padding: 2px 6px; border-bottom: 1px solid #ece3d5; vertical-align: middle; }
+    tbody.charge tr:last-child td { border-bottom: 1px solid #d8cab4; }
+    tbody.charge--alt td.client, tbody.charge--alt td.period, tbody.charge--alt td.money { background: #f7faf8; }
+    tbody.charge--late td.client { box-shadow: inset 3px 0 0 #c0392b; }
+    td.client strong { display: block; font-size: 8.2pt; line-height: 1.2; }
+    td small { display: block; color: #7a6a5c; font-size: 6.6pt; line-height: 1.3; }
+    td.period span { white-space: nowrap; }
+    td.money { padding-right: 10px; text-align: right; white-space: nowrap; }
+    td.money strong { font-size: 8.8pt; }
+    .tag { display: inline-block; margin-top: 1px; padding: 0 5px; border-radius: 8px; font-size: 6.4pt; font-weight: 700; }
+    .tag--late { background: #fbe3e0; color: #a3261b; }
+    td.write { padding-top: 4px; }
+    td.write .n { display: inline-block; width: 15px; color: #a07a3f; font-weight: 700; }
+    td.write .line { display: inline-block; width: calc(100% - 17px); padding-left: 2px; border-bottom: 1px dotted #a99a86; color: #9b8b78; font-size: 7pt; }
+    td.write.date .line { width: 100%; text-align: center; }
+    td.check { text-align: center; }
+    td.check .box { display: inline-block; width: 10px; height: 10px; border: 1.3px solid #063f2e; border-radius: 2px; }
+    tfoot td { height: 24px; padding: 4px 6px; border: 0; background: #eef5f1; font-weight: 700; }
+    tfoot td.label { border-bottom-left-radius: 5px; }
+    tfoot td.total { color: #063f2e; font-size: 10pt; text-align: right; white-space: nowrap; }
+    tfoot td.rest { border-bottom-right-radius: 5px; color: #6e5d50; font-size: 6.8pt; font-weight: 600; }
     .client-col { width: 27%; }
-    .period-col { width: 22%; }
-    .amount-col { width: 15%; }
-    .paid-col { width: 17%; }
-    .date-col { width: 13%; }
-    .check-col { width: 6%; }
-    .graonex-footer { position: fixed; left: 0; right: 0; bottom: -6mm; display: flex; align-items: center; justify-content: center; gap: 5px; color: #43554a; font-size: 7.5pt; opacity: .72; }
-    .graonex-footer img { width: 15px; height: 15px; object-fit: contain; }
+    .period-col { width: 19%; }
+    .amount-col { width: 16%; }
+    .paid-col { width: 19%; }
+    .date-col { width: 12%; }
+    .check-col { width: 7%; }
+    .empty { margin: 18px 0; color: #6e5d50; text-align: center; }
+    .graonex-footer { position: fixed; left: 0; right: 0; bottom: -7mm; display: flex; align-items: center; justify-content: center; gap: 5px; color: #43554a; font-size: 7pt; opacity: .72; }
+    .graonex-footer img { width: 14px; height: 14px; object-fit: contain; }
   </style>
 </head>
 <body>
-  <h1>CONTROLE INTERNO DE PAGAMENTOS</h1>
-  <p class="meta">${escapeHtml(input.filterDescription ?? "Todas as cobranças selecionadas")} · Gerado em ${escapeHtml(formatDateTimeBr(generatedAt))}</p>
-  <table>
+  <header class="top">
+    <div>
+      <div class="eyebrow">Controle interno</div>
+      <h1>Pagamentos das cobranças em aberto</h1>
+    </div>
+    <div class="meta">${escapeHtml(input.filterDescription ?? "Todas as cobranças selecionadas")}<br>Gerado em ${escapeHtml(formatDateTimeBr(generatedAt))}</div>
+  </header>
+  <section class="summary">
+    <div class="kpi"><span>Cobranças em aberto</span><strong>${charges.length}</strong></div>
+    <div class="kpi"><span>Clientes</span><strong>${clients}</strong></div>
+    <div class="kpi${overdue.length ? " kpi--late" : ""}"><span>Vencidas</span><strong>${overdue.length}</strong>${overdue.length ? `<small>${escapeHtml(formatCurrencyBr(overdueCents))}</small>` : ""}</div>
+    <div class="kpi kpi--total"><span>Total em aberto</span><strong>${escapeHtml(formatCurrencyBr(totalOpenCents))}</strong></div>
+  </section>
+  ${charges.length ? `<table>
+    <colgroup><col class="client-col"><col class="period-col"><col class="amount-col"><col class="paid-col"><col class="date-col"><col class="check-col"></colgroup>
     <thead>
       <tr>
-        <th class="client-col">Cliente/corretor</th>
-        <th class="period-col">Período da planilha</th>
-        <th class="amount-col">Saldo em aberto</th>
-        <th class="paid-col">Valor pago (R$)</th>
-        <th class="date-col">Data do pagamento</th>
-        <th class="check-col">Conferido</th>
+        <th>Cliente / corretor</th>
+        <th>Período e vencimento</th>
+        <th class="num">Saldo em aberto</th>
+        <th>Valor recebido</th>
+        <th>Data</th>
+        <th>OK</th>
       </tr>
     </thead>
     ${rows}
-  </table>
+    <tfoot>
+      <tr>
+        <td class="label" colspan="2">Total em aberto · ${charges.length} cobrança(s)</td>
+        <td class="total">${escapeHtml(formatCurrencyBr(totalOpenCents))}</td>
+        <td class="rest" colspan="3">Recebido no total: R$ ____________</td>
+      </tr>
+    </tfoot>
+  </table>` : `<p class="empty">Nenhuma cobrança em aberto com esses filtros.</p>`}
   <footer class="graonex-footer">${graonexIcon ? `<img src="${graonexIcon}" alt="">` : ""}<span>Gerado por Grãonex · graonex.com.br</span></footer>
 </body>
 </html>`;
+}
+
+const PERIODICITY_LABELS: Record<string, string> = { WEEKLY: "Semanal", BIWEEKLY: "Quinzenal", MONTHLY: "Mensal", QUARTERLY: "Trimestral", CUSTOM: "Período livre" };
+
+// "01/11 a 30/11/2026"; anos diferentes mostram os dois.
+function formatPeriodBr(start: string, end: string): string {
+  const startText = formatDateOnlyBr(start);
+  const endText = formatDateOnlyBr(end);
+  return start.slice(0, 4) === end.slice(0, 4) ? `${startText.slice(0, 5)} a ${endText}` : `${startText} a ${endText}`;
+}
+
+function formatDayMonthBr(value: string): string {
+  return formatDateOnlyBr(value).slice(0, 5);
+}
+
+function isoDateInSaoPaulo(value: Date): string {
+  const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit" }).format(value);
+  return parts.slice(0, 10);
 }
 
 function openChargeRows(rows: ChargeControlRow[]): ChargeControlRow[] {
