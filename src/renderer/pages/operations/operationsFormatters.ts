@@ -60,6 +60,13 @@ export function xmlPartySummary(file: XmlFileInspection, direction: "INBOUND" | 
   };
 }
 
+// Sentido da nota na fila: emitida por uma empresa propria = venda (OUTBOUND); senao, compra (INBOUND).
+export function xmlFileDirection(file: XmlFileInspection, ownCnpjs: Set<string>): "INBOUND" | "OUTBOUND" {
+  const issuer = (file.extractedData as Record<string, unknown> | null)?.issuer as Record<string, unknown> | undefined;
+  const issuerCnpj = String(issuer?.cnpjCpf ?? "").replace(/\D/g, "");
+  return issuerCnpj && ownCnpjs.has(issuerCnpj) ? "OUTBOUND" : "INBOUND";
+}
+
 export function inferXmlOperationScope(preview: NfeExtractedPreview | null): OperationScope | null {
   const issuerState = preview?.issuer?.state?.trim().toUpperCase() ?? "";
   const recipientState = preview?.recipient?.state?.trim().toUpperCase() ?? "";
@@ -81,7 +88,8 @@ export function xmlImportFileIsVisuallyDeleted(file: XmlImportFile): boolean {
 
 export type DocumentSortKey = "number" | "client";
 export type SortDirection = "asc" | "desc";
-export type OperationsPageTab = "received" | "issued" | "documents" | "spreadsheets";
+// "notes": notas recebidas (compra) e emitidas (venda) juntas; o sentido vem do XML.
+export type OperationsPageTab = "notes" | "documents" | "spreadsheets";
 export type VulpeDevScanResult = Awaited<ReturnType<Window["operationsCafe"]["scanVulpeDevXml"]>>;
 export type VulpeDevStatusResult = Awaited<ReturnType<Window["operationsCafe"]["getVulpeDevStatus"]>>;
 export type CollectorMonitorStatus = VulpeDevStatusResult["collectors"][number];

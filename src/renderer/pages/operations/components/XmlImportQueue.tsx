@@ -1,12 +1,12 @@
 import React from "react";
 import type { XmlFileInspection } from "../../../../shared/types/domain";
 import { EmptyState, FileDropzone, StatusBadge } from "../../../design-system";
-import { xmlPartySummary, xmlQueueSummaryLine } from "../operationsFormatters";
+import { xmlFileDirection, xmlPartySummary, xmlQueueSummaryLine } from "../operationsFormatters";
 
 // Coluna da fila de importacao de XML: arrastar/selecionar arquivos, a fila e o botao de validar.
 // Estado e acoes continuam na pagina (ou no hook de XML); aqui so se desenha.
-export function XmlImportQueue({ pageTab, includeXmlSubfolders, setIncludeXmlSubfolders, xmlQueue, xmlDeferredSelections, onToggleDeferred, selectedXmlFile, setSelectedXmlToken, xmlQueueHasWarehouseMovement, xmlQueueRequiresCommercialPartner, xmlQueueMissingPartner, hasValidXmlSelection, validated, onPrepareDropped, onPrepare, onValidate }: {
-  pageTab: "received" | "issued" | "documents" | "spreadsheets";
+export function XmlImportQueue({ ownCnpjs, includeXmlSubfolders, setIncludeXmlSubfolders, xmlQueue, xmlDeferredSelections, onToggleDeferred, selectedXmlFile, setSelectedXmlToken, xmlQueueHasWarehouseMovement, xmlQueueRequiresCommercialPartner, xmlQueueMissingPartner, hasValidXmlSelection, validated, onPrepareDropped, onPrepare, onValidate }: {
+  ownCnpjs: Set<string>;
   includeXmlSubfolders: boolean;
   setIncludeXmlSubfolders: React.Dispatch<React.SetStateAction<boolean>>;
   xmlQueue: XmlFileInspection[];
@@ -25,7 +25,7 @@ export function XmlImportQueue({ pageTab, includeXmlSubfolders, setIncludeXmlSub
 }): JSX.Element {
   return (
     <>
-            <h3>{xmlQueue.length ? `Arquivos selecionados (${xmlQueue.length})` : pageTab === "received" ? "Importar XMLs recebidos" : "Importar XMLs"}</h3>
+            <h3>{xmlQueue.length ? `Arquivos selecionados (${xmlQueue.length})` : "Importar XMLs"}</h3>
             <div className={`xml-dropzone-wrap${xmlQueue.length ? " is-compact" : ""}`}>
             <FileDropzone
               title={xmlQueue.length ? "Trocar arquivos do lote" : "Arraste os XMLs para cá"}
@@ -44,7 +44,7 @@ export function XmlImportQueue({ pageTab, includeXmlSubfolders, setIncludeXmlSub
             {xmlQueue.length ? (
               <ul className="xml-queue-list">
                   {xmlQueue.map((file) => {
-                    const party = xmlPartySummary(file, pageTab === "received" ? "INBOUND" : "OUTBOUND");
+                    const party = xmlPartySummary(file, xmlFileDirection(file, ownCnpjs));
                     return (
                   <li key={file.token} className={xmlDeferredSelections[file.token] ? "xml-queue-item--deferred" : undefined}>
                     <button type="button" aria-pressed={file.token === selectedXmlFile?.token} className={file.token === selectedXmlFile?.token ? "active" : ""} onClick={() => setSelectedXmlToken(file.token)}>

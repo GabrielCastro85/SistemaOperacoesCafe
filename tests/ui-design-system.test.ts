@@ -132,17 +132,17 @@ describe("renderer design system", () => {
     expect(handlerSource).toContain("repository.issueDealConfirmation(id, data.draftInput)");
   });
 
-  it("separates received and issued invoices and requires the exact counterparty CNPJ in manual entry", () => {
+  it("keeps received and issued invoices in one Notas tab (direction from the XML) and requires the exact counterparty CNPJ in manual entry", () => {
     // O formulario de lancamento manual saiu da pagina para um componente; os textos conferidos ficam nos dois arquivos.
     const pageOnlySource = readFileSync("src/renderer/pages/operations/OperationsPage.tsx", "utf8");
     const pageSource = pageOnlySource + readFileSync("src/renderer/pages/operations/components/ManualFiscalDocumentForm.tsx", "utf8");
     const handlerSource = readFileSync("electron/main/ipc/handlers.ts", "utf8");
 
-    expect(pageSource).toContain('{ id: "received", label: "Notas recebidas" }');
-    expect(pageSource).toContain('{ id: "issued", label: "Notas emitidas" }');
+    expect(pageSource).toContain('{ id: "notes", label: "Notas" }');
+    expect(pageSource).toContain('{ id: "import", label: "Importar XML" },');
     expect(pageSource).toContain('label={operationType === "PURCHASE" ? "CNPJ emissor da nota" : "CNPJ destinatario da nota"}');
     expect(pageSource).toContain("manualCounterpartyLegalEntityId");
-    expect(handlerSource).toContain('direction: z.enum(["INBOUND", "OUTBOUND"])');
+    expect(handlerSource).toContain('direction: z.enum(["INBOUND", "OUTBOUND", "BOTH"])');
     expect(handlerSource).toContain('data.direction === "INBOUND"');
     expect(handlerSource).toContain("allowedCnpjs.has(recipientCnpj)");
     expect(handlerSource).toContain("allowedCnpjs.has(issuerCnpj)");

@@ -8,9 +8,8 @@ type VulpeSource = { source: "VILLA_MG" | "VILLA_ES" | "VILLA_SP" | "GRAO_MG" | 
 
 // Busca de notas no coletor: monitor do coletor, periodo, fontes e resultado da ultima varredura.
 // Estado e acoes continuam na pagina; aqui so se desenha.
-export function NotesSearchPanel({ available, pageTab, vulpeDevSources, vulpePeriodStart, vulpePeriodEnd, setVulpePeriodStart, setVulpePeriodEnd, vulpeScan, setVulpeScan, collectorStatuses, setCollectorStatuses, collectorMonitorError, setCollectorMonitorError, collectorCommandBusy, onCollectorCommand, setMessage, onPrepareSource }: {
+export function NotesSearchPanel({ available, vulpeDevSources, vulpePeriodStart, vulpePeriodEnd, setVulpePeriodStart, setVulpePeriodEnd, vulpeScan, setVulpeScan, collectorStatuses, setCollectorStatuses, collectorMonitorError, setCollectorMonitorError, collectorCommandBusy, onCollectorCommand, setMessage, onPrepareSource }: {
   available: boolean;
-  pageTab: "received" | "issued" | "documents" | "spreadsheets";
   vulpeDevSources: VulpeSource[];
   vulpePeriodStart: string;
   vulpePeriodEnd: string;
@@ -31,7 +30,7 @@ export function NotesSearchPanel({ available, pageTab, vulpeDevSources, vulpePer
   return (
     <>
           <div className="operation-warning-card operation-warning-card--neutral">
-            <strong>{pageTab === "received" ? "Buscar notas recebidas" : "Buscar notas emitidas"}</strong>
+            <strong>Buscar notas emitidas e recebidas</strong>
             <span>Escolha abaixo qual empresa propria deve ser consultada. O sistema separa as notas pelo sentido correto, remove as chaves ja cadastradas e nao lanca nada antes da sua confirmacao.</span>
             <section className="collector-monitor" aria-label="Monitor do coletor remoto">
               <div className="collector-monitor__heading">
@@ -83,7 +82,7 @@ export function NotesSearchPanel({ available, pageTab, vulpeDevSources, vulpePer
             <div className="toolbar vulpe-search-actions">
               {[...vulpeDevSources].sort((left, right) => Number(right.source === "ALL") - Number(left.source === "ALL")).map((source) => (
                 <button key={source.source} className={source.source === "ALL" ? "vulpe-search-all" : undefined} type="button" disabled={!source.available} onClick={() => void onPrepareSource(source.source)}>
-                  {pageTab === "received" ? "Recebidas por" : "Emitidas por"} {source.label}
+                  {source.source === "ALL" ? "Buscar em" : "Notas da"} {source.label}
                 </button>
               ))}
             </div>

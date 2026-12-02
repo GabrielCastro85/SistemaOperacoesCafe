@@ -126,6 +126,21 @@ Menu Visão geral > Comparativo, rota `/comparison`. Lógica em `electron/main/s
 
 ## Histórico (mais recente primeiro)
 
+### 2026-12-02 - Claude (Notas e operações: uma aba só para recebidas e emitidas)
+- Pedido do Gabriel:
+  - tirar a aba "Notas recebidas", porque compras e vendas são lançadas no mesmo lugar;
+  - abrir primeiro em Importar XML;
+  - ordem das abas: Importar XML, Notas cadastradas, Conferir numeração, Histórico de XML.
+- `OperationsPageTab` agora é `"notes" | "documents" | "spreadsheets"`. A aba se chama "Notas" e abre em "Importar XML".
+- "Notas cadastradas" mostra as duas direções. Cada linha já tinha a etiqueta Cliente ou Fornecedor. "Conferir numeração" aparece sempre.
+- Fila de XML: o nome do cliente ou fornecedor é decidido pelo emitente. Emitida por uma empresa própria conta como venda; senão, como compra. Função `xmlFileDirection` em `operationsFormatters.ts`.
+- Busca no coletor: `scanVulpeDevXml` aceita `direction: "BOTH"` (recebidas ou emitidas pela empresa escolhida), em `electron/main/ipc/handlers.ts`. Preload e `index.cts` foram atualizados. A importação em si já tirava a direção do XML; isso não mudou.
+- Validado:
+  - tsc nos 4 projetos, 419 testes (o teste das abas foi atualizado) e o build web passaram;
+  - na prévia: abas "Notas / Lançamento manual / Planilhas", com "Importar XML" ativo primeiro;
+  - "Notas cadastradas" com 3.774 notas (antes só as emitidas, 2.407).
+- Não testado: a busca no coletor com "BOTH", porque precisa do servidor novo no Railway.
+
 ### 2026-12-02 - Claude (Cobranças: botões da nota da cobrança anterior e menu preso)
 - Problemas relatados pelo Gabriel, com print do site:
   - Os botões "Ignorar" e "Excluir nota", na nota que ficou da cobrança anterior, invadiam a coluna Empresa.

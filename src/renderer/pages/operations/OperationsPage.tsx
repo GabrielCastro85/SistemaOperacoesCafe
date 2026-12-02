@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { BootstrapData, BusinessPartner, BusinessPartnerLegalEntity, FiscalDocument, FiscalDocumentDetail, Product, SheetPreview, SpreadsheetImportJob, SpreadsheetImportRow, WorkbookInspection, XmlFileInspection, XmlImportFile, XmlImportJob } from "../../../shared/types/domain";
 import { formatCurrencyFromCents, formatDateBr, formatDateOnlyBr, onlyDigits, parseCurrencyToCents } from "../../../shared/utils/format";
 import { EmptyState, ListStepsIcon, PageHeader, StatusBadge, Stepper, Tabs } from "../../design-system";
@@ -51,6 +51,8 @@ export function OperationsPage({ data }: { data: BootstrapData }): JSX.Element {
   const organizationId = data.profile?.defaultOrganizationId ?? data.organizations[0]?.id ?? "";
   const ownLegalEntityId = data.profile?.defaultLegalEntityId ?? data.legalEntities.find((item) => item.organizationId === organizationId)?.id ?? "";
   const ownLegalEntity = data.legalEntities.find((item) => item.id === ownLegalEntityId) ?? null;
+  // CNPJs das empresas proprias: na fila de XML, nota emitida por uma delas e venda (cliente); o resto e compra (fornecedor).
+  const ownCnpjs = useMemo(() => new Set(data.legalEntities.filter((item) => item.organizationId === organizationId).map((item) => (item.cnpj ?? "").replace(/\D/g, "")).filter(Boolean)), [data.legalEntities, organizationId]);
   const [partners, setPartners] = useState<BusinessPartner[]>([]);
   const [secondaryPartners, setSecondaryPartners] = useState<BusinessPartner[]>([]);
   const [partnerLegalEntities, setPartnerLegalEntities] = useState<BusinessPartnerLegalEntity[]>([]);
@@ -93,8 +95,8 @@ export function OperationsPage({ data }: { data: BootstrapData }): JSX.Element {
   } = manualForm;
   const [detail, setDetail] = useState<FiscalDocumentDetail | null>(null);
   const [message, setMessage] = useState<string | null>(null);
-  const [pageTab, setPageTab] = useState<OperationsPageTab>("issued");
-  const [notesWorkspace, setNotesWorkspace] = useState<"registered" | "import" | "numbering" | "history">("registered");
+  const [pageTab, setPageTab] = useState<OperationsPageTab>("notes");
+  const [notesWorkspace, setNotesWorkspace] = useState<"registered" | "import" | "numbering" | "history">("import");
   const [openedXmlHistory, setOpenedXmlHistory] = useState<Awaited<ReturnType<typeof window.operationsCafe.getXmlImportJob>> | null>(null);
   const [xmlActivity, setXmlActivity] = useState<"reading" | "validating" | "saving" | null>(null);
   const xmlBusy = useRef(false);
@@ -708,8 +710,7 @@ export function OperationsPage({ data }: { data: BootstrapData }): JSX.Element {
     try {
       if (!vulpePeriodStart || !vulpePeriodEnd) throw new Error("Informe as datas inicial e final.");
       if (vulpePeriodStart > vulpePeriodEnd) throw new Error("A data inicial nao pode ser posterior a data final.");
-      const direction = pageTab === "issued" ? "OUTBOUND" : "INBOUND";
-      const result = await window.operationsCafe.scanVulpeDevXml({ source, direction, periodStart: vulpePeriodStart, periodEnd: vulpePeriodEnd });
+      const result = await window.operationsCafe.scanVulpeDevXml({ source, direction: "BOTH", periodStart: vulpePeriodStart, periodEnd: vulpePeriodEnd });
       setVulpeScan(result);
       if (result.files.length === 0) {
         setXmlSelections([]);
@@ -1277,9 +1278,7 @@ export function OperationsPage({ data }: { data: BootstrapData }): JSX.Element {
     return searchableValues.some((value) => normalizeDocumentSearch(value).includes(term));
   };
 
-  const documentsInView = pageTab === "received" ? documents.filter((document) => document.direction === "INBOUND")
-    : pageTab === "issued" ? documents.filter((document) => document.direction === "OUTBOUND")
-      : documents;
+  const documentsInView = documents;
   const canceledDocumentsCount = documentsInView.filter((document) => document.status === "CANCELED").length;
   const filteredDocuments = documentsInView
     .filter((document) => showCanceledDocuments || document.status !== "CANCELED")
@@ -1321,7 +1320,7 @@ export function OperationsPage({ data }: { data: BootstrapData }): JSX.Element {
         title="Notas e operações"
         description="Cadastre notas manuais, acompanhe operações, pendências e importações locais de planilhas e XML."
       />
-      {!isWeb || (detail && (pageTab === "documents" || ((pageTab === "received" || pageTab === "issued") && notesWorkspace === "registered"))) ? <Stepper
+      {!isWeb || (detail && (pageTab === "documents" || (pageTab === "notes" && notesWorkspace === "registered"))) ? <Stepper
         activeId="documents"
         steps={[
           { id: "documents", label: "Notas fiscais", status: "current" },
@@ -1333,37 +1332,26 @@ export function OperationsPage({ data }: { data: BootstrapData }): JSX.Element {
       <Tabs
         active={pageTab}
         items={[
-          { id: "received", label: "Notas recebidas" },
-          { id: "issued", label: "Notas emitidas" },
+          { id: "notes", label: "Notas" },
           { id: "documents", label: "Lancamento manual" },
           { id: "spreadsheets", label: "Planilhas" }
         ]}
         onChange={(nextTab) => {
           if (xmlBusy.current) return;
           const next = nextTab as OperationsPageTab;
-          if (next === "documents" && (pageTab === "received" || pageTab === "issued")) {
-            setOperationType(pageTab === "received" ? "PURCHASE" : "SALE");
+          if (next === "documents" && pageTab === "notes") {
             setPartnerId("");
             setManualCounterpartyLegalEntityId("");
-          }
-          const changedDirection = (pageTab === "received" || pageTab === "issued") && (next === "received" || next === "issued") && pageTab !== next;
-          if (changedDirection) {
-            setVulpeScan(null);
-            setXmlSelections([]);
-            setXmlQueue([]);
-            setXmlJob(null);
-            setSelectedXmlToken(null);
-            if (next === "received" && notesWorkspace === "numbering") setNotesWorkspace("registered");
           }
           setPageTab(next);
         }}
       />
-      {isWeb && (pageTab === "received" || pageTab === "issued") ? (
+      {isWeb && pageTab === "notes" ? (
         <div className="notes-workspaces">
           <Tabs active={notesWorkspace} items={[
-            { id: "registered", label: "Notas cadastradas" },
             { id: "import", label: "Importar XML" },
-            ...(pageTab === "issued" ? [{ id: "numbering" as const, label: "Conferir numeração" }] : []),
+            { id: "registered", label: "Notas cadastradas" },
+            { id: "numbering", label: "Conferir numeração" },
             { id: "history", label: "Histórico de XML" }
           ]} onChange={(next) => { if (!xmlBusy.current) { setNotesWorkspace(next); setDocumentLimit(20); } }} />
         </div>
@@ -1371,8 +1359,8 @@ export function OperationsPage({ data }: { data: BootstrapData }): JSX.Element {
       {pageTab === "documents" && <AdminBlock title="Lançamento manual de nota">
       <ManualFiscalDocumentForm form={manualForm} documents={documents} ownLegalEntity={ownLegalEntity} partners={partners} secondaryPartners={secondaryPartners} partnerLegalEntities={partnerLegalEntities} visibleServiceCents={visibleServiceCents} onCreate={() => void createDocument()} />
       </AdminBlock>}
-      {(pageTab === "documents" || (isWeb && (pageTab === "received" || pageTab === "issued") && notesWorkspace === "registered")) && <>
-      <AdminBlock title={pageTab === "received" ? "Notas recebidas cadastradas" : pageTab === "issued" ? "Notas emitidas cadastradas" : "Notas cadastradas"}>
+      {(pageTab === "documents" || (isWeb && pageTab === "notes" && notesWorkspace === "registered")) && <>
+      <AdminBlock title="Notas cadastradas">
         <div className="toolbar document-search-toolbar">
           <TextField
             label="Pesquisar notas por numero, contrato, cliente, empresa ou CNPJ"
@@ -1432,20 +1420,20 @@ export function OperationsPage({ data }: { data: BootstrapData }): JSX.Element {
         <div className="table"><div className="table-head import-history-grid"><span>Arquivo</span><span>Aba</span><span>Status</span><span>Linhas</span><span>Importadas</span><span>Acoes</span></div>{importHistory.map((job) => <div key={job.id} className="table-row import-history-grid"><span>{job.originalFileName}</span><span>{job.selectedSheetName}</span><span><StatusBadge status={job.status} /></span><span>{job.totalRows}</span><span>{job.importedRows}</span><span><button onClick={() => window.operationsCafe.getSpreadsheetImportJob(job.id).then(setImportJob)}>Detalhar</button><button onClick={() => { void requestTextInput({ title: "Reverter importação", label: "Motivo da reversão" }).then((reason) => { if (reason) void window.operationsCafe.revertSpreadsheetImportJob(job.id, reason).then(setImportJob).then(() => load()); }); }}>Reverter</button></span></div>)}</div>
       </AdminBlock></div>
       </>}
-      {(pageTab === "received" || pageTab === "issued") && <>
+      {pageTab === "notes" && <>
       {(!isWeb || notesWorkspace === "import") && <>
-      <AdminBlock title={pageTab === "received" ? "Importar notas recebidas" : "Importar notas emitidas"}>
-        {!isWeb ? <div className={`notes-direction-hero notes-direction-hero--${pageTab}`}>
-          <div className="notes-direction-hero__icon" aria-hidden="true">{pageTab === "received" ? "↓" : "↑"}</div>
+      <AdminBlock title="Importar notas (compra e venda)">
+        {!isWeb ? <div className="notes-direction-hero">
+          <div className="notes-direction-hero__icon" aria-hidden="true">↕</div>
           <div>
-            <span>{pageTab === "received" ? "ENTRADAS / COMPRAS" : "SAIDAS / VENDAS"}</span>
-            <strong>{pageTab === "received" ? "Localize as notas que fornecedores emitiram para cada uma das suas empresas." : "Localize as notas emitidas por cada uma das suas empresas."}</strong>
-            <small>{pageTab === "received" ? "O nome e o CNPJ exato do fornecedor ficam visiveis antes do lancamento." : "O cliente e o CNPJ destinatario ficam visiveis antes do lancamento."}</small>
+            <span>ENTRADAS E SAIDAS</span>
+            <strong>Localize as notas emitidas e recebidas por cada uma das suas empresas.</strong>
+            <small>O nome e o CNPJ exato do cliente ou fornecedor ficam visiveis antes do lancamento.</small>
           </div>
         </div> : null}
         {vulpeDevAvailable ? <details className="xml-preview-disclosure xml-source-panel" open={!isWeb}>
           <summary>Buscar arquivos no coletor</summary>
-          <NotesSearchPanel available={vulpeDevAvailable} pageTab={pageTab} vulpeDevSources={vulpeDevSources} vulpePeriodStart={vulpePeriodStart} vulpePeriodEnd={vulpePeriodEnd} setVulpePeriodStart={setVulpePeriodStart} setVulpePeriodEnd={setVulpePeriodEnd} vulpeScan={vulpeScan} setVulpeScan={setVulpeScan} collectorStatuses={collectorStatuses} setCollectorStatuses={setCollectorStatuses} collectorMonitorError={collectorMonitorError} setCollectorMonitorError={setCollectorMonitorError} collectorCommandBusy={collectorCommandBusy} onCollectorCommand={sendCollectorCommand} setMessage={setMessage} onPrepareSource={prepareVulpeDevImport} />
+          <NotesSearchPanel available={vulpeDevAvailable} vulpeDevSources={vulpeDevSources} vulpePeriodStart={vulpePeriodStart} vulpePeriodEnd={vulpePeriodEnd} setVulpePeriodStart={setVulpePeriodStart} setVulpePeriodEnd={setVulpePeriodEnd} vulpeScan={vulpeScan} setVulpeScan={setVulpeScan} collectorStatuses={collectorStatuses} setCollectorStatuses={setCollectorStatuses} collectorMonitorError={collectorMonitorError} setCollectorMonitorError={setCollectorMonitorError} collectorCommandBusy={collectorCommandBusy} onCollectorCommand={sendCollectorCommand} setMessage={setMessage} onPrepareSource={prepareVulpeDevImport} />
         </details> : null}
         <div className="xml-stepper-top">
           <Stepper activeId={xmlImportSteps.find((step) => step.status === "current")?.id ?? "save"} steps={xmlImportSteps} />
@@ -1453,7 +1441,7 @@ export function OperationsPage({ data }: { data: BootstrapData }): JSX.Element {
         </div>
         <fieldset className="import-columns xml-workbench" data-has-files={xmlQueue.length > 0} disabled={xmlActivity !== null} aria-label="Arquivos e classificação">
           <div className="import-column import-column--queue" ref={xmlDataRef}>
-            <XmlImportQueue pageTab={pageTab} includeXmlSubfolders={includeXmlSubfolders} setIncludeXmlSubfolders={setIncludeXmlSubfolders} xmlQueue={xmlQueue} xmlDeferredSelections={xmlDeferredSelections} onToggleDeferred={(token) => setXmlDeferredSelections((current) => ({ ...current, [token]: !current[token] }))} selectedXmlFile={selectedXmlFile} setSelectedXmlToken={setSelectedXmlToken} xmlQueueHasWarehouseMovement={xmlQueueHasWarehouseMovement} xmlQueueRequiresCommercialPartner={xmlQueueRequiresCommercialPartner} xmlQueueMissingPartner={xmlQueueMissingPartner} hasValidXmlSelection={hasValidXmlSelection} validated={Boolean(xmlJob)} onPrepareDropped={prepareDroppedXmlImport} onPrepare={prepareXmlImport} onValidate={validateXmlImport} />
+            <XmlImportQueue ownCnpjs={ownCnpjs} includeXmlSubfolders={includeXmlSubfolders} setIncludeXmlSubfolders={setIncludeXmlSubfolders} xmlQueue={xmlQueue} xmlDeferredSelections={xmlDeferredSelections} onToggleDeferred={(token) => setXmlDeferredSelections((current) => ({ ...current, [token]: !current[token] }))} selectedXmlFile={selectedXmlFile} setSelectedXmlToken={setSelectedXmlToken} xmlQueueHasWarehouseMovement={xmlQueueHasWarehouseMovement} xmlQueueRequiresCommercialPartner={xmlQueueRequiresCommercialPartner} xmlQueueMissingPartner={xmlQueueMissingPartner} hasValidXmlSelection={hasValidXmlSelection} validated={Boolean(xmlJob)} onPrepareDropped={prepareDroppedXmlImport} onPrepare={prepareXmlImport} onValidate={validateXmlImport} />
           </div>
 
           <div className="import-column xml-file-preview">
@@ -1668,7 +1656,7 @@ export function OperationsPage({ data }: { data: BootstrapData }): JSX.Element {
         ) : null}
       </AdminBlock>
       </>}
-      {pageTab === "issued" && (!isWeb || notesWorkspace === "numbering") ? <NumberingAudit legalEntities={data.legalEntities} periodStart={vulpePeriodStart} periodEnd={vulpePeriodEnd} onPeriodChange={(start, end) => { setVulpePeriodStart(start); setVulpePeriodEnd(end); setVulpeScan(null); }} /> : null}
+      {pageTab === "notes" && (!isWeb || notesWorkspace === "numbering") ? <NumberingAudit legalEntities={data.legalEntities} periodStart={vulpePeriodStart} periodEnd={vulpePeriodEnd} onPeriodChange={(start, end) => { setVulpePeriodStart(start); setVulpePeriodEnd(end); setVulpeScan(null); }} /> : null}
       {isWeb && notesWorkspace === "history" ? <div ref={xmlHistoryRef}>
         <XmlImportHistory jobs={visibleXmlHistory} limit={xmlHistoryLimit} canRevert={xmlImportCanBeReverted} onShowMore={() => setXmlHistoryLimit((current) => current + 15)} onDetail={(jobId) => void openXmlImportJob(jobId)} onRevert={(jobId) => void removeXmlImportJob(jobId)} />
       </div> : null}
@@ -1718,7 +1706,7 @@ export function OperationsPage({ data }: { data: BootstrapData }): JSX.Element {
                   {file.fiscalDocumentId ? <button onClick={() => void window.operationsCafe.getFiscalDocument(file.fiscalDocumentId as string).then((opened) => {
                     setDetail(opened);
                     if (isWeb && opened.document.direction !== "UNKNOWN") {
-                      setPageTab(opened.document.direction === "INBOUND" ? "received" : "issued");
+                      setPageTab("notes");
                       setNotesWorkspace("registered");
                     } else setPageTab("documents");
                     scrollTo(manualDetailRef);
