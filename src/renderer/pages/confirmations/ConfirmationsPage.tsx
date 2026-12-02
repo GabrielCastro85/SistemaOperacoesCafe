@@ -22,6 +22,7 @@ interface SourceDocumentRow {
 }
 
 const MAX_NOTES_PER_CONFIRMATION = 6;
+const CONFIRMATIONS_PAGE_SIZE = 50;
 
 function todayDate(): string {
   const date = new Date();
@@ -150,6 +151,9 @@ export function ConfirmationsPage({ data }: { data: BootstrapData }): JSX.Elemen
   const [listDateStart, setListDateStart] = useState("");
   const [listDateEnd, setListDateEnd] = useState("");
   const [listOrder, setListOrder] = useState<ConfirmationListOrder>("number-desc");
+  // A lista mostra em blocos: com centenas de linhas a tela fica lenta para
+  // redesenhar (filtros, menus, mudar o tamanho da janela).
+  const [listLimit, setListLimit] = useState(CONFIRMATIONS_PAGE_SIZE);
   const scrollTo = useAutoScroll();
   const detailRef = useRef<HTMLDivElement | null>(null);
 
@@ -206,6 +210,13 @@ export function ConfirmationsPage({ data }: { data: BootstrapData }): JSX.Elemen
     .filter((confirmation) => !listDateStart || confirmation.confirmationDate >= listDateStart)
     .filter((confirmation) => !listDateEnd || confirmation.confirmationDate <= listDateEnd)
     .sort((left, right) => compareConfirmations(left, right, listOrder)), [confirmations, listDateEnd, listDateStart, listLegalEntityId, listOrder]);
+
+  useEffect(() => {
+    setListLimit(CONFIRMATIONS_PAGE_SIZE);
+  }, [listDateEnd, listDateStart, listLegalEntityId, listOrder]);
+
+  const shownConfirmations = visibleConfirmations.slice(0, listLimit);
+  const hiddenConfirmations = visibleConfirmations.length - shownConfirmations.length;
 
   const confirmationListFilterCount = [
     listLegalEntityId !== "all",
@@ -812,7 +823,7 @@ export function ConfirmationsPage({ data }: { data: BootstrapData }): JSX.Elemen
           </FilterBar>
           <div className="table">
             <div className="table-head confirmation-grid"><span>Numero</span><span>Comprador / vendedor</span><span>Data</span><span>Sacas</span><span>Valor</span><span>Status</span><span>Assinatura</span><span>Acoes</span></div>
-            {visibleConfirmations.map((item) => {
+            {shownConfirmations.map((item) => {
               const canDelete = item.status === "DRAFT" && !item.confirmationNumber;
               const partyLabel = item.counterpartyRole === "SELLER" ? "Vendedor" : item.counterpartyRole === "BUYER" ? "Comprador" : "Comprador / vendedor";
               return <div key={item.id} className="table-row confirmation-grid">
@@ -828,6 +839,13 @@ export function ConfirmationsPage({ data }: { data: BootstrapData }): JSX.Elemen
             })}
             {visibleConfirmations.length === 0 ? <EmptyState title="Nenhum fechamento encontrado" description="Ajuste os filtros de empresa ou período para consultar outros fechamentos." /> : null}
           </div>
+          {hiddenConfirmations > 0 ? (
+            <div className="toolbar list-show-more">
+              <span className="muted">Mostrando {shownConfirmations.length} de {visibleConfirmations.length} confirmações.</span>
+              <button type="button" onClick={() => setListLimit((current) => current + CONFIRMATIONS_PAGE_SIZE)}>Mostrar mais ({Math.min(CONFIRMATIONS_PAGE_SIZE, hiddenConfirmations)})</button>
+              <button type="button" onClick={() => setListLimit(visibleConfirmations.length)}>Mostrar todas</button>
+            </div>
+          ) : null}
         </>
       )}
       {tab === "Confirmacoes" && view === "new" && (
