@@ -6249,11 +6249,14 @@ export class AppRepository {
 
   private resolveCoffeeProductFromDescription(organizationId: string, descriptionValue: unknown, unitValue: unknown): Product | null {
     const description = this.normalizeXmlDescription(descriptionValue);
+    // "Cafe beneficiado" sem dizer o tipo e sempre Arábica (regra do Gabriel).
     const category = description.includes("ARABICA")
       ? "COFFEE_ARABICA"
       : description.includes("CONILON")
         ? "COFFEE_CONILON"
-        : null;
+        : description.includes("BENEFICIADO")
+          ? "COFFEE_ARABICA"
+          : null;
     // "ARABICA RIO CONSUMO" (sem a palavra CAFE) tambem e café.
     if (!category || (!description.includes("CAFE") && !/^(ARABICA|CONILON)\b/.test(description))) return null;
     const unit = String(unitValue ?? "").trim().toUpperCase();
@@ -6276,7 +6279,7 @@ export class AppRepository {
       JOIN operations o ON o.fiscal_document_item_id = i.id
       JOIN products p ON p.id = o.product_id
       WHERE upper(p.name) LIKE '%ACRESCIMO DE PESO%'
-        AND (upper(i.description) LIKE '%ARABICA%' OR upper(i.description) LIKE '%CONILON%')
+        AND (upper(i.description) LIKE '%ARABICA%' OR upper(i.description) LIKE '%CONILON%' OR upper(i.description) LIKE '%BENEFICIADO%')
     `).all() as Array<{ item_id: string; description: string; unit: string | null; operation_id: string; organization_id: string; current_product_name: string }>;
     if (rows.length === 0) return;
     const now = new Date().toISOString();

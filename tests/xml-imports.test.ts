@@ -783,6 +783,18 @@ describe("xml imports", () => {
     const detail = repo.getFiscalDocument(result.files[0].fiscalDocumentId as string);
     expect(detail.items[0].productId).toBe(conilon.id);
     expect(detail.operations.every((operation) => operation.productId === conilon.id)).toBe(true);
+
+    // "CAFE BENEFICIADO" sem tipo e sempre Arábica, mesmo com Conilon como padrao.
+    const keyB = makeAccessKey(9304);
+    const pathB = join(dir, "nfe-beneficiado.xml");
+    writeFileSync(pathB, nfeXmlWithDescription(keyB, "8660", "CAFE BENEFICIADO CRU EM GRAOS"), "utf8");
+    const inspectionB = inspectXmlFile(pathB, "11111111-1111-4111-8111-111111111120");
+    const jobB = repo.createXmlImportDraft({ organizationId: villaId, sourceType: "FILE", selectedFolder: null, includeSubfolders: false, settings: { clientPartnerId: partnerId, operationScope: "EXTERNAL", operationType: "SALE", productId: conilon.id, createOperations: true } });
+    const fileB = repo.addXmlImportFile({ importJobId: jobB.id, originalFileName: inspectionB.originalFileName, fileHash: inspectionB.fileHash, fileSize: inspectionB.fileSize, xmlType: inspectionB.xmlType, accessKey: inspectionB.accessKey, status: inspectionB.status, errorCode: null, errorMessage: null, warningCodes: inspectionB.warnings, extractedData: inspectionB.extractedData, resolutionData: null });
+    repo.setXmlImportFileStoredPath(fileB.id, pathB);
+    const resultB = await repo.executeXmlImportJob(jobB.id);
+    const detailB = repo.getFiscalDocument(resultB.files[0].fiscalDocumentId as string);
+    expect(detailB.items[0].productId).toBe(arabica.id);
     db.close();
   });
 });
