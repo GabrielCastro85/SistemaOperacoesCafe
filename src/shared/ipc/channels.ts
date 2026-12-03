@@ -189,6 +189,7 @@ export const IPC_CHANNELS = {
   sendCollectorCommand: "xmlFiles:collectorCommand",
   askAssistant: "assistant:ask",
   scanVulpeDevXml: "xmlFiles:vulpeDevScan",
+  getPendingCollectorNotes: "xmlFiles:pendingCollectorNotes",
   registerDroppedXmlFiles: "xmlFiles:registerDropped",
   inspectXmlFiles: "xmlFiles:inspect",
   createXmlImportDraft: "xmlImports:createDraft",

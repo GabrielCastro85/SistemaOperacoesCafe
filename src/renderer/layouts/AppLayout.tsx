@@ -124,6 +124,7 @@ export function AppLayout({
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const [diagnostics, setDiagnostics] = useState<Diagnostics | null>(null);
+  const [pendingNotes, setPendingNotes] = useState<{ emitted: number; inbound: number } | null>(null);
   const lastCentralRevisionRef = useRef<number | null>(null);
   const activeRoute = routeIdFromLegacyMenu(activeMenu);
   const theme = useMemo(() => buildUiTheme(variant, organization), [variant, organization]);
@@ -171,6 +172,29 @@ export function AppLayout({
     document.addEventListener("visibilitychange", refresh);
     return () => { active = false; window.clearInterval(timer); document.removeEventListener("visibilitychange", refresh); };
   }, []);
+
+  // Aviso discreto no rodape: notas que os coletores ja trouxeram e ainda nao
+  // foram lancadas. Confere ao abrir, a cada 5 min e ao trocar de tela.
+  useEffect(() => {
+    let active = true;
+    const refresh = () => {
+      if (document.visibilityState !== "visible") return;
+      void window.operationsCafe.getPendingCollectorNotes?.()
+        .then((result) => { if (active) setPendingNotes(result ? { emitted: result.emitted, inbound: result.inbound } : null); })
+        .catch(() => { if (active) setPendingNotes(null); });
+    };
+    refresh();
+    const timer = window.setInterval(refresh, 5 * 60_000);
+    document.addEventListener("visibilitychange", refresh);
+    return () => { active = false; window.clearInterval(timer); document.removeEventListener("visibilitychange", refresh); };
+  }, [activeRoute]);
+
+  const pendingNotesLabel = pendingNotes && (pendingNotes.emitted > 0 || pendingNotes.inbound > 0)
+    ? [
+        pendingNotes.emitted > 0 ? `${pendingNotes.emitted} ${pendingNotes.emitted === 1 ? "nota emitida" : "notas emitidas"}` : "",
+        pendingNotes.inbound > 0 ? `${pendingNotes.inbound} ${pendingNotes.inbound === 1 ? "nota de entrada" : "notas de entrada"}` : ""
+      ].filter(Boolean).join(" e ") + " a lançar"
+    : null;
 
   const syncLabel = diagnostics?.centralSyncStatus === "ONLINE"
     ? `Servidor central sincronizado · revisão ${diagnostics.centralSyncRevision ?? 0}`
@@ -299,6 +323,16 @@ export function AppLayout({
         {children}
         <footer className="app-statusbar">
           <span title={diagnostics?.centralSyncError ?? undefined}>{syncLabel}</span>
+          {pendingNotesLabel ? (
+            <button
+              type="button"
+              className="app-statusbar__pending-notes"
+              title="Notas que os coletores já trouxeram (mês passado e este mês) e ainda não foram lançadas. Clique para abrir Notas e operações e usar Buscar notas."
+              onClick={() => onNavigate("Notas e operacoes")}
+            >
+              {pendingNotesLabel}
+            </button>
+          ) : null}
           <strong>{theme.appName} {version}</strong>
         </footer>
       </section>

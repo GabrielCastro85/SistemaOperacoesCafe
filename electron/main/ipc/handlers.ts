@@ -33,6 +33,8 @@ import { buildInvoiceReceiptPdf } from "../services/invoiceReceipt.js";
 const spreadsheetTokens = new Map<string, string>();
 const xmlTokens = new Map<string, string>();
 const collectorInboxTokens = new Map<string, string>();
+// Contagem de notas a lancar (rodape), guardada por 2 min.
+let pendingNotesCache: { at: number; value: { emitted: number; inbound: number; periodStart: string; periodEnd: string } } | null = null;
 const payableAttachmentTokens = new Map<string, string>();
 const signedDealPdfTokens = new Map<string, string>();
 // Villa MG/ES: o computador principal le as pastas da Vulpe direto. Onde elas
@@ -1107,6 +1109,47 @@ export function registerIpcHandlers(ipcMain: IpcMain, context: AppContext, repos
       files
     };
   });
+  // Aviso discreto no rodape: quantas notas que os coletores ja mandaram ao
+  // servidor ainda nao foram lancadas (emitidas pelas empresas proprias e de
+  // entrada). So olha a chave de acesso (sem baixar os XMLs), do mes anterior
+  // ate hoje; a busca completa continua em Notas e operacoes.
+  handle(IPC_CHANNELS.getPendingCollectorNotes, async () => {
+    if (!centralSync.hasSession()) return null;
+    if (pendingNotesCache && Date.now() - pendingNotesCache.at < 2 * 60_000) return pendingNotesCache.value;
+    const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
+    const [year, month] = today.split("-").map(Number);
+    const previous = month === 1 ? { year: year - 1, month: 12 } : { year, month: month - 1 };
+    const periodStart = `${previous.year}-${String(previous.month).padStart(2, "0")}-01`;
+    const sourceCodes = [...new Set([
+      ...Object.values(vulpeDevSources).map((config) => config.collectorSourceCode),
+      ...Object.values(remoteCollectorSources).map((config) => config.sourceCode)
+    ])];
+    const ownCnpjs = new Set<string>([
+      ...Object.values(vulpeDevSources).map((config) => config.cnpj),
+      ...Object.values(remoteCollectorSources).map((config) => config.cnpj)
+    ]);
+    const files = (await Promise.all(sourceCodes.map((sourceCode) => centralSync.listCollectorInbox(sourceCode, periodStart, today).catch(() => [])))).flat();
+    const isKnown = context.db.prepare(`
+      SELECT 1 FROM fiscal_documents WHERE access_key = ?
+      UNION ALL SELECT 1 FROM warehouse_movements WHERE access_key = ?
+      UNION ALL SELECT 1 FROM fiscal_document_events WHERE access_key = ? AND event_type = 'CANCELLATION' AND status_code IN ('135', '155')
+      UNION ALL SELECT 1 FROM xml_import_files WHERE access_key = ? AND status = 'SKIPPED' AND json_extract(resolution_data_json, '$.ignore') = 1
+      LIMIT 1
+    `);
+    const emitted = new Set<string>();
+    const inbound = new Set<string>();
+    for (const file of files) {
+      const accessKey = String(file.accessKey ?? "");
+      if (file.xmlType !== "NFE" || !/^\d{44}$/.test(accessKey) || accessKey.slice(20, 22) !== "55") continue;
+      if (emitted.has(accessKey) || inbound.has(accessKey)) continue;
+      if (isKnown.get(accessKey, accessKey, accessKey, accessKey)) continue;
+      // O coletor so envia nota em que uma empresa propria e emitente ou destinataria.
+      (ownCnpjs.has(accessKey.slice(6, 20)) ? emitted : inbound).add(accessKey);
+    }
+    const value = { emitted: emitted.size, inbound: inbound.size, periodStart, periodEnd: today };
+    pendingNotesCache = { at: Date.now(), value };
+    return value;
+  });
   handle(IPC_CHANNELS.registerDroppedXmlFiles, (_event, payload: unknown) => {
     const data = z.object({ paths: z.array(z.string().min(1)).min(1).max(100) }).parse(payload);
     const xmlPaths = data.paths.filter((filePath) => filePath.toLowerCase().endsWith(".xml"));
@@ -1160,6 +1203,7 @@ export function registerIpcHandlers(ipcMain: IpcMain, context: AppContext, repos
   });
   handle(IPC_CHANNELS.executeXmlImportJob, async (_event, payload: unknown) => {
     const data = z.object({ jobId: z.string().uuid(), tokens: z.array(z.string().uuid()).optional() }).parse(payload);
+    pendingNotesCache = null; // a contagem do rodape volta a ser conferida
     const details = repository.getXmlImportJob(data.jobId);
     const filesByHash = new Map(details.files.map((file) => [file.fileHash, file]));
     (data.tokens ?? []).forEach((token) => {

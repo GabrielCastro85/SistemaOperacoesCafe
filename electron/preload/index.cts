@@ -283,6 +283,7 @@ const IPC_CHANNELS = {
   sendCollectorCommand: "xmlFiles:collectorCommand",
   askAssistant: "assistant:ask",
   scanVulpeDevXml: "xmlFiles:vulpeDevScan",
+  getPendingCollectorNotes: "xmlFiles:pendingCollectorNotes",
   registerDroppedXmlFiles: "xmlFiles:registerDropped",
   inspectXmlFiles: "xmlFiles:inspect",
   createXmlImportDraft: "xmlImports:createDraft",
@@ -733,6 +734,7 @@ export interface OperationsCafeApi {
   selectXmlFolder: (includeSubfolders?: boolean) => Promise<{ folder: string | null; files: Array<{ token: string; fileName: string; sizeBytes: number }> }>;
   getVulpeDevStatus: () => Promise<{ available: boolean; sources: Array<{ source: "VILLA_MG" | "VILLA_ES" | "VILLA_SP" | "GRAO_MG" | "GRAO_SP" | "ALL"; label: string; available: boolean }>; collectors: CollectorMonitorStatus[]; collectorMonitorError: string | null }>;
   sendCollectorCommand: (input: { sourceCode: string; machineId: string; command: "SCAN_NOW" | "UPDATE_NOW" | "RESTART" | "BACKFILL"; periodStart?: string; periodEnd?: string }) => Promise<{ id: string; status: "PENDING"; command: string }>;
+  getPendingCollectorNotes: () => Promise<{ emitted: number; inbound: number; periodStart: string; periodEnd: string } | null>;
   scanVulpeDevXml: (input: { source: "VILLA_MG" | "VILLA_ES" | "VILLA_SP" | "GRAO_MG" | "GRAO_SP" | "ALL"; direction: "INBOUND" | "OUTBOUND" | "BOTH"; periodStart: string; periodEnd: string }) => Promise<{
     source: "VILLA_MG" | "VILLA_ES" | "VILLA_SP" | "GRAO_MG" | "GRAO_SP" | "ALL";
     label: string;
@@ -1184,6 +1186,7 @@ const api: OperationsCafeApi = {
   selectXmlFolder: (includeSubfolders) => ipcRenderer.invoke(IPC_CHANNELS.selectXmlFolder, { includeSubfolders }) as Promise<{ folder: string | null; files: Array<{ token: string; fileName: string; sizeBytes: number }> }>,
   getVulpeDevStatus: () => ipcRenderer.invoke(IPC_CHANNELS.getVulpeDevStatus) as Promise<{ available: boolean; sources: Array<{ source: "VILLA_MG" | "VILLA_ES" | "VILLA_SP" | "GRAO_MG" | "GRAO_SP" | "ALL"; label: string; available: boolean }>; collectors: CollectorMonitorStatus[]; collectorMonitorError: string | null }>,
   sendCollectorCommand: (input) => ipcRenderer.invoke(IPC_CHANNELS.sendCollectorCommand, input) as Promise<{ id: string; status: "PENDING"; command: string }>,
+  getPendingCollectorNotes: () => ipcRenderer.invoke(IPC_CHANNELS.getPendingCollectorNotes) as Promise<{ emitted: number; inbound: number; periodStart: string; periodEnd: string } | null>,
   scanVulpeDevXml: (input) => ipcRenderer.invoke(IPC_CHANNELS.scanVulpeDevXml, input) as Promise<{
     source: "VILLA_MG" | "VILLA_ES" | "VILLA_SP" | "GRAO_MG" | "GRAO_SP" | "ALL";
     label: string;
@@ -1443,7 +1446,7 @@ const READ_ONLY_METHOD = /^(list|get|find|preview|calculate|suggest|search|looku
 // Consultas periodicas atualizam indicadores em segundo plano. Inclui-las no
 // contador global cobre a janela com o overlay a cada ciclo e impede o uso do
 // Dashboard enquanto o banco responde.
-const nonBlockingLoadingMethods = new Set(["getDiagnostics", "getBillingSummary", "getVulpeDevStatus"]);
+const nonBlockingLoadingMethods = new Set(["getDiagnostics", "getBillingSummary", "getVulpeDevStatus", "getPendingCollectorNotes"]);
 
 function notifyLoadingListeners(): void {
   for (const listener of loadingListeners) listener(pendingCallCount);

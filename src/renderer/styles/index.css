@@ -7506,3 +7506,28 @@ html.site .content-section .cards.cards--six,
   border-top: 1px solid var(--color-border);
   padding-top: 0.75rem;
 }
+
+/* Rodape: aviso discreto de notas trazidas pelos coletores e ainda nao lancadas. */
+.app-statusbar__pending-notes {
+  margin: 0 auto 0 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #e8b76a;
+  font: inherit;
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.app-statusbar__pending-notes::before {
+  content: "CF";
+  margin-right: 6px;
+  font-size: 9px;
+  vertical-align: 1px;
+}
+
+.app-statusbar__pending-notes:hover,
+.app-statusbar__pending-notes:focus-visible {
+  text-decoration-style: solid;
+}

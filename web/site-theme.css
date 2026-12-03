@@ -1536,3 +1536,16 @@ html.site .table-row.invoice-grid > [data-label="Nota"] > small {
 @media (max-width: 760px) {
   .site-admin-notices { bottom: 12px; }
 }
+
+/* Rodape: aviso de notas a lancar (AppLayout). Sem a cara de botao da regra geral acima. */
+html.site .app-statusbar__pending-notes,
+html.site .app-statusbar__pending-notes:hover:not(:disabled) {
+  min-height: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: none !important;
+  box-shadow: none !important;
+  color: #a3620f !important;
+  font-weight: 600 !important;
+}
