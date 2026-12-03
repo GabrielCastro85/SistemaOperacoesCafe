@@ -260,7 +260,9 @@ export function ConfirmationsPage({ data }: { data: BootstrapData }): JSX.Elemen
     const allDocuments = await window.operationsCafe.listFiscalDocuments({
       organizationId,
       ownLegalEntityId: sourceSearchMode === "corretor" ? ownLegalEntityId : undefined,
-      status: "CONFIRMED"
+      status: "CONFIRMED",
+      // Notas emitidas por esta empresa e lancadas em outra (ex.: Prime lancada na Villa).
+      includeIssuedElsewhere: true
     });
     const documents = (sourceSearchMode === "corretor"
       ? allDocuments.filter((item) => item.responsiblePartnerId === sourceClientId)

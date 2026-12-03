@@ -544,7 +544,8 @@ export function registerIpcHandlers(ipcMain: IpcMain, context: AppContext, repos
           ownLegalEntityId: z.string().uuid().optional(),
           search: z.string().optional(),
           status: z.enum(["DRAFT", "PENDING", "CONFIRMED", "CANCELED", "all"]).optional(),
-          includeThirdParty: z.boolean().optional()
+          includeThirdParty: z.boolean().optional(),
+          includeIssuedElsewhere: z.boolean().optional()
         })
         .optional()
         .parse(payload) ?? {}

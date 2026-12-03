@@ -47,6 +47,8 @@ describe("Prime Coffee, empresa operacional a parte", () => {
     const { db, prime } = setup();
     // Estado de antes: Prime MG como terceira na Villa, sem organizacao da Prime.
     db.prepare("UPDATE legal_entities SET organization_id = ?, document_prefix = 'TERC-XML', is_draft = 1 WHERE id = ?").run(villaId, prime.id);
+    db.prepare("DELETE FROM document_sequences WHERE organization_id = ?").run(PRIME_ORGANIZATION_ID);
+    db.prepare("DELETE FROM products WHERE organization_id = ?").run(PRIME_ORGANIZATION_ID);
     db.prepare("DELETE FROM organizations WHERE id = ?").run(PRIME_ORGANIZATION_ID);
     migrations.find((migration) => migration.name === "068_prime_coffee_organization")!.up(db);
     const row = db.prepare("SELECT id, organization_id, document_prefix, is_draft FROM legal_entities WHERE cnpj = ?").all(PRIME_MG_CNPJ);
@@ -104,6 +106,38 @@ describe("Prime Coffee, empresa operacional a parte", () => {
     expect(own(graoId)).toContain(entities.find((entity) => entity.id === villaMgId)!.cnpj);
     expect(own(PRIME_ORGANIZATION_ID)).toEqual([PRIME_MG_CNPJ]);
   });
+  it("nota da Prime lancada na Villa aparece na Prime para a confirmacao (numeracao a partir de PCMG 0688)", async () => {
+    const { db, repo, prime } = setup();
+    const villaProduct = repo.listProducts({ organizationId: villaId })[0];
+    const client = await repo.createBusinessPartner({ organizationId: villaId, displayName: "PAULO BAIA", notes: null, roles: ["CLIENT"], isActive: true });
+    const doc = repo.createFiscalDocument({ organizationId: villaId, ownLegalEntityId: prime.id, responsiblePartnerId: client.id, partnerLegalEntityId: null, accessKey: null, documentNumber: "501", series: "1", issueDate: "2026-12-02", totalAmountCents: 200000, hasPendingIssues: false, pendingNotes: null, notes: null });
+    db.prepare("UPDATE fiscal_documents SET fiscal_snapshot_json = ? WHERE id = ?").run(JSON.stringify({ issuer: { cnpjCpf: PRIME_MG_CNPJ }, recipient: { cnpjCpf: "12454636000192" } }), doc.document.id);
+    const item = repo.addFiscalDocumentItem({ fiscalDocumentId: doc.document.id, productId: villaProduct.id, description: "Cafe arabica", quantity: "20", unit: "SACK", unitPriceDecimal: "100", totalAmountCents: 200000, sacksQuantity: "20" });
+    repo.addOperation({ fiscalDocumentId: doc.document.id, fiscalDocumentItemId: item.id, ownLegalEntityId: prime.id, responsiblePartnerId: client.id, productId: villaProduct.id, operationType: "SALE", operationScope: "EXTERNAL", operationDate: "2026-12-02", quantitySacks: "20", manualRateValueCents: 500, manualOverrideReason: "teste", notes: null });
+    repo.confirmFiscalDocument(doc.document.id);
+
+    // A Villa continua vendo a nota (planilha do cliente), com a Prime como terceira.
+    expect(repo.listFiscalDocuments({ organizationId: villaId, status: "CONFIRMED" }).map((document) => document.id)).toContain(doc.document.id);
+    expect((repo as unknown as { isThirdPartyLegalEntity: (entity: unknown, organizationId: string) => boolean }).isThirdPartyLegalEntity(prime, villaId)).toBe(true);
+    // Na Prime, so' aparece quando a tela pede as notas emitidas por ela em outra organizacao.
+    expect(repo.listFiscalDocuments({ organizationId: PRIME_ORGANIZATION_ID, status: "CONFIRMED" }).map((document) => document.id)).not.toContain(doc.document.id);
+    expect(repo.listFiscalDocuments({ organizationId: PRIME_ORGANIZATION_ID, status: "CONFIRMED", includeIssuedElsewhere: true }).map((document) => document.id)).toContain(doc.document.id);
+    // Nota de outra empresa terceira lancada na Villa nao vaza para a Prime.
+    const villaDoc = repo.createFiscalDocument({ organizationId: villaId, ownLegalEntityId: villaMgId, responsiblePartnerId: client.id, partnerLegalEntityId: null, accessKey: null, documentNumber: "502", series: "1", issueDate: "2026-12-02", totalAmountCents: 100000, hasPendingIssues: false, pendingNotes: null, notes: null });
+    expect(repo.listFiscalDocuments({ organizationId: PRIME_ORGANIZATION_ID, includeIssuedElsewhere: true }).map((document) => document.id)).not.toContain(villaDoc.document.id);
+
+    expect(repo.listProducts({ organizationId: PRIME_ORGANIZATION_ID }).map((product) => product.code).sort()).toEqual(["CAFE-ARABICA", "CAFE-CONILON"]);
+    expect(repo.listDealConfirmationSequenceStatus().find((status) => status.ownLegalEntityId === prime.id)?.nextNumber).toBe("PCMG 0688");
+
+    const deal = repo.createDealConfirmationFromFiscalDocuments({ organizationId: PRIME_ORGANIZATION_ID, ownLegalEntityId: prime.id, operationIds: [], fiscalDocumentIds: [doc.document.id] });
+    expect(deal.confirmation).toMatchObject({ organizationId: PRIME_ORGANIZATION_ID, ownLegalEntityId: prime.id });
+    expect(deal.fiscalDocuments.map((document) => document.id)).toEqual([doc.document.id]);
+    expect(deal.items[0]).toMatchObject({ productId: null, quantitySacksDecimal: "20", totalAmountCents: 200000 });
+    // Operando na Villa, a nota da Prime manda fazer a confirmacao na Prime.
+    expect(() => repo.createDealConfirmationFromFiscalDocuments({ organizationId: villaId, ownLegalEntityId: villaMgId, operationIds: [], fiscalDocumentIds: [doc.document.id] }))
+      .toThrow(/operando nela/);
+  });
+
   it("XML Prime -> Villa: na Villa e' compra da Villa; na Prime e' venda da Prime", () => {
     const { repo, prime } = setup();
     const villaCnpj = repo.listLegalEntities({ status: "all" }).find((entity) => entity.id === villaMgId)!.cnpj!;

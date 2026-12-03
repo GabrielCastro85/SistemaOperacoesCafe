@@ -3799,6 +3799,48 @@ export const migrations: Migration[] = [
           @addressLine, @addressNumber, NULL, @district, @city, @state, @postalCode, @documentPrefix, 0, 1, @updatedAt, @updatedAt)
       `).run({ ...entity, id });
     }
+  },
+  {
+    // Prime: produtos padrao (a confirmacao exige produto) e numeracao das
+    // confirmacoes da Prime MG comecando em PCMG 0688 (piso 687, nunca reduz).
+    name: "069_prime_products_and_confirmation_numbering",
+    up: (db) => {
+      const primeId = "55555555-5555-4555-8555-555555555555";
+      if (!db.prepare("SELECT 1 FROM organizations WHERE id = ?").get(primeId)) return;
+      const now = new Date().toISOString();
+      const insertProduct = db.prepare(`
+        INSERT OR IGNORE INTO products (
+          id, organization_id, name, code, category, default_unit, default_sack_weight_kg,
+          description, is_active, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, 'SACK', 60, NULL, 1, ?, ?)
+      `);
+      const hasCode = db.prepare("SELECT 1 FROM products WHERE organization_id = ? AND code = ?");
+      [
+        ["77777777-7777-4777-8777-777777777721", "Cafe Arabica", "CAFE-ARABICA", "COFFEE_ARABICA"],
+        ["77777777-7777-4777-8777-777777777722", "Cafe Conilon", "CAFE-CONILON", "COFFEE_CONILON"]
+      ].forEach(([id, name, code, category]) => {
+        if (!hasCode.get(primeId, code)) insertProduct.run(id, primeId, name, code, category, now, now);
+      });
+
+      const entity = db.prepare("SELECT id, document_prefix FROM legal_entities WHERE cnpj = '38136546000228' AND organization_id = ?")
+        .get(primeId) as { id: string; document_prefix: string | null } | undefined;
+      if (!entity) return;
+      const rawPrefix = entity.document_prefix?.trim() || "PCMG";
+      const prefix = rawPrefix.endsWith(" ") ? rawPrefix : `${rawPrefix} `;
+      const year = new Date().getFullYear();
+      const existing = db.prepare(
+        "SELECT id, current_number FROM document_sequences WHERE organization_id = ? AND own_legal_entity_id = ? AND document_type = 'DEAL_CONFIRMATION' AND year = ? AND prefix = ? AND is_active = 1"
+      ).get(primeId, entity.id, year, prefix) as { id: string; current_number: number } | undefined;
+      if (existing) {
+        if (Number(existing.current_number) < 687) {
+          db.prepare("UPDATE document_sequences SET current_number = 687, updated_at = ? WHERE id = ?").run(now, existing.id);
+        }
+      } else {
+        db.prepare(
+          "INSERT INTO document_sequences (id, organization_id, own_legal_entity_id, document_type, year, prefix, current_number, padding, is_active, created_at, updated_at) VALUES (?, ?, ?, 'DEAL_CONFIRMATION', ?, ?, 687, 4, 1, ?, ?)"
+        ).run(deterministicUuid("primeDealConfirmationSequence", `${entity.id}:${year}`), primeId, entity.id, year, prefix, now, now);
+      }
+    }
   }
 ];
 

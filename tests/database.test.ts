@@ -31,10 +31,10 @@ describe("database foundation", () => {
     const directories = resolveAppDirectories(makeTempUserData());
     ensureAppDirectories(directories);
     const db = initializeDatabase(directories);
-    expect(getCurrentMigration(db)).toBe("068_prime_coffee_organization");
+    expect(getCurrentMigration(db)).toBe("069_prime_products_and_confirmation_numbering");
     expect(db.prepare("SELECT COUNT(*) AS total FROM organizations").get()).toMatchObject({ total: 3 }); // Villa, Grao e Prime (068)
     expect(db.prepare("PRAGMA table_info(legal_entities)").all()).toEqual(expect.arrayContaining([expect.objectContaining({ name: "is_draft" })]));
-    expect(db.prepare("SELECT COUNT(*) AS total FROM products").get()).toMatchObject({ total: 4 });
+    expect(db.prepare("SELECT COUNT(*) AS total FROM products").get()).toMatchObject({ total: 6 });
     expect(db.prepare("PRAGMA table_info(fiscal_documents)").all()).toEqual(expect.arrayContaining([expect.objectContaining({ name: "source" }), expect.objectContaining({ name: "freight_dae_reference" }), expect.objectContaining({ name: "freight_dae_amount_cents" }), expect.objectContaining({ name: "has_financial_service" })]));
     expect(db.prepare("PRAGMA table_info(service_rate_rules)").all()).toEqual(expect.arrayContaining([expect.objectContaining({ name: "financial_rate_value_cents" })]));
     expect(db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'spreadsheet_import_jobs'").get()).toMatchObject({ name: "spreadsheet_import_jobs" });

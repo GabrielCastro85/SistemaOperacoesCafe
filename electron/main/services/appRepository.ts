@@ -1753,7 +1753,14 @@ export class AppRepository {
     }
   }
 
-  listFiscalDocuments(filters: { organizationId?: string; ownLegalEntityId?: string; search?: string; status?: "DRAFT" | "PENDING" | "CONFIRMED" | "CANCELED" | "all"; includeThirdParty?: boolean } = {}): FiscalDocument[] {
+  listFiscalDocuments(filters: { organizationId?: string; ownLegalEntityId?: string; search?: string; status?: "DRAFT" | "PENDING" | "CONFIRMED" | "CANCELED" | "all"; includeThirdParty?: boolean; includeIssuedElsewhere?: boolean } = {}): FiscalDocument[] {
+    // Notas emitidas por um CNPJ desta organizacao mas lancadas em outra (ex.:
+    // nota da Prime para a SB, lancada na Villa para o cliente Paulo Baia, que
+    // la' entra na cobranca como terceirizada). A tela de confirmacoes da Prime
+    // precisa delas para emitir e assinar a confirmacao.
+    const issuedElsewhereEntityIds = filters.organizationId && filters.includeIssuedElsewhere
+      ? new Set(this.listLegalEntities({ organizationId: filters.organizationId, status: "all" }).filter((entity) => !this.isThirdPartyLegalEntity(entity, filters.organizationId)).map((entity) => entity.id))
+      : null;
     // Nota terceirizada (emissora e' um CNPJ TERC-XML, nem a nossa propria
     // empresa) nunca bate com nenhum CNPJ ativo -- sem esse extra ela ficaria
     // invisivel pra sempre em "Notas e operacoes", ja que a lista normalmente
@@ -1769,7 +1776,7 @@ export class AppRepository {
       .map(mapFiscalDocument)
       .map((item) => this.withInvoiceDae(item, invoiceDaes))
       .filter((item) => this.isOrganizationAllowed(item.organizationId))
-      .filter((item) => !filters.organizationId || item.organizationId === filters.organizationId)
+      .filter((item) => !filters.organizationId || item.organizationId === filters.organizationId || (issuedElsewhereEntityIds?.has(item.ownLegalEntityId) ?? false))
       .filter((item) => !filters.ownLegalEntityId || item.ownLegalEntityId === filters.ownLegalEntityId || (thirdPartyEntityIds?.has(item.ownLegalEntityId) ?? false))
       .filter((item) => !filters.status || filters.status === "all" || item.status === filters.status)
       .filter((item) => this.matchesSearch([item.documentNumber, item.accessKey ?? "", item.pendingNotes ?? ""], filters.search));
@@ -2677,8 +2684,8 @@ export class AppRepository {
         documentNumber: document.document_number ?? "-",
         series: document.series,
         issueDate: document.issue_date,
-        status: document.status as FiscalDocumentStatus,
         importedAt: document.created_at ?? null,
+        status: document.status as FiscalDocumentStatus,
         issuerName: issuerDisplayName,
         recipientName,
         issuerLabel,
@@ -7988,6 +7995,12 @@ export class AppRepository {
     const fiscalDocuments = data.fiscalDocumentIds.map((documentId) => this.getFiscalDocument(documentId).document);
     const documentOwnIds = [...new Set(fiscalDocuments.map((document) => document.ownLegalEntityId))];
     if (documentOwnIds.length > 1) throw new Error("Selecione notas do mesmo CNPJ proprio para gerar uma confirmacao.");
+    if (documentOwnIds[0]) {
+      const issuer = this.getLegalEntity(documentOwnIds[0]);
+      if (issuer.organizationId !== data.organizationId && !this.isThirdPartyLegalEntity(issuer, issuer.organizationId) && this.companyGroupOfOrganization(issuer.organizationId) !== this.companyGroupOfOrganization(data.organizationId)) {
+        throw new Error(`Notas emitidas pela ${this.getOrganization(issuer.organizationId).displayName}: faca a confirmacao operando nela (seletor de empresa no topo).`);
+      }
+    }
     const draft = this.createDealConfirmationDraft({ organizationId: data.organizationId, ownLegalEntityId: documentOwnIds[0] ?? data.ownLegalEntityId, confirmationDate: new Date().toISOString().slice(0, 10) });
     const trx = this.db.transaction(() => {
       data.fiscalDocumentIds.forEach((documentId) => {
@@ -9045,10 +9058,17 @@ export class AppRepository {
     return this.getDealSigner(id);
   }
 
+  // Nota/operacao lancada em outra organizacao, mas emitida por um CNPJ proprio
+  // desta (ex.: nota da Prime lancada na Villa): pode entrar na confirmacao da Prime.
+  private isIssuedByOrganization(ownLegalEntityId: string, organizationId: string): boolean {
+    const entity = this.getLegalEntity(ownLegalEntityId);
+    return entity.organizationId === organizationId && !this.isThirdPartyLegalEntity(entity, organizationId);
+  }
+
   private linkDealOperationInternal(dealConfirmationId: string, operationId: string): void {
     const deal = this.getDealConfirmation(dealConfirmationId).confirmation;
     const operation = this.getOperation(operationId);
-    if (operation.organizationId !== deal.organizationId) throw new Error("Operacao pertence a outra organizacao.");
+    if (operation.organizationId !== deal.organizationId && !this.isIssuedByOrganization(operation.ownLegalEntityId, deal.organizationId)) throw new Error("Operacao pertence a outra organizacao.");
     if (operation.ownLegalEntityId !== deal.ownLegalEntityId) throw new Error("Operacao pertence a outro CNPJ proprio.");
     this.db.prepare("INSERT OR IGNORE INTO deal_confirmation_operations (id, deal_confirmation_id, operation_id, created_at) VALUES (?, ?, ?, ?)").run(randomUUID(), dealConfirmationId, operationId, new Date().toISOString());
   }
@@ -9056,7 +9076,7 @@ export class AppRepository {
   private linkDealFiscalDocumentInternal(dealConfirmationId: string, fiscalDocumentId: string): void {
     const deal = this.getDealConfirmation(dealConfirmationId).confirmation;
     const document = this.getFiscalDocument(fiscalDocumentId).document;
-    if (document.organizationId !== deal.organizationId) throw new Error("Nota pertence a outra organizacao.");
+    if (document.organizationId !== deal.organizationId && !this.isIssuedByOrganization(document.ownLegalEntityId, deal.organizationId)) throw new Error("Nota pertence a outra organizacao.");
     if (document.ownLegalEntityId !== deal.ownLegalEntityId) throw new Error("Nota pertence a outro CNPJ proprio.");
     // A mesma nota pode documentar fechamentos comerciais diferentes. A
     // chave composta da tabela ainda impede repetir a nota dentro da mesma

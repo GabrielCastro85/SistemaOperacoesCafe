@@ -678,7 +678,7 @@ export interface OperationsCafeApi {
   activatePurchaseRateRule: (id: string) => Promise<PurchaseRateRule>;
   deactivatePurchaseRateRule: (id: string) => Promise<PurchaseRateRule>;
   resolvePurchaseRateRule: (input: unknown) => Promise<ResolveRateResult>;
-  listFiscalDocuments: (filters?: { organizationId?: string; ownLegalEntityId?: string; search?: string; status?: "DRAFT" | "PENDING" | "CONFIRMED" | "CANCELED" | "all"; includeThirdParty?: boolean }) => Promise<FiscalDocument[]>;
+  listFiscalDocuments: (filters?: { organizationId?: string; ownLegalEntityId?: string; search?: string; status?: "DRAFT" | "PENDING" | "CONFIRMED" | "CANCELED" | "all"; includeThirdParty?: boolean; includeIssuedElsewhere?: boolean }) => Promise<FiscalDocument[]>;
   getFiscalDocument: (id: string) => Promise<FiscalDocumentDetail>;
   // Sacas, tarifa e servico de varias notas numa chamada so (lista de notas).
   // Numeros de nota emitida que faltam no sistema, por serie, numa empresa e periodo.
