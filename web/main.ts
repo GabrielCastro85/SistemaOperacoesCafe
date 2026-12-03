@@ -16,6 +16,7 @@ import { startSiteTables } from "./siteTables";
 import { startSiteText } from "./siteText";
 import { startSiteToasts } from "./siteToasts";
 import { startSiteTicker } from "./siteTicker";
+import { startSiteAdminNotices } from "./siteAdminNotices";
 
 startSiteEnhancer();
 startSiteText();
@@ -25,3 +26,4 @@ startSiteTables();
 startSiteCommand();
 startSiteLayout();
 startSiteTicker();
+startSiteAdminNotices();

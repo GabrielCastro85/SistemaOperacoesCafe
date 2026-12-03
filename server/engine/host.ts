@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statfsSync, writeFileSync } from "node:fs";
 import { basename, join, resolve, sep } from "node:path";
 import { initializeDatabase } from "../../electron/main/database/database.js";
 import { registerIpcHandlers } from "../../electron/main/ipc/handlers.js";
@@ -10,6 +10,10 @@ import { ensureAppDirectories, resolveAppDirectories } from "../../electron/main
 import { AuthError, AuthService } from "../../electron/main/services/security.js";
 import { IPC_CHANNELS } from "../../src/shared/ipc/channels.js";
 import { NeedsUploadError, requestContext, type EngineRequestContext } from "./requestContext.js";
+import {
+  ADMIN_NOTICE_USERNAMES, brazilDate, buildAdminNotices, completeNotice, dailyGrowthBytes, recordSample, snoozeNotice,
+  type DatabaseUsage, type NoticeDismissals, type StorageSample, type VolumeUsage
+} from "./adminNotices.js";
 
 // Motor do app rodando no servidor: o mesmo AppRepository, os mesmos handlers
 // de IPC e a mesma sincronizacao central de um PC. O site chama os canais por
@@ -56,7 +60,7 @@ export function decodeFromJson(value: unknown): unknown {
   return value;
 }
 
-export function createEngine(options: { dataDir: string; version: string }) {
+export function createEngine(options: { dataDir: string; version: string; centralStorage?: () => Promise<DatabaseUsage> }) {
   const directories = resolveAppDirectories(options.dataDir);
   ensureAppDirectories(directories);
   const uploadsDir = join(options.dataDir, "web-uploads");
@@ -115,6 +119,75 @@ export function createEngine(options: { dataDir: string; version: string }) {
   handlers.set(IPC_CHANNELS.authNeedsBootstrap, () => false);
   // O servidor nao e um computador para autorizar: cada usuario entra com a propria senha do central.
   handlers.set(IPC_CHANNELS.authCentralConnectionStatus, () => ({ configured: true }));
+
+  // Avisos de administracao (lembrete de janeiro e espaco em disco/banco), so
+  // para o dono. Medidas diarias do disco e os "lembrar depois" ficam num
+  // arquivo da pasta de dados (volume), para valer em qualquer navegador.
+  const adminFile = join(options.dataDir, "admin-notices.json");
+  type AdminState = { samples: StorageSample[]; dismissals: NoticeDismissals };
+  const readAdminState = (): AdminState => {
+    try {
+      const parsed = JSON.parse(readFileSync(adminFile, "utf8")) as Partial<AdminState>;
+      return { samples: parsed.samples ?? [], dismissals: { snoozedUntil: parsed.dismissals?.snoozedUntil ?? {}, completed: parsed.dismissals?.completed ?? {} } };
+    } catch { return { samples: [], dismissals: { snoozedUntil: {}, completed: {} } }; }
+  };
+  const writeAdminState = (state: AdminState): void => {
+    try {
+      writeFileSync(`${adminFile}.tmp`, JSON.stringify(state), "utf8");
+      renameSync(`${adminFile}.tmp`, adminFile);
+    } catch { /* sem disco gravavel: os avisos continuam, so sem historico */ }
+  };
+  const assertNoticeOwner = (): void => {
+    const user = auth.getCurrentSession()?.user;
+    if (!user || !ADMIN_NOTICE_USERNAMES.includes(user.normalizedUsername || user.username.toLowerCase())) throw new AuthError("Aviso restrito.", "FORBIDDEN");
+  };
+  const measureVolume = (): VolumeUsage | null => {
+    try {
+      const stats = statfsSync(options.dataDir);
+      const totalBytes = Number(stats.blocks) * Number(stats.bsize);
+      const freeBytes = Number(stats.bavail) * Number(stats.bsize);
+      return totalBytes > 0 ? { totalBytes, usedBytes: Math.max(0, totalBytes - freeBytes) } : null;
+    } catch { return null; }
+  };
+  let databaseCache: { at: number; value: DatabaseUsage | null } | null = null;
+  const measureDatabase = async (): Promise<DatabaseUsage | null> => {
+    if (!options.centralStorage) return null;
+    if (databaseCache && Date.now() - databaseCache.at < 30 * 60_000) return databaseCache.value;
+    let value: DatabaseUsage | null = null;
+    try { value = await options.centralStorage(); } catch { value = null; }
+    databaseCache = { at: Date.now(), value };
+    return value;
+  };
+  handlers.set("admin:listNotices", async () => {
+    // Quem nao e o dono recebe lista vazia (sem erro na tela).
+    try { assertNoticeOwner(); } catch { return []; }
+    const today = brazilDate(new Date());
+    const state = readAdminState();
+    const volume = measureVolume();
+    if (volume) {
+      state.samples = recordSample(state.samples, today, volume.usedBytes);
+      writeAdminState(state);
+    }
+    return buildAdminNotices({ today, volume, dailyGrowth: dailyGrowthBytes(state.samples, today), database: await measureDatabase(), dismissals: state.dismissals });
+  });
+  handlers.set("admin:snoozeNotice", (_event: unknown, payload?: unknown) => {
+    assertNoticeOwner();
+    const input = payload as { id?: unknown; days?: unknown } | undefined;
+    if (typeof input?.id !== "string" || !input.id) throw new AuthError("Aviso invalido.", "INVALID_NOTICE");
+    const state = readAdminState();
+    state.dismissals = snoozeNotice(state.dismissals, input.id, brazilDate(new Date()), Number(input.days) || 1);
+    writeAdminState(state);
+    return true;
+  });
+  handlers.set("admin:completeNotice", (_event: unknown, payload?: unknown) => {
+    assertNoticeOwner();
+    const input = payload as { id?: unknown } | undefined;
+    if (typeof input?.id !== "string" || !input.id) throw new AuthError("Aviso invalido.", "INVALID_NOTICE");
+    const state = readAdminState();
+    state.dismissals = completeNotice(state.dismissals, input.id, brazilDate(new Date()));
+    writeAdminState(state);
+    return true;
+  });
 
   // Login e empresa ativa de cada navegador, gravados na pasta de dados (volume
   // da Railway): numa atualizacao do servidor ninguem precisa entrar de novo.

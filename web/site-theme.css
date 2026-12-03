@@ -1482,3 +1482,56 @@ html.site .table-row.invoice-grid > [data-label="Nota"] > small {
     transform: none !important;
   }
 }
+
+/* ---------- Avisos do administrador (web/siteAdminNotices.ts) ---------- */
+/* So o dono ve: lembrete de janeiro e alerta de espaco em disco/banco. */
+.site-admin-notices {
+  position: fixed;
+  left: 50%;
+  bottom: 44px;
+  z-index: 999;
+  display: grid;
+  gap: 10px;
+  width: min(620px, calc(100vw - 32px));
+  transform: translateX(-50%);
+}
+.site-admin-notices[hidden] { display: none; }
+.site-admin-notice {
+  display: grid;
+  gap: 8px;
+  padding: 14px 16px;
+  border: 1px solid var(--site-line-strong, #cfc6b6);
+  border-left: 5px solid var(--site-gold, #b8863b);
+  border-radius: var(--site-radius, 12px);
+  background: var(--site-surface, #ffffff);
+  color: var(--site-ink, #1c1a17);
+  box-shadow: var(--site-shadow-hover);
+}
+.site-admin-notice--warning { border-left-color: #c77d12; }
+.site-admin-notice--critical { border-left-color: var(--site-danger, #b3362d); background: var(--site-danger-soft, #fbeceb); }
+.site-admin-notice__head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.site-admin-notice__head strong { font-size: 15px; }
+.site-admin-notice p { margin: 0; font-size: 14px; line-height: 1.45; }
+.site-admin-notice__where { margin: 0; padding-left: 18px; display: grid; gap: 4px; font-size: 13px; color: var(--site-ink-2, #4a453e); }
+.site-admin-notice__where li { list-style: none; margin-left: -18px; }
+.site-admin-notice__actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.site-admin-notice__button {
+  min-height: 34px;
+  padding: 6px 12px;
+  border: 1px solid var(--site-line-strong, #cfc6b6);
+  border-radius: var(--site-radius-sm, 8px);
+  background: var(--site-surface, #ffffff);
+  color: var(--site-ink, #1c1a17);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+}
+.site-admin-notice__button--primary { border-color: var(--site-action); background: var(--site-action); color: var(--site-on-dark, #ffffff); }
+.site-admin-notice__head .site-admin-notice__button { min-height: 28px; padding: 2px 10px; font-weight: 500; }
+@media (max-width: 760px) {
+  .site-admin-notices { bottom: 12px; }
+}

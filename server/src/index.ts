@@ -81,9 +81,18 @@ const loadEngine = (): Promise<Engine> => {
     // O substituto do Electron (chave do armazenamento seguro) usa a mesma pasta.
     process.env.ENGINE_DATA_DIR = dataDir;
     const modulePath = new URL("../../../dist-engine/host.mjs", import.meta.url).href;
-    const { createEngine } = await import(modulePath) as { createEngine(options: { dataDir: string; version: string }): Engine };
+    type CentralStorage = { bytes: number; largestTables: Array<{ name: string; bytes: number }> };
+    const { createEngine } = await import(modulePath) as { createEngine(options: { dataDir: string; version: string; centralStorage?: () => Promise<CentralStorage> }): Engine };
     app.log.info({ dataDir }, "Motor do app carregado para o site");
-    return createEngine({ dataDir, version: process.env.RAILWAY_GIT_COMMIT_SHA?.slice(0, 7) ?? "web" });
+    // Tamanho do banco central (Neon) para o aviso de armazenamento do dono.
+    const centralStorage = async (): Promise<CentralStorage> => {
+      const size = await pool.query<{ bytes: string }>("SELECT pg_database_size(current_database())::text AS bytes");
+      const tables = await pool.query<{ name: string; bytes: string }>(
+        "SELECT relname AS name, pg_total_relation_size(relid)::text AS bytes FROM pg_stat_user_tables ORDER BY pg_total_relation_size(relid) DESC LIMIT 5"
+      );
+      return { bytes: Number(size.rows[0]?.bytes ?? 0), largestTables: tables.rows.map((row) => ({ name: row.name, bytes: Number(row.bytes) })) };
+    };
+    return createEngine({ dataDir, version: process.env.RAILWAY_GIT_COMMIT_SHA?.slice(0, 7) ?? "web", centralStorage });
   })().catch((error: unknown) => { enginePromise = null; throw error; });
   return enginePromise;
 };
