@@ -6,6 +6,7 @@ const PARTY_ROLE_LABELS: Record<string, string> = {
   SELLER: "Vendedor",
   BUYER: "Comprador",
   DELIVERY_RECIPIENT: "Local de descarga",
+  PICKUP_LOCATION: "Local de coleta",
   OTHER: "Outro"
 };
 

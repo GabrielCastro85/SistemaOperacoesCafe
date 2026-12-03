@@ -887,7 +887,7 @@ export const financialReportInputSchema = z.object({
 
 export const dealConfirmationStatusSchema = z.enum(["DRAFT", "PENDING_REVIEW", "ISSUED", "SENT_FOR_SIGNATURE", "SIGNED", "CANCELLED", "REPLACED"]);
 export const dealSignatureStatusSchema = z.enum(["NOT_APPLICABLE", "NOT_SENT", "WAITING_SIGNATURE", "PARTIALLY_SIGNED", "SIGNED", "REJECTED"]);
-export const dealPartyRoleSchema = z.enum(["ISSUER", "BROKER", "SELLER", "BUYER", "DELIVERY_RECIPIENT", "OTHER"]);
+export const dealPartyRoleSchema = z.enum(["ISSUER", "BROKER", "SELLER", "BUYER", "DELIVERY_RECIPIENT", "PICKUP_LOCATION", "OTHER"]);
 export const dealSignerRoleSchema = z.enum(["ISSUER", "BROKER", "SELLER", "BUYER", "WITNESS", "OTHER"]);
 export const dealSignerStatusSchema = z.enum(["PENDING", "SIGNED_EXTERNALLY", "REJECTED", "NOT_REQUIRED"]);
 export const dealTemplateLayoutModeSchema = z.enum(["STANDARD", "COMPACT", "DETAILED"]);

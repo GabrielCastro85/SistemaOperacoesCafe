@@ -3841,6 +3841,32 @@ export const migrations: Migration[] = [
         ).run(deterministicUuid("primeDealConfirmationSequence", `${entity.id}:${year}`), primeId, entity.id, year, prefix, now, now);
       }
     }
+  },
+  {
+    name: "070_deal_party_pickup_location",
+    up: (db) => {
+      // Local de coleta na confirmacao: papel PICKUP_LOCATION no CHECK de
+      // party_role. SQLite so' muda CHECK reconstruindo a tabela; usa o SQL
+      // atual (com todas as colunas) e troca so' a lista de papeis. As linhas
+      // ficam iguais, entao o hash da sincronizacao central nao muda.
+      const table = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'deal_confirmation_parties'").get() as { sql?: string } | undefined;
+      if (!table?.sql || table.sql.includes("PICKUP_LOCATION")) return;
+      const createSql = table.sql
+        .replace("'DELIVERY_RECIPIENT','OTHER'", "'DELIVERY_RECIPIENT','PICKUP_LOCATION','OTHER'")
+        .replace(/CREATE TABLE\s+(IF NOT EXISTS\s+)?"?deal_confirmation_parties"?/i, "CREATE TABLE deal_confirmation_parties_070");
+      if (!createSql.includes("PICKUP_LOCATION") || !createSql.includes("deal_confirmation_parties_070")) {
+        throw new Error("Nao foi possivel incluir o local de coleta nas partes da confirmacao.");
+      }
+      const indexes = (db.prepare("SELECT sql FROM sqlite_master WHERE type = 'index' AND tbl_name = 'deal_confirmation_parties' AND sql IS NOT NULL").all() as Array<{ sql: string }>).map((item) => item.sql);
+      const columns = (db.prepare("PRAGMA table_info(deal_confirmation_parties)").all() as Array<{ name: string }>).map((column) => `"${column.name}"`).join(", ");
+      db.exec("PRAGMA foreign_keys = OFF;");
+      db.exec(createSql);
+      db.exec(`INSERT INTO deal_confirmation_parties_070 (${columns}) SELECT ${columns} FROM deal_confirmation_parties;`);
+      db.exec("DROP TABLE deal_confirmation_parties;");
+      db.exec("ALTER TABLE deal_confirmation_parties_070 RENAME TO deal_confirmation_parties;");
+      for (const sql of indexes) db.exec(sql);
+      db.exec("PRAGMA foreign_keys = ON;");
+    }
   }
 ];
 

@@ -8,6 +8,7 @@ import { AppRepository } from "../electron/main/services/appRepository";
 import { formatFiscalDocumentReferences } from "../electron/main/services/dealConfirmationFiles";
 import { ensureAppDirectories, resolveAppDirectories } from "../electron/main/services/paths";
 import type { FiscalDocument } from "../src/shared/types/domain";
+import { resolveDealLocation } from "../src/shared/utils/dealLocations";
 
 const tempDirs: string[] = [];
 const villaId = "11111111-1111-4111-8111-111111111111";
@@ -160,6 +161,28 @@ describe("deal confirmations", () => {
     expect(official?.fileHash).toMatch(/^[a-f0-9]{64}$/);
     expect(official?.storedFilePath && existsSync(official.storedFilePath)).toBe(true);
     expect(() => repo.addDealConfirmationItem(itemInput(draft.confirmation.id, product.id, "Bloqueado", "1", "1", 3))).toThrow(/nao pode ser editada/);
+    db.close();
+  });
+
+  it("local de coleta e de descarga: 'O mesmo do vendedor/comprador' sem escolha ou quando e a mesma empresa", async () => {
+    const { repo, db, seller, buyer, product } = await setup();
+    const template = repo.createDealConfirmationTemplate(templateInput());
+    const draft = repo.createDealConfirmationDraft({ organizationId: villaId, ownLegalEntityId, templateId: template.id, confirmationDate: "2026-07-17", negotiationDate: "2026-07-16", deliveryLocationSnapshot: null, deliveryStartDate: null, deliveryEndDate: null, paymentTermsSnapshot: null, qualityTermsSnapshot: null, generalTermsSnapshot: null, publicNotes: null, internalNotes: null });
+    const id = draft.confirmation.id;
+    repo.addDealConfirmationParty({ dealConfirmationId: id, partyRole: "SELLER", businessPartnerId: seller.id, partnerLegalEntityId: null, ownLegalEntityId: null, manualName: null, representativeName: null, sortOrder: 1 });
+    repo.addDealConfirmationParty({ dealConfirmationId: id, partyRole: "BUYER", businessPartnerId: buyer.id, partnerLegalEntityId: null, ownLegalEntityId: null, manualName: null, representativeName: null, sortOrder: 2 });
+    // Descarga igual ao comprador (como a tela cria) e coleta sem escolha.
+    repo.addDealConfirmationParty({ dealConfirmationId: id, partyRole: "DELIVERY_RECIPIENT", businessPartnerId: buyer.id, partnerLegalEntityId: null, ownLegalEntityId: null, manualName: null, representativeName: null, sortOrder: 3 });
+    repo.addDealConfirmationItem(itemInput(id, product.id, "Lote 1", "10", "1000.0000", 0));
+    let detail = repo.getDealConfirmation(id);
+    expect(resolveDealLocation(detail.parties, "DELIVERY_RECIPIENT")).toEqual({ party: null, sameAsText: "O mesmo do comprador" });
+    expect(resolveDealLocation(detail.parties, "PICKUP_LOCATION")).toEqual({ party: null, sameAsText: "O mesmo do vendedor" });
+    // Coleta em outro lugar: o banco aceita o papel novo e o PDF mostra o local.
+    repo.addDealConfirmationParty({ dealConfirmationId: id, partyRole: "PICKUP_LOCATION", businessPartnerId: null, partnerLegalEntityId: null, ownLegalEntityId: null, manualName: "Armazem de Coleta", representativeName: null, sortOrder: 4 });
+    detail = repo.getDealConfirmation(id);
+    expect(resolveDealLocation(detail.parties, "PICKUP_LOCATION").party?.manualName).toBe("Armazem de Coleta");
+    const preview = await repo.generateDealConfirmationPreview(id);
+    expect(preview.documents[0].documentType).toBe("GENERATED_DRAFT");
     db.close();
   });
 

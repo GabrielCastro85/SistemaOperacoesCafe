@@ -18,6 +18,7 @@ import type {
   Organization
 } from "../../../src/shared/types/domain.js";
 import { addGraonexPdfFooter, GRAONEX_FOOTER_TEXT, GRAONEX_GENERATED_BY } from "./generatedDocumentBranding.js";
+import { resolveDealLocation, type DealLocationRole } from "../../../src/shared/utils/dealLocations.js";
 
 export const SIGNED_CONFIRMATION_MAX_BYTES = 20 * 1024 * 1024;
 // Quadro de cada assinatura no PDF da confirmacao: altura total e onde fica a
@@ -150,8 +151,17 @@ const PARTY_ROLE_LABELS: Record<string, string> = {
   SELLER: "Vendedor",
   BUYER: "Comprador",
   DELIVERY_RECIPIENT: "Local de descarga",
+  PICKUP_LOCATION: "Local de coleta",
   OTHER: "Outro"
 };
+
+// Local de coleta/descarga para o PDF: a parte escolhida ou, sem escolha (ou
+// igual ao vendedor/comprador), uma parte so' com o texto "O mesmo do ...".
+function dealLocationParty(parties: DealConfirmationParty[], role: DealLocationRole): DealConfirmationParty {
+  const location = resolveDealLocation(parties, role);
+  if (location.party) return location.party;
+  return { id: `same-${role}`, dealConfirmationId: "", partyRole: role, businessPartnerId: null, partnerLegalEntityId: null, ownLegalEntityId: null, manualName: location.sameAsText, snapshotJson: "{}", representativeName: null, sortOrder: 0, createdAt: "", updatedAt: "" };
+}
 
 function partyNameForSignature(party: DealConfirmationParty | null, fallback = "Nao informado"): string {
   const snapshot = party ? safeJson<Partial<DealPartySnapshot>>(party.snapshotJson, {}) : {};
@@ -326,7 +336,8 @@ async function buildCompactConfirmationPdf(input: Parameters<typeof generateDeal
   const issuerParty = detail.parties.find((party) => party.partyRole === "ISSUER") ?? null;
   const seller = detail.parties.find((party) => party.partyRole === "SELLER") ?? issuerParty;
   const buyer = detail.parties.find((party) => party.partyRole === "BUYER") ?? null;
-  const delivery = detail.parties.find((party) => party.partyRole === "DELIVERY_RECIPIENT") ?? buyer;
+  const delivery = dealLocationParty(detail.parties, "DELIVERY_RECIPIENT");
+  const pickup = dealLocationParty(detail.parties, "PICKUP_LOCATION");
   const ownSnapshot: Partial<DealPartySnapshot> = {
     name: ownLegalEntity.legalName || ownLegalEntity.tradeName,
     legalName: ownLegalEntity.legalName,
@@ -386,9 +397,12 @@ async function buildCompactConfirmationPdf(input: Parameters<typeof generateDeal
   drawParty("Vendedor", seller, margin, currentY, half, 60, ownSnapshot);
   drawParty("Comprador", buyer, margin + half + 12, currentY, half, 60);
   currentY -= 68;
-  page.drawRectangle({ x: margin, y: currentY - 38, width: contentWidth, height: 38, color: rgb(1, 0.99, 0.965), borderColor: border, borderWidth: 0.6 });
-  page.drawText("Local de descarga", { x: margin + 7, y: currentY - 10, size: 6.4, font: bold, color: gold });
-  drawTextBox(page, deliveryLines(delivery).join(" | "), margin + 7, currentY - 17, contentWidth - 14, 20, { font, bold, size: 7.1, minSize: 5.2, lineHeight: 1.08, maxLines: 3, color: ink, important: true });
+  // Local de coleta embaixo do vendedor, local de descarga embaixo do comprador.
+  ([["Local de coleta", pickup, margin], ["Local de descarga", delivery, margin + half + 12]] as const).forEach(([locationTitle, location, x]) => {
+    page.drawRectangle({ x, y: currentY - 38, width: half, height: 38, color: rgb(1, 0.99, 0.965), borderColor: border, borderWidth: 0.6 });
+    page.drawText(locationTitle, { x: x + 7, y: currentY - 10, size: 6.4, font: bold, color: gold });
+    drawTextBox(page, deliveryLines(location).join(" | "), x + 7, currentY - 17, half - 14, 20, { font, bold, size: 7.1, minSize: 5.2, lineHeight: 1.08, maxLines: 3, color: ink, important: true });
+  });
   currentY -= 45;
 
   currentY = sectionTitle("Itens negociados", currentY);
@@ -654,13 +668,15 @@ export async function buildConfirmationPdf(input: Parameters<typeof generateDeal
   drawSectionTitle("Participantes");
   const seller = detail.parties.find((party) => party.partyRole === "SELLER") ?? detail.parties.find((party) => party.partyRole === "ISSUER") ?? null;
   const buyer = detail.parties.find((party) => party.partyRole === "BUYER") ?? null;
-  const delivery = detail.parties.find((party) => party.partyRole === "DELIVERY_RECIPIENT") ?? buyer;
+  const delivery = dealLocationParty(detail.parties, "DELIVERY_RECIPIENT");
+  const pickup = dealLocationParty(detail.parties, "PICKUP_LOCATION");
   const partyTop = y;
   const half = (contentWidth - 12) / 2;
   drawPartyBox("Vendedor", seller, margin, partyTop, half, 72);
   drawPartyBox("Comprador", buyer, margin + half + 12, partyTop, half, 72);
   y = partyTop - 79;
-  drawPartyBox("Local de descarga", delivery, margin, y, contentWidth, 52);
+  drawPartyBox("Local de coleta", pickup, margin, y, half, 52);
+  drawPartyBox("Local de descarga", delivery, margin + half + 12, y, half, 52);
   y -= 60;
 
   // Items table

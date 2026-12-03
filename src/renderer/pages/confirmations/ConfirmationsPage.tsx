@@ -14,6 +14,7 @@ import { Feedback } from "../../components/feedback/Feedback";
 import { requestDecision, requestTextInput } from "../../utils/dialogs";
 import { ConfirmationPartyCard } from "./components/ConfirmationPartyCard";
 import { ConfirmationItemsTable } from "./components/ConfirmationItemsTable";
+import { resolveDealLocation, type DealLocationRole } from "../../../shared/utils/dealLocations";
 import { ReceivedContractsPanel } from "./components/ReceivedContractsPanel";
 import { useAutoScroll } from "../../hooks/useAutoScroll";
 import { useCentralDataRefresh } from "../../hooks/useCentralDataRefresh";
@@ -153,6 +154,7 @@ export function ConfirmationsPage({ data }: { data: BootstrapData }): JSX.Elemen
   const [generalTerms, setGeneralTerms] = useState("");
   const [publicNotes, setPublicNotes] = useState("");
   const [deliveryRecipientId, setDeliveryRecipientId] = useState("");
+  const [pickupLocationId, setPickupLocationId] = useState("");
   const [clauseTemplateId, setClauseTemplateId] = useState("");
   const [view, setView] = useState<"list" | "new" | "detail">("list");
   const [creationMode, setCreationMode] = useState<"notes" | "manual">("notes");
@@ -659,6 +661,35 @@ export function ConfirmationsPage({ data }: { data: BootstrapData }): JSX.Elemen
     }
   }
 
+  async function setPickupLocation(): Promise<void> {
+    if (!detail || !pickupLocationId) return;
+    const target = partnerTargetFromLegalEntityId(pickupLocationId);
+    if (!target) return;
+    try {
+      const existing = detail.parties.filter((party) => party.partyRole === "PICKUP_LOCATION");
+      await Promise.all(existing.map((party) => window.operationsCafe.removeDealConfirmationParty(party.id)));
+      await window.operationsCafe.addDealConfirmationParty({ dealConfirmationId: detail.confirmation.id, partyRole: "PICKUP_LOCATION", businessPartnerId: target.businessPartnerId, partnerLegalEntityId: target.partnerLegalEntityId, ownLegalEntityId: null, manualName: target.manualName, representativeName: null, sortOrder: 4 });
+      setDetail(await window.operationsCafe.getDealConfirmation(detail.confirmation.id));
+      setPickupLocationId("");
+      setMessage("Local de coleta definido.");
+    } catch (errorValue) {
+      setMessage(`Erro: ${errorValue instanceof Error ? errorValue.message : "falha ao definir local de coleta."}`);
+    }
+  }
+
+  // Volta o local para "O mesmo do vendedor/comprador" (tira a empresa escolhida).
+  async function resetDealLocation(role: DealLocationRole): Promise<void> {
+    if (!detail) return;
+    try {
+      const existing = detail.parties.filter((party) => party.partyRole === role);
+      for (const party of existing) await window.operationsCafe.removeDealConfirmationParty(party.id);
+      setDetail(await window.operationsCafe.getDealConfirmation(detail.confirmation.id));
+      setMessage(role === "PICKUP_LOCATION" ? "Local de coleta: o mesmo do vendedor." : "Local de descarga: o mesmo do comprador.");
+    } catch (errorValue) {
+      setMessage(`Erro: ${errorValue instanceof Error ? errorValue.message : "falha ao alterar o local."}`);
+    }
+  }
+
   async function addClauseFromTemplate(): Promise<void> {
     if (!detail || !clauseTemplateId) return;
     const template = clauses.find((item) => item.id === clauseTemplateId);
@@ -763,6 +794,12 @@ export function ConfirmationsPage({ data }: { data: BootstrapData }): JSX.Elemen
     } catch (errorValue) {
       setMessage(`Erro: ${errorValue instanceof Error ? errorValue.message : "falha ao cadastrar clausula."}`);
     }
+  }
+
+  // O que sai no PDF para o local de coleta/descarga.
+  function dealLocationLabel(role: DealLocationRole): string {
+    if (!detail) return "-";
+    return resolveDealLocation(detail.parties, role).sameAsText ?? dealPartyName(role);
   }
 
   function dealPartyName(role: string): string {
@@ -1101,7 +1138,15 @@ export function ConfirmationsPage({ data }: { data: BootstrapData }): JSX.Elemen
                 <FormGrid>
                   <LegalEntityQuickSearch label="Definir/alterar local de descarga" value={deliveryRecipientId} onChange={setDeliveryRecipientId} legalEntities={partnerLegalEntities} />
                   <button onClick={() => void setDeliveryRecipient()} disabled={!deliveryRecipientId}>Salvar local</button>
+                  {resolveDealLocation(detail.parties, "DELIVERY_RECIPIENT").party ? <button onClick={() => void resetDealLocation("DELIVERY_RECIPIENT")}>Usar o mesmo do comprador</button> : null}
                 </FormGrid>
+                <p className="muted">No PDF, local de descarga: <strong>{dealLocationLabel("DELIVERY_RECIPIENT")}</strong></p>
+                <FormGrid>
+                  <LegalEntityQuickSearch label="Definir/alterar local de coleta" value={pickupLocationId} onChange={setPickupLocationId} legalEntities={partnerLegalEntities} />
+                  <button onClick={() => void setPickupLocation()} disabled={!pickupLocationId}>Salvar local</button>
+                  {resolveDealLocation(detail.parties, "PICKUP_LOCATION").party ? <button onClick={() => void resetDealLocation("PICKUP_LOCATION")}>Usar o mesmo do vendedor</button> : null}
+                </FormGrid>
+                <p className="muted">No PDF, local de coleta: <strong>{dealLocationLabel("PICKUP_LOCATION")}</strong></p>
 
                 <h3>Dados manuais do documento</h3>
                 <p className="muted">As alterações destes campos são salvas automaticamente ao gerar a prévia ou emitir a confirmação.</p>
@@ -1164,7 +1209,8 @@ export function ConfirmationsPage({ data }: { data: BootstrapData }): JSX.Elemen
                   <div className="confirmation-review-grid">
                     <article><span>Vendedor</span><strong>{dealPartyName("SELLER")}</strong></article>
                     <article><span>Comprador</span><strong>{dealPartyName("BUYER")}</strong></article>
-                    <article><span>Local de descarga</span><strong>{deliveryText || dealPartyName("DELIVERY_RECIPIENT")}</strong></article>
+                    <article><span>Local de coleta</span><strong>{dealLocationLabel("PICKUP_LOCATION")}</strong></article>
+                    <article><span>Local de descarga</span><strong>{dealLocationLabel("DELIVERY_RECIPIENT")}</strong></article>
                     <article><span>Notas selecionadas</span><strong>{detail.fiscalDocuments.map((doc) => `NF ${doc.documentNumber}`).join(", ") || "-"}</strong></article>
                     <article><span>Observacoes</span><strong>{publicNotes || "Sem observacoes"}</strong></article>
                     <article><span>Dados bancarios</span><strong>{detailIsPurchaseForOwnCompany ? "A combinar" : ([bankName, bankAgency ? `Ag. ${bankAgency}` : "", bankAccount ? `Conta ${bankAccount}` : "", bankHolderName ? `Titular ${bankHolderName}` : "", pixKey ? `PIX ${pixKey}` : ""].filter(Boolean).join(" · ") || "Nao informado")}</strong></article>

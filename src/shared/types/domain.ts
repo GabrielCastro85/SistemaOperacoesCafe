@@ -1548,7 +1548,7 @@ export interface FinancialReportGeneration {
 
 export type DealConfirmationStatus = "DRAFT" | "PENDING_REVIEW" | "ISSUED" | "SENT_FOR_SIGNATURE" | "SIGNED" | "CANCELLED" | "REPLACED";
 export type DealSignatureStatus = "NOT_APPLICABLE" | "NOT_SENT" | "WAITING_SIGNATURE" | "PARTIALLY_SIGNED" | "SIGNED" | "REJECTED";
-export type DealPartyRole = "ISSUER" | "BROKER" | "SELLER" | "BUYER" | "DELIVERY_RECIPIENT" | "OTHER";
+export type DealPartyRole = "ISSUER" | "BROKER" | "SELLER" | "BUYER" | "DELIVERY_RECIPIENT" | "PICKUP_LOCATION" | "OTHER";
 export type DealSignerRole = "ISSUER" | "BROKER" | "SELLER" | "BUYER" | "WITNESS" | "OTHER";
 export type DealSignerStatus = "PENDING" | "SIGNED_EXTERNALLY" | "REJECTED" | "NOT_REQUIRED";
 export type DealTemplateLayoutMode = "STANDARD" | "COMPACT" | "DETAILED";
