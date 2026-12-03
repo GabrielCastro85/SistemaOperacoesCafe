@@ -35,4 +35,20 @@ function powershellLiteral(value) {
   return `'${String(value).replace(/'/g, "''")}'`;
 }
 
-module.exports = { compareVersions, powershellLiteral, sha256File };
+// Checagem de atualizacao que falhou (rede caiu, servidor reiniciando): tenta de
+// novo em 5, 10, 15... minutos, sem passar do intervalo normal de checagem.
+const UPDATE_RETRY_BASE_MS = 5 * 60_000;
+// So mostra "com erro" no monitor depois de tantas falhas seguidas (~30 min).
+const UPDATE_FAILURES_BEFORE_ERROR = 3;
+
+function updateRetryDelayMs(failures, normalIntervalMs) {
+  const interval = Number(normalIntervalMs) > 0 ? Number(normalIntervalMs) : 3600_000;
+  return Math.min(interval, UPDATE_RETRY_BASE_MS * Math.max(1, Number(failures) || 1));
+}
+
+function updateErrorForHeartbeat(lastError, failures) {
+  if (!lastError || (Number(failures) || 0) < UPDATE_FAILURES_BEFORE_ERROR) return null;
+  return `Falha na atualizacao automatica: ${lastError}`;
+}
+
+module.exports = { compareVersions, powershellLiteral, sha256File, updateErrorForHeartbeat, updateRetryDelayMs, UPDATE_FAILURES_BEFORE_ERROR };

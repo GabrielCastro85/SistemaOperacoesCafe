@@ -6,7 +6,7 @@ const { spawn, spawnSync } = require("node:child_process");
 const { Readable } = require("node:stream");
 const { pipeline } = require("node:stream/promises");
 const { XMLParser } = require("fast-xml-parser");
-const { compareVersions, powershellLiteral, sha256File } = require("./update-utils.cjs");
+const { compareVersions, powershellLiteral, sha256File, updateErrorForHeartbeat, updateRetryDelayMs } = require("./update-utils.cjs");
 
 const parser = new XMLParser({ ignoreAttributes: false, attributeNamePrefix: "@_", removeNSPrefix: true, parseTagValue: false, trimValues: true });
 const once = process.argv.includes("--once");
@@ -24,6 +24,10 @@ let running = false;
 let checkingUpdate = false;
 let updateApplying = false;
 let lastUpdateError = null;
+// Falhas seguidas da checagem de atualizacao e a nova tentativa agendada.
+let updateFailures = 0;
+let updateRetryTimer = null;
+let updateIntervalMs = 3600_000;
 let lastUpdateCheckAt = null;
 let pollingCommands = false;
 const startedAt = new Date().toISOString();
@@ -424,7 +428,10 @@ async function checkForUpdate(config) {
     if (!response.ok) throw new Error(`Servidor ${response.status} ao consultar atualizacao.`);
     const manifest = await response.json();
     lastUpdateError = null;
-    if (!manifest?.available || compareVersions(manifest.latestVersion, app.getVersion()) <= 0) return false;
+    if (!manifest?.available || compareVersions(manifest.latestVersion, app.getVersion()) <= 0) {
+      clearUpdateFailures();
+      return false;
+    }
     if (!/^https:\/\//i.test(String(manifest.downloadUrl || "")) || !/^[a-f0-9]{64}$/i.test(String(manifest.sha256 || ""))) {
       throw new Error("Manifesto de atualizacao invalido.");
     }
@@ -439,16 +446,38 @@ async function checkForUpdate(config) {
     }
     rmSync(destination, { force: true });
     renameSync(temporaryPath, destination);
+    clearUpdateFailures();
     startDownloadedVersion(destination, manifest.latestVersion);
     return true;
   } catch (error) {
     if (temporaryPath) rmSync(temporaryPath, { force: true });
     lastUpdateError = error instanceof Error ? error.message : String(error);
-    log("Falha ao atualizar o coletor; a versao atual continuara funcionando", { error: lastUpdateError });
+    updateFailures += 1;
+    log("Falha ao atualizar o coletor; a versao atual continuara funcionando", { error: lastUpdateError, failures: updateFailures });
+    scheduleUpdateRetry();
     return false;
   } finally {
     checkingUpdate = false;
   }
+}
+
+function clearUpdateFailures() {
+  updateFailures = 0;
+  if (updateRetryTimer) clearTimeout(updateRetryTimer);
+  updateRetryTimer = null;
+}
+
+// Falha momentanea (rede, servidor reiniciando): tenta de novo em poucos minutos
+// em vez de esperar a proxima checagem de hora em hora.
+function scheduleUpdateRetry() {
+  if (updateRetryTimer || once) return;
+  const delay = updateRetryDelayMs(updateFailures, updateIntervalMs);
+  updateRetryTimer = setTimeout(() => {
+    updateRetryTimer = null;
+    try { void checkForUpdate(loadConfig()).catch((error) => log("Falha na nova tentativa de atualizacao", { error: error instanceof Error ? error.message : String(error) })); }
+    catch (error) { log("Falha ao preparar nova tentativa de atualizacao", { error: error instanceof Error ? error.message : String(error) }); }
+  }, delay);
+  log("Nova tentativa de atualizacao agendada", { inMinutes: Math.round(delay / 60_000) });
 }
 
 async function finishRemoteCommand(config, id, status, message) {
@@ -583,13 +612,16 @@ async function scan(backfill = null) {
     }
     const currentStatus = { status: pendingUpload ? "PENDING_RETRY" : "OK", inspected, eligible, uploaded, pendingUpload, source: config.sourceLabel, xmlRoot: config.xmlRoot };
     writeStatus(currentStatus);
+    // Uma falha isolada na checagem de atualizacao nao deixa o coletor "com erro":
+    // so depois de falhas seguidas (a coleta em si continua funcionando).
+    const updateError = updateErrorForHeartbeat(lastUpdateError, updateFailures);
     await reportHeartbeat(config, {
-      status: lastUpdateError ? "ERROR" : currentStatus.status,
+      status: updateError ? "ERROR" : currentStatus.status,
       inspected,
       eligible,
       uploaded,
       pendingUpload,
-      error: lastUpdateError ? `Falha na atualizacao automatica: ${lastUpdateError}` : pendingUpload ? `${pendingUpload} arquivo(s) aguardando novo envio.` : null
+      error: updateError ?? (pendingUpload ? `${pendingUpload} arquivo(s) aguardando novo envio.` : null)
     });
     log(backfill ? "Envio de periodo concluido" : "Varredura concluida", { ...(backfill ?? {}), inspected, eligible, uploaded, pendingUpload });
     return { inspected, eligible, uploaded, pendingUpload };
@@ -628,6 +660,7 @@ else app.whenReady().then(async () => {
     const config = loadConfig();
     interval = config.scanIntervalSeconds * 1000;
     updateInterval = config.updateCheckSeconds * 1000;
+    updateIntervalMs = updateInterval;
     await pollRemoteCommands(config);
   } catch {}
   setInterval(() => void scan(), interval);

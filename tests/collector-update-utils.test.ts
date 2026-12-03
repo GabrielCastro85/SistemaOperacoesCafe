@@ -6,8 +6,10 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 const requireFromTest = createRequire(import.meta.url);
-const { compareVersions, powershellLiteral, sha256File } = requireFromTest("../collector/update-utils.cjs") as {
+const { compareVersions, powershellLiteral, sha256File, updateErrorForHeartbeat, updateRetryDelayMs } = requireFromTest("../collector/update-utils.cjs") as {
   compareVersions: (left: string, right: string) => number;
+  updateErrorForHeartbeat: (lastError: string | null, failures: number) => string | null;
+  updateRetryDelayMs: (failures: number, normalIntervalMs: number) => number;
   powershellLiteral: (value: string) => string;
   sha256File: (path: string) => Promise<string>;
 };
@@ -36,5 +38,16 @@ describe("atualizacao do coletor", () => {
     expect(source).toContain('if (command.command === "UPDATE_NOW")');
     expect(source).toContain("retornando ao coletor anterior");
     expect(source).toContain("Start-Process -FilePath $oldExecutable");
+  });
+
+  it("falha isolada na checagem tenta de novo em minutos e so vira erro apos 3 falhas seguidas", () => {
+    const hour = 3600_000;
+    expect(updateRetryDelayMs(1, hour)).toBe(5 * 60_000);
+    expect(updateRetryDelayMs(2, hour)).toBe(10 * 60_000);
+    expect(updateRetryDelayMs(30, hour)).toBe(hour);
+    expect(updateErrorForHeartbeat("fetch failed", 1)).toBeNull();
+    expect(updateErrorForHeartbeat("fetch failed", 2)).toBeNull();
+    expect(updateErrorForHeartbeat("fetch failed", 3)).toBe("Falha na atualizacao automatica: fetch failed");
+    expect(updateErrorForHeartbeat(null, 5)).toBeNull();
   });
 });
