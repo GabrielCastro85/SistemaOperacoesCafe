@@ -24,6 +24,10 @@ function searchText(value: string): string {
   // 09/11, 09-11 e 09.11 valem igual (datas e valores aparecem de jeitos diferentes).
   return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("pt-BR").replace(/(\d)[-./](?=\d)/g, "$1/");
 }
+// "A, B +3": as duas primeiras empresas e quantas mais (todas no title).
+function companyList(names: string[]): string {
+  return names.length > 2 ? `${names.slice(0, 2).join(", ")} +${names.length - 2}` : names.join(", ");
+}
 function searchWords(value: string): string[] {
   return searchText(value).split(/\s+/).filter(Boolean);
 }
@@ -159,6 +163,7 @@ export function TransferReconciliationsPage({ data }: { data: BootstrapData }): 
     return history.filter((row) => {
       const haystack = searchText([
         row.clientName, row.title, row.counterpartyRole === "SUPPLIER" ? "fornecedor" : "cliente",
+        ...(row.ownCompanyNames ?? []), ...(row.partyCompanyNames ?? []),
         row.sourceMode === "MANUAL" ? "valor manual" : "notas fiscais",
         row.status === "DRAFT" ? "rascunho" : row.status === "COMPLETED" ? "concluida" : "cancelada",
         row.referenceDate, formatDateOnlyBr(row.referenceDate),
@@ -345,7 +350,7 @@ export function TransferReconciliationsPage({ data }: { data: BootstrapData }): 
     <div className="settings-tabs"><button className={tab === "LIST" ? "active" : ""} onClick={() => setTab("LIST")}>Conferências</button><button className={tab === "BALANCES" ? "active" : ""} onClick={() => setTab("BALANCES")}>Saldos por cliente</button></div>
     {tab === "LIST" ? <div className="transfer-history">
       {historyLoaded && history.length > 0 && <div className="transfer-history-search">
-        <input type="search" value={historySearch} onChange={(event) => setHistorySearch(event.target.value)} placeholder="Buscar conferência por nome, título, data (ex.: 09/11) ou valor" aria-label="Buscar conferência" />
+        <input type="search" value={historySearch} onChange={(event) => setHistorySearch(event.target.value)} placeholder="Buscar conferência por nome, empresa, título, data (ex.: 09/11) ou valor" aria-label="Buscar conferência" />
         <span>{historySearch.trim() ? `${filteredHistory.length} de ${history.length} conferência(s)` : `${history.length} conferência(s)`}</span>
       </div>}
       {!historyLoaded ? <div className="transfer-inline-loading">Carregando conferências…</div> : history.length === 0 ? <p>Nenhuma conferência registrada.</p> : filteredHistory.length === 0 ? <p className="muted">Nenhuma conferência encontrada para "{historySearch.trim()}".</p> : filteredHistory.map((row) => <article key={row.id}>
@@ -353,6 +358,10 @@ export function TransferReconciliationsPage({ data }: { data: BootstrapData }): 
         <span>{row.status === "DRAFT" ? "Rascunho" : row.status === "COMPLETED" ? "Concluída" : "Cancelada"}</span>
         <span>{row.sourceMode === "MANUAL" ? "Valor inicial" : "Notas"}: <b>{formatCurrencyFromCents(row.totalSourceCents)}</b></span><span>Pagamentos: <b>{formatCurrencyFromCents(row.totalPaymentsCents)}</b></span>
         <span className={row.balanceCents > 0 ? "credit" : row.balanceCents < 0 ? "debit" : ""}>Saldo: <b>{formatCurrencyFromCents(row.balanceCents)}</b></span>
+        {(row.ownCompanyNames?.length || row.partyCompanyNames?.length) ? <span className="transfer-history-companies">
+          {row.ownCompanyNames?.length ? <span title={row.ownCompanyNames.join("\n")}><b>Empresa:</b> {companyList(row.ownCompanyNames)}</span> : null}
+          {row.partyCompanyNames?.length ? <span title={row.partyCompanyNames.join("\n")}><b>{row.counterpartyRole === "SUPPLIER" ? "Emitente" : "Destinatário"}:</b> {companyList(row.partyCompanyNames)}</span> : null}
+        </span> : null}
         <div><button disabled={busy || row.status === "CANCELLED"} onClick={() => void open(row)}>{row.status === "CANCELLED" ? "Cancelada" : "Editar"}</button>{row.status !== "CANCELLED" && <button className="danger-action" disabled={busy} onClick={() => void cancel(row.id)}>Cancelar</button>}<button className="danger-action" disabled={busy} onClick={() => void remove(row)}>Excluir</button></div>
       </article>)}
     </div> : <div className="transfer-balances"><div className="transfer-balance-row head"><span>Cliente</span><span>Crédito</span><span>Débito</span><span>Saldo líquido</span><span>Rascunhos</span></div>{balances.map((row) => <div className="transfer-balance-row" key={row.clientPartnerId}><strong>{row.clientName}</strong><span className="credit">{formatCurrencyFromCents(row.creditCents)}</span><span className="debit">{formatCurrencyFromCents(row.debitCents)}</span><strong className={row.netBalanceCents >= 0 ? "credit" : "debit"}>{formatCurrencyFromCents(row.netBalanceCents)}</strong><span>{row.openReconciliations}</span></div>)}</div>}

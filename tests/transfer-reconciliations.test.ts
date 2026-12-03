@@ -260,6 +260,11 @@ describe("transfer reconciliations", () => {
       // Tirando a nota, salva normalmente com o pagamento novo.
       const fixed = repo.saveTransferReconciliation({ id: saved.reconciliation.id, organizationId, clientPartnerId: partner.id, referenceDate: "2026-11-09", status: "COMPLETED", invoices: [{ fiscalDocumentId: kept, sourceAmountCents: 50_000_00 }], payments });
       expect(fixed.reconciliation).toMatchObject({ totalSourceCents: 50_000_00, totalPaymentsCents: 25_000_00, balanceCents: 25_000_00 });
+      // A lista mostra a nossa empresa das notas e o destinatario (cliente).
+      const listed = repo.listTransferReconciliations({ organizationId }).find((row) => row.id === saved.reconciliation.id);
+      expect(listed?.ownCompanyNames?.length).toBe(1);
+      expect(listed?.ownCompanyNames?.[0]).toMatch(/Villa/i);
+      expect(listed?.partyCompanyNames).toBeDefined();
     } finally { db.close(); }
   });
 });

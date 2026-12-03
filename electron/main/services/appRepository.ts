@@ -4404,7 +4404,31 @@ export class AppRepository {
     const rows = this.db.prepare(`SELECT r.*, p.display_name AS client_name
       FROM transfer_reconciliations r JOIN business_partners p ON p.id = r.client_partner_id
       WHERE ${clauses.join(" AND ")} ORDER BY r.reference_date DESC, r.created_at DESC`).all(...params) as DbRecord[];
-    return rows.map((row) => this.mapTransferReconciliation(row));
+    // Empresas das notas de cada repasse, para a lista mostrar "Villa Coffee
+    // Minas Gerais · Emitente: FRANCA..." (costuma ter um repasse por empresa).
+    const companyRows = this.db.prepare(`SELECT ri.reconciliation_id, r.counterparty_role, ri.issuer_name_snapshot, ri.recipient_name_snapshot,
+        own.trade_name AS own_trade_name, own.legal_name AS own_legal_name
+      FROM transfer_reconciliation_invoices ri
+      JOIN transfer_reconciliations r ON r.id = ri.reconciliation_id
+      LEFT JOIN fiscal_documents f ON f.id = ri.fiscal_document_id
+      LEFT JOIN legal_entities own ON own.id = f.own_legal_entity_id
+      WHERE r.organization_id = ?
+      ORDER BY ri.created_at, ri.id`).all(filters.organizationId) as DbRecord[];
+    const companies = new Map<string, { own: Set<string>; party: Set<string> }>();
+    for (const row of companyRows) {
+      const key = String(row.reconciliation_id);
+      const entry = companies.get(key) ?? { own: new Set<string>(), party: new Set<string>() };
+      const supplier = String(row.counterparty_role) === "SUPPLIER";
+      const ownName = this.stringOrNull(row.own_trade_name) ?? this.stringOrNull(row.own_legal_name) ?? this.stringOrNull(supplier ? row.recipient_name_snapshot : row.issuer_name_snapshot);
+      const partyName = this.stringOrNull(supplier ? row.issuer_name_snapshot : row.recipient_name_snapshot);
+      if (ownName?.trim()) entry.own.add(ownName.trim());
+      if (partyName?.trim()) entry.party.add(partyName.trim());
+      companies.set(key, entry);
+    }
+    return rows.map((row) => {
+      const entry = companies.get(String(row.id));
+      return { ...this.mapTransferReconciliation(row), ownCompanyNames: entry ? [...entry.own] : [], partyCompanyNames: entry ? [...entry.party] : [] };
+    });
   }
 
   listTransferReconciliationInvoices(input: { organizationId: string; clientPartnerId: string; counterpartyRole?: "CLIENT" | "SUPPLIER"; reconciliationId?: string; partyDocuments?: string[] }): TransferReconciliationAvailableInvoice[] {

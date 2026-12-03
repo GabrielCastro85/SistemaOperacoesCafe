@@ -1938,6 +1938,11 @@ export interface TransferReconciliation {
   cancelledAt: string | null;
   createdAt: string;
   updatedAt: string;
+  // Empresas das notas do repasse (so na lista): a nossa (ex.: Villa Coffee
+  // Minas Gerais) e a do cliente/fornecedor na nota (destinatario na venda,
+  // emitente na compra).
+  ownCompanyNames?: string[];
+  partyCompanyNames?: string[];
 }
 
 export interface TransferReconciliationInvoice {

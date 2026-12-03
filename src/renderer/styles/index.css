@@ -5653,6 +5653,9 @@ table tbody tr:hover {
 .transfer-history-search { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .transfer-history-search input { flex: 1 1 320px; min-width: 0; padding: 10px 14px; border: 1px solid var(--color-border); border-radius: 10px; font-size: 14px; }
 .transfer-history-search span { color: var(--color-muted, #6b6b6b); font-size: 13px; }
+/* Linha inteira embaixo do cartao (order) sem tirar os botoes da 1a linha. */
+.transfer-history article > .transfer-history-companies { grid-column: 1 / -1; order: 99; display: flex; flex-wrap: wrap; gap: 4px 22px; padding-top: 10px; border-top: 1px dashed var(--color-border); font-size: 12.5px; line-height: 1.35; color: var(--color-text, #2b2b2b); }
+.transfer-history-companies b { font-weight: 600; color: var(--color-muted, #6b6b6b); }
 /* Notas canceladas/excluidas que ainda estao no repasse. */
 .transfer-blocked-invoices { display: grid; gap: 8px; padding: 14px 16px; border: 1px solid #e3a5a0; border-left: 4px solid #b3261e; border-radius: 10px; background: #fdf1f0; color: #5c1a15; }
 .transfer-blocked-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
