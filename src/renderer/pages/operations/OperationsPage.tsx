@@ -321,7 +321,13 @@ export function OperationsPage({ data }: { data: BootstrapData }): JSX.Element {
       return selected && rolePartners.some((partner) => partner.id === selected.businessPartnerId) ? current : "";
     });
     setProducts(activeProducts);
-    setProductId((current) => current || activeProducts[0]?.id || "");
+    // Padrao: um café de verdade, nunca "ACRESCIMO DE PESO" (que e o primeiro
+    // da lista em ordem alfabetica e virava o produto de notas comuns).
+    setProductId((current) => current
+      || activeProducts.find((product) => product.category === "COFFEE_ARABICA" && !/acr[eé]scimo/i.test(product.name))?.id
+      || activeProducts.find((product) => !/acr[eé]scimo/i.test(product.name))?.id
+      || activeProducts[0]?.id
+      || "");
     setDocuments(fiscalDocuments);
     setDocumentsLoaded(true);
     setDocumentServiceInfo(serviceSummaries);

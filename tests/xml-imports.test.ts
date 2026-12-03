@@ -765,6 +765,26 @@ describe("xml imports", () => {
     expect(detailB.document.hasPendingIssues).toBe(false);
     db.close();
   });
+
+  it("usa o café escrito no XML no lugar do produto padrao da tela (notas de Conilon entravam como 'ACRESCIMO DE PESO')", async () => {
+    const { repo, db, partnerId, dir } = await setup();
+    const products = repo.listProducts({ organizationId: villaId });
+    const conilon = products.find((item) => item.category === "COFFEE_CONILON" && !/kg/i.test(item.name));
+    const arabica = products.find((item) => item.category === "COFFEE_ARABICA" && !/kg/i.test(item.name));
+    if (!conilon || !arabica) throw new Error("Produtos de cafe nao encontrados no seed padrao.");
+    const key = makeAccessKey(9303);
+    const path = join(dir, "nfe-conilon-padrao-errado.xml");
+    writeFileSync(path, nfeXmlWithDescription(key, "8659", "CAFE EM GRAOS CRU CONILON"), "utf8");
+    const inspection = inspectXmlFile(path, "11111111-1111-4111-8111-111111111119");
+    const job = repo.createXmlImportDraft({ organizationId: villaId, sourceType: "FILE", selectedFolder: null, includeSubfolders: false, settings: { clientPartnerId: partnerId, operationScope: "EXTERNAL", operationType: "SALE", productId: arabica.id, createOperations: true } });
+    const file = repo.addXmlImportFile({ importJobId: job.id, originalFileName: inspection.originalFileName, fileHash: inspection.fileHash, fileSize: inspection.fileSize, xmlType: inspection.xmlType, accessKey: inspection.accessKey, status: inspection.status, errorCode: null, errorMessage: null, warningCodes: inspection.warnings, extractedData: inspection.extractedData, resolutionData: null });
+    repo.setXmlImportFileStoredPath(file.id, path);
+    const result = await repo.executeXmlImportJob(job.id);
+    const detail = repo.getFiscalDocument(result.files[0].fiscalDocumentId as string);
+    expect(detail.items[0].productId).toBe(conilon.id);
+    expect(detail.operations.every((operation) => operation.productId === conilon.id)).toBe(true);
+    db.close();
+  });
 });
 
 async function importAuditXml(context: Awaited<ReturnType<typeof setup>>, content: string, settings: Record<string, unknown> = {}) {

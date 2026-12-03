@@ -5724,16 +5724,23 @@ export class AppRepository {
       const describedCoffeeProductId = referencedProductId
         ? this.resolveCoffeeProductWhenReferenceConflicts(documentOrganizationId, xmlItem, referencedProductId)
         : null;
+      // Arábica/Conilon escrito no próprio item do XML. Vem antes do produto
+      // padrao da tela: o padrao era o primeiro da lista ("ACRESCIMO DE PESO")
+      // e notas comuns de café entravam com esse produto.
+      const itemCoffeeProductId = this.resolveCoffeeProductFromDescription(documentOrganizationId, xmlItem.description, xmlItem.commercialUnit)?.id ?? null;
       // Ordem de prioridade:
       // 1. alias especifico do produto do XML;
       // 2. Arábica/Conilon descrito no próprio item quando a referência aponta
       //    incorretamente para "ACRESCIMO DE PESO";
       // 3. produto herdado da NF-e referenciada;
-      // 4. produto padrao selecionado na tela de importacao.
+      // 4. produto padrao selecionado na tela de importacao -- mas, se o item
+      //    diz Arábica/Conilon, usa esse café no lugar do padrao. Sem padrao
+      //    escolhido a nota continua pendente para revisao, como antes.
+      const defaultProductId = typeof resolution.productId === "string" && resolution.productId ? resolution.productId : null;
       const productId = productAlias?.productId
         ?? describedCoffeeProductId
         ?? referencedProductId
-        ?? (typeof resolution.productId === "string" ? resolution.productId : null);
+        ?? (defaultProductId ? itemCoffeeProductId ?? defaultProductId : null);
       const product = productId ? this.getProduct(productId) : null;
       const sacks = this.resolveSacksForXmlItem(xmlItem, product, resolution);
       const item = this.addFiscalDocumentItem({
@@ -6247,7 +6254,8 @@ export class AppRepository {
       : description.includes("CONILON")
         ? "COFFEE_CONILON"
         : null;
-    if (!category || !description.includes("CAFE")) return null;
+    // "ARABICA RIO CONSUMO" (sem a palavra CAFE) tambem e café.
+    if (!category || (!description.includes("CAFE") && !/^(ARABICA|CONILON)\b/.test(description))) return null;
     const unit = String(unitValue ?? "").trim().toUpperCase();
     const products = (this.db.prepare("SELECT * FROM products WHERE organization_id = ? AND category = ? AND is_active = 1").all(organizationId, category) as DbRecord[]).map(mapProduct);
     if (unit === "KG") return products.find((product) => this.normalizeXmlDescription(product.name).includes(" KG")) ?? products[0] ?? null;
