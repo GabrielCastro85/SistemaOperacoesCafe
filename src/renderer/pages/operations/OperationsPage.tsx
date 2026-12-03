@@ -151,6 +151,9 @@ export function OperationsPage({ data }: { data: BootstrapData }): JSX.Element {
   const [collectorMonitorError, setCollectorMonitorError] = useState<string | null>(null);
   const [collectorCommandBusy, setCollectorCommandBusy] = useState<string | null>(null);
   const [vulpeScan, setVulpeScan] = useState<VulpeDevScanResult | null>(null);
+  // Sentido da busca no coletor: notas emitidas pela empresa escolhida ou notas
+  // de entrada (recebidas por ela). Antes ia sempre "BOTH" e vinha tudo junto.
+  const [vulpeDirection, setVulpeDirection] = useState<"OUTBOUND" | "INBOUND">("OUTBOUND");
   const [vulpePeriodStart, setVulpePeriodStart] = useState(() => currentBrazilMonthRange().start);
   const [vulpePeriodEnd, setVulpePeriodEnd] = useState(() => currentBrazilMonthRange().end);
   // Nota terceirizada lancada manualmente: nem emitente nem destinatario e' a
@@ -716,18 +719,19 @@ export function OperationsPage({ data }: { data: BootstrapData }): JSX.Element {
     try {
       if (!vulpePeriodStart || !vulpePeriodEnd) throw new Error("Informe as datas inicial e final.");
       if (vulpePeriodStart > vulpePeriodEnd) throw new Error("A data inicial nao pode ser posterior a data final.");
-      const result = await window.operationsCafe.scanVulpeDevXml({ source, direction: "BOTH", periodStart: vulpePeriodStart, periodEnd: vulpePeriodEnd });
+      const result = await window.operationsCafe.scanVulpeDevXml({ source, direction: vulpeDirection, periodStart: vulpePeriodStart, periodEnd: vulpePeriodEnd });
+      const directionLabel = vulpeDirection === "INBOUND" ? "notas de entrada" : "notas emitidas";
       setVulpeScan(result);
       if (result.files.length === 0) {
         setXmlSelections([]);
         setXmlQueue([]);
         setXmlJob(null);
         setSelectedXmlToken(null);
-        setMessage(`${result.label}: nenhuma NF-e nova aguardando revisao entre ${formatDateOnlyBr(result.periodStart)} e ${formatDateOnlyBr(result.periodEnd)}.`);
+        setMessage(`${result.label} (${directionLabel}): nenhuma NF-e nova aguardando revisao entre ${formatDateOnlyBr(result.periodStart)} e ${formatDateOnlyBr(result.periodEnd)}.`);
         return;
       }
       const skipped = await inspectSelectedXmlFiles(result.files, "FOLDER", true);
-      setMessage(`${result.label}: ${result.pendingReview} NF-e nova(s) carregada(s) para classificacao.${skipped ? ` ${skipped} nota(s) de acréscimo (não cadastrar) ou de compra de produtor (lançar sem cobrar) já vieram marcadas; desmarque se for cobrar.` : ""}`);
+      setMessage(`${result.label} (${directionLabel}): ${result.pendingReview} NF-e nova(s) carregada(s) para classificacao.${skipped ? ` ${skipped} nota(s) de acréscimo (não cadastrar) ou de compra de produtor (lançar sem cobrar) já vieram marcadas; desmarque se for cobrar.` : ""}`);
     } catch (errorValue) {
       setMessage(`Erro Vulpe: ${errorValue instanceof Error ? errorValue.message : "falha ao buscar notas."}`);
     }
@@ -1439,7 +1443,7 @@ export function OperationsPage({ data }: { data: BootstrapData }): JSX.Element {
         </div> : null}
         {vulpeDevAvailable ? <details className="xml-preview-disclosure xml-source-panel" open={!isWeb}>
           <summary>Buscar arquivos no coletor</summary>
-          <NotesSearchPanel available={vulpeDevAvailable} vulpeDevSources={vulpeDevSources} vulpePeriodStart={vulpePeriodStart} vulpePeriodEnd={vulpePeriodEnd} setVulpePeriodStart={setVulpePeriodStart} setVulpePeriodEnd={setVulpePeriodEnd} vulpeScan={vulpeScan} setVulpeScan={setVulpeScan} collectorStatuses={collectorStatuses} setCollectorStatuses={setCollectorStatuses} collectorMonitorError={collectorMonitorError} setCollectorMonitorError={setCollectorMonitorError} collectorCommandBusy={collectorCommandBusy} onCollectorCommand={sendCollectorCommand} setMessage={setMessage} onPrepareSource={prepareVulpeDevImport} />
+          <NotesSearchPanel available={vulpeDevAvailable} vulpeDevSources={vulpeDevSources} vulpePeriodStart={vulpePeriodStart} vulpePeriodEnd={vulpePeriodEnd} setVulpePeriodStart={setVulpePeriodStart} setVulpePeriodEnd={setVulpePeriodEnd} vulpeScan={vulpeScan} setVulpeScan={setVulpeScan} vulpeDirection={vulpeDirection} setVulpeDirection={setVulpeDirection} collectorStatuses={collectorStatuses} setCollectorStatuses={setCollectorStatuses} collectorMonitorError={collectorMonitorError} setCollectorMonitorError={setCollectorMonitorError} collectorCommandBusy={collectorCommandBusy} onCollectorCommand={sendCollectorCommand} setMessage={setMessage} onPrepareSource={prepareVulpeDevImport} />
         </details> : null}
         <div className="xml-stepper-top">
           <Stepper activeId={xmlImportSteps.find((step) => step.status === "current")?.id ?? "save"} steps={xmlImportSteps} />

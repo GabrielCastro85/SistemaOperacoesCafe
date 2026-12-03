@@ -252,7 +252,8 @@ function ensureSearchPicker(): void {
     const go = document.createElement("button");
     go.type = "button";
     go.className = "primary site-search-go";
-    go.textContent = /recebidas/i.test(labels[0]) ? "Buscar notas recebidas" : "Buscar notas emitidas";
+    // O tipo (emitidas / de entrada) e escolhido no seletor acima da busca.
+    go.textContent = "Buscar notas";
     go.addEventListener("click", () => {
       const current = [...bar.querySelectorAll<HTMLButtonElement>(":scope > button:not(.site-search-go)")];
       current[Number(select.value)]?.click();

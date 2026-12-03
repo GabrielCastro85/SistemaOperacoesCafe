@@ -2967,6 +2967,10 @@ table tbody tr:hover {
   font-weight: 800;
 }
 
+/* Busca no coletor: notas emitidas x notas de entrada. */
+.vulpe-direction { display: inline-flex; gap: 4px; padding: 4px; border: 1px solid var(--color-border); border-radius: 12px; background: var(--color-surface, #fff); width: fit-content; max-width: 100%; flex-wrap: wrap; }
+.vulpe-direction button { min-height: 36px; padding: 6px 16px; border: 0; border-radius: 9px; background: transparent; color: var(--color-text-muted, #6b6b6b); font-weight: 600; cursor: pointer; }
+.vulpe-direction button.active { background: #1f3b2d; color: #fff; }
 .toolbar.vulpe-search-actions {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));

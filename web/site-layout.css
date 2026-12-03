@@ -1756,6 +1756,18 @@ html.site .web-operations-page .import-columns > .import-column {
   padding: 14px !important;
 }
 
+/* Coluna da fila sem "container": como container de tamanho, o Chrome nao
+   redesenhava o titulo, a area de soltar XML e "Incluir subpastas" quando a
+   fila passava de vazia para cheia (sumiam ate sair e voltar da pagina). O
+   ajuste para coluna estreita da fila usa a largura da propria lista. */
+html.site .web-operations-page .import-columns > .import-column--queue { container: none; }
+html.site .web-operations-page .import-column--queue .xml-queue-list { container: xml-queue / inline-size; }
+@container xml-queue (max-width: 322px) {
+  html.site .web-operations-page .xml-queue-list > li { flex-direction: column; align-items: stretch; }
+  html.site .web-operations-page .xml-queue-list > li > button:first-child { width: 100%; }
+  html.site .web-operations-page .xml-queue-list > li > .xml-defer-toggle { align-self: flex-end; }
+}
+
 html.site .web-operations-page .import-column :is(button, input:not([type="checkbox"]), select, textarea) { max-width: 100%; }
 html.site .web-operations-page .import-column button { white-space: normal !important; }
 

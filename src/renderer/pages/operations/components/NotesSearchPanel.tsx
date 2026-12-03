@@ -8,7 +8,7 @@ type VulpeSource = { source: "VILLA_MG" | "VILLA_ES" | "VILLA_SP" | "GRAO_MG" | 
 
 // Busca de notas no coletor: monitor do coletor, periodo, fontes e resultado da ultima varredura.
 // Estado e acoes continuam na pagina; aqui so se desenha.
-export function NotesSearchPanel({ available, vulpeDevSources, vulpePeriodStart, vulpePeriodEnd, setVulpePeriodStart, setVulpePeriodEnd, vulpeScan, setVulpeScan, collectorStatuses, setCollectorStatuses, collectorMonitorError, setCollectorMonitorError, collectorCommandBusy, onCollectorCommand, setMessage, onPrepareSource }: {
+export function NotesSearchPanel({ available, vulpeDevSources, vulpePeriodStart, vulpePeriodEnd, setVulpePeriodStart, setVulpePeriodEnd, vulpeScan, setVulpeScan, vulpeDirection, setVulpeDirection, collectorStatuses, setCollectorStatuses, collectorMonitorError, setCollectorMonitorError, collectorCommandBusy, onCollectorCommand, setMessage, onPrepareSource }: {
   available: boolean;
   vulpeDevSources: VulpeSource[];
   vulpePeriodStart: string;
@@ -17,6 +17,8 @@ export function NotesSearchPanel({ available, vulpeDevSources, vulpePeriodStart,
   setVulpePeriodEnd: React.Dispatch<React.SetStateAction<string>>;
   vulpeScan: VulpeDevScanResult | null;
   setVulpeScan: React.Dispatch<React.SetStateAction<VulpeDevScanResult | null>>;
+  vulpeDirection: "OUTBOUND" | "INBOUND";
+  setVulpeDirection: (direction: "OUTBOUND" | "INBOUND") => void;
   collectorStatuses: CollectorMonitorStatus[];
   setCollectorStatuses: React.Dispatch<React.SetStateAction<CollectorMonitorStatus[]>>;
   collectorMonitorError: string | null;
@@ -31,7 +33,7 @@ export function NotesSearchPanel({ available, vulpeDevSources, vulpePeriodStart,
     <>
           <div className="operation-warning-card operation-warning-card--neutral">
             <strong>Buscar notas emitidas e recebidas</strong>
-            <span>Escolha abaixo qual empresa propria deve ser consultada. O sistema separa as notas pelo sentido correto, remove as chaves ja cadastradas e nao lanca nada antes da sua confirmacao.</span>
+            <span>Escolha se quer as notas emitidas ou as notas de entrada e qual empresa propria deve ser consultada. O sistema remove as chaves ja cadastradas e nao lanca nada antes da sua confirmacao.</span>
             <section className="collector-monitor" aria-label="Monitor do coletor remoto">
               <div className="collector-monitor__heading">
                 <div>
@@ -79,6 +81,14 @@ export function NotesSearchPanel({ available, vulpeDevSources, vulpePeriodStart,
                 }}
               />
             </FormGrid>
+            <div className="vulpe-direction" role="radiogroup" aria-label="Tipo de nota da busca">
+              {([["OUTBOUND", "Notas emitidas", "Saidas: notas que a empresa emitiu"], ["INBOUND", "Notas de entrada", "Entradas: notas que a empresa recebeu de fornecedores"]] as const).map(([value, label, hint]) => (
+                <button key={value} type="button" role="radio" aria-checked={vulpeDirection === value} className={vulpeDirection === value ? "active" : undefined} title={hint}
+                  onClick={() => { if (vulpeDirection !== value) { setVulpeDirection(value); setVulpeScan(null); } }}>
+                  {label}
+                </button>
+              ))}
+            </div>
             <div className="toolbar vulpe-search-actions">
               {[...vulpeDevSources].sort((left, right) => Number(right.source === "ALL") - Number(left.source === "ALL")).map((source) => (
                 <button key={source.source} className={source.source === "ALL" ? "vulpe-search-all" : undefined} type="button" disabled={!source.available} onClick={() => void onPrepareSource(source.source)}>
@@ -88,7 +98,7 @@ export function NotesSearchPanel({ available, vulpeDevSources, vulpePeriodStart,
             </div>
             {vulpeScan ? (
               <span>
-                {vulpeScan.label}: {vulpeScan.authorized} NF-e autorizada(s), {vulpeScan.alreadyImported} ja cadastrada(s), {vulpeScan.ignoredByUser} marcada(s) para nao cadastrar, {vulpeScan.canceledInvoicesHidden} cancelada(s) ocultada(s) e {vulpeScan.pendingReview} arquivo(s) aguardando revisao. Cancelamentos encontrados: {vulpeScan.cancellationEvents} ({vulpeScan.cancellationsAlreadyApplied} ja aplicado(s)).
+                {vulpeScan.label} ({vulpeDirection === "INBOUND" ? "notas de entrada" : "notas emitidas"}): {vulpeScan.authorized} NF-e autorizada(s), {vulpeScan.alreadyImported} ja cadastrada(s), {vulpeScan.ignoredByUser} marcada(s) para nao cadastrar, {vulpeScan.canceledInvoicesHidden} cancelada(s) ocultada(s) e {vulpeScan.pendingReview} arquivo(s) aguardando revisao. Cancelamentos encontrados: {vulpeScan.cancellationEvents} ({vulpeScan.cancellationsAlreadyApplied} ja aplicado(s)).
               </span>
             ) : null}
           </div>
