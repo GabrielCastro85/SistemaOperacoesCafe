@@ -138,6 +138,8 @@ export function CompanyNotesPage({ data }: { data: BootstrapData }): JSX.Element
     try {
       const next = await window.operationsCafe.listCompanyPeriodNotes({
         organizationId: scope === "CURRENT" ? organizationId : null,
+        // "Todas" = todas do mesmo grupo (Villa e Grao, ou so a Prime).
+        contextOrganizationId: organizationId,
         ownLegalEntityId: scope === "CURRENT" ? ownLegalEntityId : null,
         search,
         periodStart,

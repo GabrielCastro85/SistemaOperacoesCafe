@@ -80,6 +80,7 @@ export function mapOrganization(row: DbRecord): Organization {
     accentColor: String(row.accent_color),
     themeMode: row.theme_mode === "dark" ? "dark" : "light",
     isActive: bool(row.is_active),
+    companyGroup: textOrNull(row.company_group),
     createdAt: String(row.created_at),
     updatedAt: String(row.updated_at)
   };

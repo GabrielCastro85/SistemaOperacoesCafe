@@ -129,7 +129,7 @@ function resolveBrandingLogoBytes(organization: Organization): { bytes: Buffer; 
     return { bytes: readFileSync(organization.logoPath), ext: extname(organization.logoPath).replace(".", "").toLowerCase() };
   }
   const name = `${organization.displayName ?? ""} ${organization.appDisplayName ?? ""}`.toLowerCase();
-  const variant = name.includes("villa") ? "villa" : name.includes("grao") || name.includes("grão") ? "grao" : null;
+  const variant = name.includes("villa") ? "villa" : name.includes("grao") || name.includes("grão") ? "grao" : name.includes("prime") ? "prime" : null;
   if (!variant) return null;
   const moduleDir = dirname(fileURLToPath(import.meta.url));
   const appRoot = join(moduleDir, "..", "..", "..", "..");
@@ -1209,6 +1209,7 @@ function compactCompanyName(value: string): string {
   const stateSuffix = state ? stateAbbreviation(state) : "";
   if (lower.includes("villa")) return `VILLA${stateSuffix ? ` ${stateSuffix}` : ""}`;
   if (lower.includes("grao")) return `GRAO E GRAO${stateSuffix ? ` ${stateSuffix}` : ""}`;
+  if (lower.includes("prime")) return `PRIME${stateSuffix ? ` ${stateSuffix}` : ""}`;
   return simplifyCounterpartyName(clean).slice(0, 40) || "EMPRESA";
 }
 

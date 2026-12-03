@@ -35,6 +35,8 @@ export interface Organization {
   accentColor: string;
   themeMode: ThemeMode;
   isActive: boolean;
+  // Grupo de empresas proprias (src/shared/utils/companyGroups.ts). Nulo = grupo principal (Villa e Grao).
+  companyGroup?: string | null;
   createdAt: string;
   updatedAt: string;
 }

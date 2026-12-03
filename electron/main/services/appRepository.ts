@@ -1,6 +1,7 @@
 import { IGNORED_IN_CHARGE_REASON } from "../../../src/shared/utils/operationLabels.js";
 import { chargePeriodLabel } from "../../../src/shared/utils/chargeLabel.js";
 import { chargeIssuerLabelFromNames, isOwnBrandName, ownEntityShortLabel, thirdPartyShortName } from "../../../src/shared/utils/chargeIssuerLabel.js";
+import { companyGroupOf, PRINCIPAL_COMPANY_GROUP } from "../../../src/shared/utils/companyGroups.js";
 import { transferOverLimitMessage } from "../../../src/shared/utils/transferReconciliationUsage.js";
 import type Database from "better-sqlite3";
 import log from "electron-log/main.js";
@@ -1761,7 +1762,7 @@ export class AppRepository {
     // agregados (Dashboard etc) continuam estritos ao CNPJ ativo, senao o
     // valor das notas terceirizadas vazaria pro total de TODOS os CNPJs.
     const thirdPartyEntityIds = filters.ownLegalEntityId && filters.includeThirdParty
-      ? new Set(this.listLegalEntities({ status: "all" }).filter((entity) => this.isThirdPartyLegalEntity(entity)).map((entity) => entity.id))
+      ? new Set(this.listLegalEntities({ status: "all" }).filter((entity) => this.isThirdPartyLegalEntity(entity, filters.organizationId)).map((entity) => entity.id))
       : null;
     const invoiceDaes = this.invoiceDaeMap();
     return (this.db.prepare("SELECT * FROM fiscal_documents ORDER BY issue_date DESC, updated_at DESC").all() as DbRecord[])
@@ -1868,7 +1869,8 @@ export class AppRepository {
         }
       }
     }
-    const ownCnpjs = new Set((this.db.prepare("SELECT cnpj FROM legal_entities WHERE cnpj IS NOT NULL AND COALESCE(document_prefix, '') <> 'TERC-XML'").all() as Array<{ cnpj: string }>).map((row) => row.cnpj.replace(/\D/g, "")));
+    // So Villa e Grao (grupo principal): nota para a Prime e' venda para terceiro.
+    const ownCnpjs = new Set((this.db.prepare("SELECT le.cnpj FROM legal_entities le JOIN organizations o ON o.id = le.organization_id WHERE le.cnpj IS NOT NULL AND COALESCE(le.document_prefix, '') <> 'TERC-XML' AND COALESCE(o.company_group, '') IN ('', 'principal')").all() as Array<{ cnpj: string }>).map((row) => row.cnpj.replace(/\D/g, "")));
     const SALE_CFOPS = new Set(["5101", "5102", "5103", "5106", "6101", "6102", "6103", "6106"]);
     const explain = (series: string, number: number): { reason: string; actionable: boolean } => {
       const filePath = xmlByNumber.get(`${series}|${number}`);
@@ -2022,7 +2024,7 @@ export class AppRepository {
     const data = fiscalDocumentInputSchema.parse(input);
     this.assertOrganizationWritable(data.organizationId);
     const own = this.getLegalEntity(data.ownLegalEntityId);
-    if (own.organizationId !== data.organizationId && !this.isThirdPartyLegalEntity(own)) throw new Error("CNPJ proprio pertence a outra organizacao.");
+    if (own.organizationId !== data.organizationId && !this.isThirdPartyLegalEntity(own, data.organizationId)) throw new Error("CNPJ proprio pertence a outra organizacao.");
     if (data.operationType === "PURCHASE") this.assertSupplierPartner(data.responsiblePartnerId, data.organizationId);
     else this.assertClientPartner(data.responsiblePartnerId, data.organizationId);
     this.assertSecondaryPartner(data);
@@ -2235,11 +2237,12 @@ export class AppRepository {
     return this.getFiscalDocument(data.fiscalDocumentId).items.find((item) => item.id === id) as FiscalDocumentItem;
   }
 
-  listOperations(filters: { organizationId?: string; ownLegalEntityId?: string; responsiblePartnerId?: string; periodStart?: string; periodEnd?: string; status?: FiscalDocumentStatus | "all"; billingStatus?: Operation["billingStatus"] | "all" } = {}): Operation[] {
+  listOperations(filters: { organizationId?: string; organizationIds?: string[]; ownLegalEntityId?: string; responsiblePartnerId?: string; periodStart?: string; periodEnd?: string; status?: FiscalDocumentStatus | "all"; billingStatus?: Operation["billingStatus"] | "all" } = {}): Operation[] {
     return (this.db.prepare("SELECT * FROM operations ORDER BY operation_date DESC, created_at DESC").all() as DbRecord[])
       .map(mapOperation)
       .filter((item) => this.isOrganizationAllowed(item.organizationId))
       .filter((item) => !filters.organizationId || item.organizationId === filters.organizationId)
+      .filter((item) => !filters.organizationIds || filters.organizationIds.includes(item.organizationId))
       .filter((item) => !filters.ownLegalEntityId || item.ownLegalEntityId === filters.ownLegalEntityId)
       .filter((item) => !filters.responsiblePartnerId || item.responsiblePartnerId === filters.responsiblePartnerId)
       .filter((item) => !filters.periodStart || item.operationDate >= filters.periodStart)
@@ -2460,7 +2463,9 @@ export class AppRepository {
     const activeSales = activeOperations.filter((operation) => operation.operationType === "SALE");
     // O total bruto do Dashboard e' corporativo: soma Villa e Grao & Grao,
     // todos os CNPJs, cobrados ou nao, respeitando somente o periodo escolhido.
+    // Na Prime o total e' so' dela; na Villa/Grao nao soma a Prime.
     const allCompaniesSales = this.withoutCanceledDocuments(this.listOperations({
+      organizationIds: this.organizationIdsInGroupOf(organizationId),
       periodStart: periodStart ?? undefined,
       periodEnd: periodEnd ?? undefined,
       status: "all"
@@ -2538,7 +2543,10 @@ export class AppRepository {
   // Villa/Grao das que foram para outras empresas (ex.: PRIME -> MASSIMO
   // ZANETE), com sacas, valor e interno/externo. Pode olhar so a empresa em
   // que se esta operando ou todas (Villa e Grao).
-  listCompanyPeriodNotes(input: { organizationId?: string | null; ownLegalEntityId?: string | null; search: string; periodStart: string; periodEnd: string; dateField?: "ISSUE" | "IMPORT" | null }): CompanyPeriodNotesResult {
+  listCompanyPeriodNotes(input: { organizationId?: string | null; contextOrganizationId?: string | null; ownLegalEntityId?: string | null; search: string; periodStart: string; periodEnd: string; dateField?: "ISSUE" | "IMPORT" | null }): CompanyPeriodNotesResult {
+    // Grupo em que se esta operando: "todas" na Villa = Villa e Grao; na Prime = so' a Prime.
+    const contextOrganizationId = input.organizationId ?? input.contextOrganizationId ?? null;
+    const groupOrganizationIds = new Set(this.organizationIdsInGroupOf(contextOrganizationId));
     const search = String(input.search ?? "").trim();
     const searchDigits = this.onlyDigits(search);
     const searchName = this.normalizeName(search).trim();
@@ -2549,7 +2557,7 @@ export class AppRepository {
     // com o cadastro do proprio terceiro no lugar da "nossa empresa": no filtro
     // "so a empresa em que estou operando" ela entra junto, desde que seja do
     // mesmo grupo (Villa ou Grao).
-    const thirdPartyEntityIds = new Set(this.listLegalEntities({ status: "all" }).filter((entity) => this.isThirdPartyLegalEntity(entity)).map((entity) => entity.id));
+    const thirdPartyEntityIds = new Set(this.listLegalEntities({ status: "all" }).filter((entity) => this.isThirdPartyLegalEntity(entity, contextOrganizationId)).map((entity) => entity.id));
     // Periodo pela data de emissao da nota (padrao) ou pela data em que ela
     // entrou no sistema (coletor, XML ou lancamento manual): nota emitida em
     // 30/11 e importada em 01/12 aparece em "importadas em 01/12".
@@ -2558,6 +2566,7 @@ export class AppRepository {
     const operations = this.listOperations(byImportDate
       ? { organizationId: input.organizationId ?? undefined, status: "all" }
       : { organizationId: input.organizationId ?? undefined, periodStart: input.periodStart, periodEnd: input.periodEnd, status: "all" })
+      .filter((operation) => groupOrganizationIds.has(operation.organizationId))
       .filter((operation) => !importedDocumentIds || importedDocumentIds.has(operation.fiscalDocumentId))
       .filter((operation) => operation.status !== "CANCELED")
       .filter((operation) => !input.ownLegalEntityId || operation.ownLegalEntityId === input.ownLegalEntityId || thirdPartyEntityIds.has(operation.ownLegalEntityId));
@@ -2572,7 +2581,7 @@ export class AppRepository {
       return searchName.length >= 3 && Boolean(name) && this.normalizeName(name!).includes(searchName);
     };
     // So Villa e Grao: empresas de terceiros cadastradas pelo XML nao contam como nossas.
-    const ownCnpjs = new Map([...this.ownEntitiesByCnpj()].filter(([, entity]) => !this.isThirdPartyLegalEntity(entity)));
+    const ownCnpjs = new Map([...this.ownEntitiesByCnpj()].filter(([, entity]) => !this.isThirdPartyLegalEntity(entity, contextOrganizationId)));
     const shortName = (name: string | null, cnpj: string | null): string | null => {
       const own = cnpj ? ownCnpjs.get(cnpj) : undefined;
       if (own) return ownEntityShortLabel(own);
@@ -2601,7 +2610,7 @@ export class AppRepository {
       if (!ownLabels.has(id)) {
         try {
           const entity = this.getLegalEntity(id);
-          ownLabels.set(id, this.isThirdPartyLegalEntity(entity) ? "Terceiro" : ownEntityShortLabel(entity));
+          ownLabels.set(id, this.isThirdPartyLegalEntity(entity, contextOrganizationId) ? "Terceiro" : ownEntityShortLabel(entity));
         } catch { ownLabels.set(id, "-"); }
       }
       return ownLabels.get(id)!;
@@ -3354,10 +3363,9 @@ export class AppRepository {
         repriceExisting: true
       });
     }
-    const organizationClause = data.includeAllCompanies ? "" : "AND operations.organization_id = ?";
-    const ownLegalEntityClause = data.includeAllCompanies || !data.ownLegalEntityId ? "" : "AND operations.own_legal_entity_id = ?";
     const params: unknown[] = [];
-    if (!data.includeAllCompanies) params.push(data.organizationId);
+    const organizationClause = this.organizationScopeClause("operations.organization_id", data.organizationId, data.includeAllCompanies, params);
+    const ownLegalEntityClause = data.includeAllCompanies || !data.ownLegalEntityId ? "" : "AND operations.own_legal_entity_id = ?";
     if (!data.includeAllCompanies && data.ownLegalEntityId) params.push(data.ownLegalEntityId);
     params.push(data.clientPartnerId, data.periodStart, data.periodEnd);
     return (this.db.prepare(`
@@ -3400,10 +3408,9 @@ export class AppRepository {
     const billingStatusClause = data.includeAlreadyBilled
       ? ""
       : "AND ((operations.billing_status = 'UNBILLED') OR (operations.billing_status = 'BILLED' AND client_charges.open_amount_cents > 0 AND client_charges.status NOT IN ('PAID', 'CANCELLED', 'REPLACED')))";
-    const organizationClause = data.includeAllCompanies ? "" : "AND operations.organization_id = ?";
-    const ownLegalEntityClause = data.includeAllCompanies || !data.ownLegalEntityId ? "" : "AND operations.own_legal_entity_id = ?";
     const params: unknown[] = [];
-    if (!data.includeAllCompanies) params.push(data.organizationId);
+    const organizationClause = this.organizationScopeClause("operations.organization_id", data.organizationId, data.includeAllCompanies, params);
+    const ownLegalEntityClause = data.includeAllCompanies || !data.ownLegalEntityId ? "" : "AND operations.own_legal_entity_id = ?";
     if (!data.includeAllCompanies && data.ownLegalEntityId) params.push(data.ownLegalEntityId);
     params.push(data.periodStart, data.periodEnd);
     const rows = this.db.prepare(`
@@ -4282,16 +4289,22 @@ export class AppRepository {
     // nos pontos que de fato mudam regra/preco (salvar regra de tarifa,
     // reprecificar cobranca), nao precisa (e nao deve) rodar so' pra leitura.
     if (!includeAllCompanies) this.refreshOperationServiceRates({ organizationId, ownLegalEntityId });
-    const chargeWhere = includeAllCompanies ? "status != 'CANCELLED'" : `organization_id = ? ${ownLegalEntityId ? "AND own_legal_entity_id = ?" : ""} AND status != 'CANCELLED'`;
-    const chargeParams = includeAllCompanies ? [] : ownLegalEntityId ? [organizationId, ownLegalEntityId] : [organizationId];
+    // "Todas as empresas" = as do mesmo grupo (Villa e Grao, ou so a Prime).
+    const groupIds = this.organizationIdsInGroupOf(organizationId);
+    const groupIn = `organization_id IN (${groupIds.map(() => "?").join(", ")})`;
+    const chargeWhere = includeAllCompanies ? `${groupIn} AND status != 'CANCELLED'` : `organization_id = ? ${ownLegalEntityId ? "AND own_legal_entity_id = ?" : ""} AND status != 'CANCELLED'`;
+    const chargeParams = includeAllCompanies ? groupIds : ownLegalEntityId ? [organizationId, ownLegalEntityId] : [organizationId];
     const charges = (this.db.prepare(`SELECT * FROM client_charges WHERE ${chargeWhere}`).all(...chargeParams) as DbRecord[]).map(mapClientCharge)
       .filter((charge) => (!periodStart || charge.periodStart >= periodStart) && (!periodEnd || charge.periodStart <= periodEnd));
-    const creditWhere = includeAllCompanies ? "status = 'CONFIRMED'" : `organization_id = ? ${ownLegalEntityId ? "AND own_legal_entity_id = ?" : ""} AND status = 'CONFIRMED'`;
-    const creditParams = includeAllCompanies ? [] : ownLegalEntityId ? [organizationId, ownLegalEntityId] : [organizationId];
+    const creditWhere = includeAllCompanies ? `${groupIn} AND status = 'CONFIRMED'` : `organization_id = ? ${ownLegalEntityId ? "AND own_legal_entity_id = ?" : ""} AND status = 'CONFIRMED'`;
+    const creditParams = includeAllCompanies ? groupIds : ownLegalEntityId ? [organizationId, ownLegalEntityId] : [organizationId];
     const credits = this.db.prepare(`SELECT COALESCE(SUM(available_amount_cents), 0) AS total FROM client_ledger_entries WHERE ${creditWhere}`).get(...creditParams) as { total: number };
     const paymentClauses = ["status = 'CONFIRMED'"];
     const paymentParams: unknown[] = [];
-    if (!includeAllCompanies) {
+    if (includeAllCompanies) {
+      paymentClauses.push(groupIn);
+      paymentParams.push(...groupIds);
+    } else {
       paymentClauses.push("organization_id = ?");
       paymentParams.push(organizationId);
       if (ownLegalEntityId) {
@@ -4311,7 +4324,10 @@ export class AppRepository {
       .get(...paymentParams) as { total: number };
     const receivedOperationClauses = ["operations.operation_type = 'SALE'", "operations.status IN ('DRAFT', 'CONFIRMED')", "client_charges.status = 'PAID'"];
     const receivedOperationParams: unknown[] = [];
-    if (!includeAllCompanies) {
+    if (includeAllCompanies) {
+      receivedOperationClauses.push(`operations.${groupIn}`);
+      receivedOperationParams.push(...groupIds);
+    } else {
       receivedOperationClauses.push("operations.organization_id = ?");
       receivedOperationParams.push(organizationId);
       if (ownLegalEntityId) {
@@ -4333,7 +4349,7 @@ export class AppRepository {
       JOIN client_charges ON client_charges.id = operations.client_charge_id
       WHERE ${receivedOperationClauses.join(" AND ")}
     `).get(...receivedOperationParams) as { total: number };
-    const unbilledRows = this.withoutCanceledDocuments(this.listOperations({ organizationId: includeAllCompanies ? undefined : organizationId, ownLegalEntityId: includeAllCompanies ? undefined : ownLegalEntityId, periodStart: periodStart ?? undefined, periodEnd: periodEnd ?? undefined, status: periodStart || periodEnd ? "all" : "CONFIRMED", billingStatus: "UNBILLED" })).filter((item) => item.operationType !== "PURCHASE" && item.status !== "CANCELED");
+    const unbilledRows = this.withoutCanceledDocuments(this.listOperations({ organizationId: includeAllCompanies ? undefined : organizationId, organizationIds: includeAllCompanies ? groupIds : undefined, ownLegalEntityId: includeAllCompanies ? undefined : ownLegalEntityId, periodStart: periodStart ?? undefined, periodEnd: periodEnd ?? undefined, status: periodStart || periodEnd ? "all" : "CONFIRMED", billingStatus: "UNBILLED" })).filter((item) => item.operationType !== "PURCHASE" && item.status !== "CANCELED");
     const unbilledServiceCents = unbilledRows.reduce((sum, item) => sum + item.serviceAmountCents, 0);
     return {
       issuedCents: charges.reduce((sum, item) => sum + item.finalAmountCents, 0),
@@ -4349,12 +4365,12 @@ export class AppRepository {
     };
   }
 
-  // Sempre soma todas as empresas (Villa e Grao & Grao): a empresa selecionada so'
-  // define o tema da imagem. Conta vendas de notas nao canceladas pela data da
+  // Sempre soma todas as empresas do grupo (Villa e Grao & Grao; a Prime fica
+  // sozinha): a empresa selecionada define o grupo e o tema da imagem. Conta vendas de notas nao canceladas pela data da
   // operacao, inclusive as ainda em rascunho (o relatorio avisa quantas).
   getPeriodComparison(input: unknown, today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date())): PeriodComparisonReport {
     const data = periodComparisonInputSchema.parse(input);
-    const salesQuery = this.db.prepare(`SELECT o.fiscal_document_id AS fiscalDocumentId, o.operation_scope AS scope, o.status,
+    const salesQuery = this.db.prepare(`SELECT o.fiscal_document_id AS fiscalDocumentId, o.organization_id AS organizationId, o.operation_scope AS scope, o.status,
         o.quantity_sacks_decimal AS quantitySacks, o.service_amount_cents AS amountCents, o.responsible_partner_id AS clientId,
         COALESCE(partner.display_name, 'Sem cliente') AS clientName,
         COALESCE(NULLIF(company.trade_name, ''), company.legal_name, 'Sem empresa') AS companyName
@@ -4363,8 +4379,12 @@ export class AppRepository {
       LEFT JOIN business_partners partner ON partner.id = o.responsible_partner_id
       LEFT JOIN legal_entities company ON company.id = o.own_legal_entity_id
       WHERE o.operation_type = 'SALE' AND o.status <> 'CANCELED' AND document.status <> 'CANCELED' AND o.operation_date BETWEEN ? AND ?`);
-    const rowsByPeriod = data.periods.map((period) => salesQuery.all(period.start, period.end) as ComparisonSaleRow[]);
-    const organizations = (this.db.prepare("SELECT display_name AS name FROM organizations WHERE is_active = 1 ORDER BY display_name").all() as Array<{ name: string }>).map((row) => row.name);
+    // Todas as empresas do grupo da empresa escolhida: Villa e Grao juntas; a Prime sozinha.
+    const groupIds = new Set(this.organizationIdsInGroupOf(data.themeOrganizationId));
+    const rowsByPeriod = data.periods.map((period) => (salesQuery.all(period.start, period.end) as Array<ComparisonSaleRow & { organizationId: string }>)
+      .filter((row) => groupIds.has(row.organizationId)));
+    const organizations = (this.db.prepare("SELECT id, display_name AS name FROM organizations WHERE is_active = 1 ORDER BY display_name").all() as Array<{ id: string; name: string }>)
+      .filter((row) => groupIds.has(row.id)).map((row) => row.name);
     return buildPeriodComparisonReport(data.periods, rowsByPeriod, `Todas as empresas: ${organizations.join(" e ")}`, today);
   }
 
@@ -5119,7 +5139,7 @@ export class AppRepository {
     if (!organization.isActive) {
       throw new Error("Organizacao inativa nao pode ser selecionada.");
     }
-    const firstEntity = this.listLegalEntities({ organizationId, status: "active" }).find((entity) => !this.isThirdPartyLegalEntity(entity));
+    const firstEntity = this.listLegalEntities({ organizationId, status: "active" }).find((entity) => !this.isThirdPartyLegalEntity(entity, organizationId));
     return this.updateInstallationProfile({
       ...existing,
       defaultOrganizationId: organizationId,
@@ -5437,7 +5457,7 @@ export class AppRepository {
     const recipient = extracted.recipient as Record<string, unknown> | undefined;
     const issuerCnpj = this.onlyDigits(String(issuer?.cnpjCpf ?? "")) || this.issuerCnpjFromAccessKey(file.accessKey) || "";
     const recipientCnpj = this.onlyDigits(String(recipient?.cnpjCpf ?? ""));
-    const ownEntities = this.listLegalEntities({ status: "all" }).filter((entity) => !this.isThirdPartyLegalEntity(entity));
+    const ownEntities = this.listLegalEntities({ status: "all" }).filter((entity) => !this.isThirdPartyLegalEntity(entity, job.organizationId));
     const issuerOwn = ownEntities.find((entity) => entity.cnpj === issuerCnpj && entity.isActive);
     const recipientOwn = ownEntities.find((entity) => entity.cnpj === recipientCnpj && entity.isActive);
     const firstType = classifiedItems[0]?.classification.type;
@@ -5565,9 +5585,9 @@ export class AppRepository {
         const primaryOperation = existingDetail.operations.find((operation) => operation.status !== "CANCELED");
         const existingOwnEntity = this.getLegalEntity(existingDetail.document.ownLegalEntityId);
         const explicitSecondaryPartnerId = typeof resolution.secondaryPartnerId === "string" ? resolution.secondaryPartnerId : null;
-        const autoSecondary = explicitSecondaryPartnerId || !primaryOperation || existingDetail.document.secondaryResponsiblePartnerId || this.isThirdPartyLegalEntity(existingOwnEntity)
+        const autoSecondary = explicitSecondaryPartnerId || !primaryOperation || existingDetail.document.secondaryResponsiblePartnerId || this.isThirdPartyLegalEntity(existingOwnEntity, existingDetail.document.organizationId)
           ? null
-          : this.resolveTriangulatedSecondaryPartner(extracted, existingDetail.document.responsiblePartnerId, primaryOperation.operationType);
+          : this.resolveTriangulatedSecondaryPartner(extracted, existingDetail.document.responsiblePartnerId, primaryOperation.operationType, existingDetail.document.organizationId);
         const secondaryPartnerId = explicitSecondaryPartnerId ?? autoSecondary?.partnerId ?? null;
         if (secondaryPartnerId && !existingDetail.document.secondaryResponsiblePartnerId) {
           this.completeFiscalDocumentTriangulation(existing.id, { secondaryResponsiblePartnerId: secondaryPartnerId });
@@ -5579,7 +5599,7 @@ export class AppRepository {
     const own = this.resolveOwnLegalEntityForXml(job.organizationId, extracted, resolution);
     if (!own.ownLegalEntityId) throw new Error(own.errorMessage ?? "CNPJ proprio nao identificado.");
     const ownEntity = this.getLegalEntity(own.ownLegalEntityId);
-    const isThirdPartyDocument = this.isThirdPartyLegalEntity(ownEntity);
+    const isThirdPartyDocument = this.isThirdPartyLegalEntity(ownEntity, job.organizationId);
     const documentOrganizationId = isThirdPartyDocument ? job.organizationId : ownEntity.organizationId;
     const explicitClientPartnerId = typeof resolution.clientPartnerId === "string" ? resolution.clientPartnerId : null;
     const autoMatchedPartnerId = explicitClientPartnerId ? null : this.resolveCounterpartyPartnerForXml(documentOrganizationId, extracted, own.ownLegalEntityId, own.direction);
@@ -5606,7 +5626,7 @@ export class AppRepository {
     // nao deve virar automaticamente uma nota triangulada com perna de compra.
     const autoSecondary = explicitSecondaryPartnerId || isThirdPartyDocument
       ? null
-      : this.resolveTriangulatedSecondaryPartner(extracted, responsiblePartnerId, operationType);
+      : this.resolveTriangulatedSecondaryPartner(extracted, responsiblePartnerId, operationType, documentOrganizationId);
     const secondaryResponsiblePartnerId = explicitSecondaryPartnerId ?? autoSecondary?.partnerId ?? null;
     const secondaryOperationType: "PURCHASE" | "SALE" | null = secondaryResponsiblePartnerId ? (operationType === "PURCHASE" ? "SALE" : "PURCHASE") : null;
     const pending: string[] = [];
@@ -5789,8 +5809,8 @@ export class AppRepository {
       if (!selectedOwn || !this.isOrganizationAllowed(selectedOwn.organizationId)) throw new Error("CNPJ proprio selecionado nao autorizado.");
       if (!selectedOwn.isActive) throw new Error("CNPJ proprio selecionado esta inativo.");
       if (selectedOwn.cnpj && selectedOwn.cnpj !== issuerDoc && selectedOwn.cnpj !== recipientDoc) {
-        const ownIssuerMatch = allEntities.find((entity) => entity.cnpj === issuerDoc && !this.isThirdPartyLegalEntity(entity));
-        const ownRecipientMatch = allEntities.find((entity) => entity.cnpj === recipientDoc && !this.isThirdPartyLegalEntity(entity));
+        const ownIssuerMatch = allEntities.find((entity) => entity.cnpj === issuerDoc && !this.isThirdPartyLegalEntity(entity, organizationId));
+        const ownRecipientMatch = allEntities.find((entity) => entity.cnpj === recipientDoc && !this.isThirdPartyLegalEntity(entity, organizationId));
         if (ownIssuerMatch) return { ownLegalEntityId: ownIssuerMatch.id, direction: "OUTBOUND", operationType: "SALE" };
         if (ownRecipientMatch) return { ownLegalEntityId: ownRecipientMatch.id, direction: "INBOUND", operationType: "PURCHASE" };
         if (this.findSupplierPartnerIdByCnpj(issuerDoc)) {
@@ -5803,8 +5823,8 @@ export class AppRepository {
       if (selectedOwn.cnpj && selectedOwn.cnpj === recipientDoc) return { ownLegalEntityId: selectedOwn.id, direction: "INBOUND", operationType: "PURCHASE" };
       return { ownLegalEntityId: selectedOwn.id, direction: "UNKNOWN", operationType: "SALE" };
     }
-    const issuerOwn = allEntities.find((entity) => entity.cnpj === issuerDoc && !this.isThirdPartyLegalEntity(entity));
-    const recipientOwn = allEntities.find((entity) => entity.cnpj === recipientDoc && !this.isThirdPartyLegalEntity(entity));
+    const issuerOwn = allEntities.find((entity) => entity.cnpj === issuerDoc && !this.isThirdPartyLegalEntity(entity, organizationId));
+    const recipientOwn = allEntities.find((entity) => entity.cnpj === recipientDoc && !this.isThirdPartyLegalEntity(entity, organizationId));
     if (issuerOwn && !issuerOwn.isActive) throw new Error("CNPJ proprio emitente esta inativo.");
     if (recipientOwn && !recipientOwn.isActive) throw new Error("CNPJ proprio destinatario esta inativo.");
     if (issuerOwn) return { ownLegalEntityId: issuerOwn.id, direction: "OUTBOUND", operationType: "SALE" };
@@ -5883,14 +5903,15 @@ export class AppRepository {
   private resolveTriangulatedSecondaryPartner(
     extracted: Record<string, unknown>,
     primaryPartnerId: string,
-    primaryOperationType: "PURCHASE" | "SALE"
+    primaryOperationType: "PURCHASE" | "SALE",
+    contextOrganizationId?: string | null
   ): { partnerId: string; operationType: "PURCHASE" | "SALE" } | null {
     const issuer = extracted.issuer as Record<string, unknown> | undefined;
     const recipient = extracted.recipient as Record<string, unknown> | undefined;
     const accessKeyIssuerDoc = this.issuerCnpjFromAccessKey(this.stringOrNull(extracted.accessKey));
     const issuerDoc = this.onlyDigits(String(issuer?.cnpjCpf ?? "")) || accessKeyIssuerDoc || "";
     const recipientDoc = this.onlyDigits(String(recipient?.cnpjCpf ?? ""));
-    const ownCnpjs = new Set(this.listLegalEntities({ status: "all" }).filter((entity) => !this.isThirdPartyLegalEntity(entity)).map((entity) => entity.cnpj).filter((cnpj): cnpj is string => Boolean(cnpj)));
+    const ownCnpjs = new Set(this.listLegalEntities({ status: "all" }).filter((entity) => !this.isThirdPartyLegalEntity(entity, contextOrganizationId)).map((entity) => entity.cnpj).filter((cnpj): cnpj is string => Boolean(cnpj)));
     if ((issuerDoc && ownCnpjs.has(issuerDoc)) || (recipientDoc && ownCnpjs.has(recipientDoc))) return null;
 
     const secondaryOperationType: "PURCHASE" | "SALE" = primaryOperationType === "PURCHASE" ? "SALE" : "PURCHASE";
@@ -5903,8 +5924,46 @@ export class AppRepository {
     return { partnerId: secondaryCandidate.businessPartnerId, operationType: secondaryOperationType };
   }
 
-  private isThirdPartyLegalEntity(entity: Pick<LegalEntity, "documentPrefix" | "tradeName" | "legalName">): boolean {
-    return entity.documentPrefix === "TERC-XML" || this.normalizeName(`${entity.tradeName} ${entity.legalName}`).includes("TERCEIRIZAD");
+  /**
+   * Terceira = cadastro tecnico TERC-XML ou empresa de outro grupo (ver
+   * src/shared/utils/companyGroups.ts). Sem contexto vale o grupo principal
+   * (Villa e Grao): para eles a Prime continua terceira, como antes. Passe a
+   * organizacao em que se opera para a Prime ser propria dentro dela.
+   */
+  private isThirdPartyLegalEntity(entity: Pick<LegalEntity, "documentPrefix" | "tradeName" | "legalName" | "organizationId">, contextOrganizationId?: string | null): boolean {
+    if (entity.documentPrefix === "TERC-XML" || this.normalizeName(`${entity.tradeName} ${entity.legalName}`).includes("TERCEIRIZAD")) return true;
+    return this.companyGroupOfOrganization(entity.organizationId) !== this.companyGroupOfOrganization(contextOrganizationId);
+  }
+
+  private organizationGroupCache: { at: number; map: Map<string, string> } | null = null;
+  private organizationGroups(): Map<string, string> {
+    if (this.organizationGroupCache && Date.now() - this.organizationGroupCache.at < 30_000) return this.organizationGroupCache.map;
+    const map = new Map<string, string>();
+    for (const row of this.db.prepare("SELECT id, company_group FROM organizations").all() as Array<{ id: string; company_group: string | null }>) {
+      map.set(String(row.id), companyGroupOf({ companyGroup: row.company_group }));
+    }
+    this.organizationGroupCache = { at: Date.now(), map };
+    return map;
+  }
+
+  private companyGroupOfOrganization(organizationId?: string | null): string {
+    return (organizationId && this.organizationGroups().get(organizationId)) || PRINCIPAL_COMPANY_GROUP;
+  }
+
+  // Organizacoes do mesmo grupo: "todas as empresas" na Villa = Villa e Grao; na Prime = so' a Prime.
+  private organizationIdsInGroupOf(organizationId?: string | null): string[] {
+    const group = this.companyGroupOfOrganization(organizationId);
+    return [...this.organizationGroups()].filter(([, value]) => value === group).map(([id]) => id);
+  }
+
+  private organizationScopeClause(column: string, organizationId: string, includeAllCompanies: boolean | undefined, params: unknown[]): string {
+    if (!includeAllCompanies) {
+      params.push(organizationId);
+      return `AND ${column} = ?`;
+    }
+    const ids = this.organizationIdsInGroupOf(organizationId);
+    params.push(...ids);
+    return ids.length ? `AND ${column} IN (${ids.map(() => "?").join(", ")})` : "AND 0";
   }
 
   private getOrCreateThirdPartyLegalEntityFromXml(organizationId: string, party: Record<string, unknown> | undefined, fallbackOwn: LegalEntity): LegalEntity {
@@ -5981,8 +6040,8 @@ export class AppRepository {
     if (!partnerEntity.cnpj || !isValidCnpj(partnerEntity.cnpj)) throw new Error("Empresa emissora sem CNPJ valido cadastrado.");
     const existing = this.listLegalEntities({ status: "all" }).find((entity) => entity.cnpj === partnerEntity.cnpj);
     if (existing) return existing;
-    const fallbackOwn = this.listLegalEntities({ organizationId, status: "active" }).find((entity) => !this.isThirdPartyLegalEntity(entity))
-      ?? this.listLegalEntities({ status: "active" }).find((entity) => !this.isThirdPartyLegalEntity(entity));
+    const fallbackOwn = this.listLegalEntities({ organizationId, status: "active" }).find((entity) => !this.isThirdPartyLegalEntity(entity, organizationId))
+      ?? this.listLegalEntities({ status: "active" }).find((entity) => !this.isThirdPartyLegalEntity(entity, organizationId));
     if (!fallbackOwn) throw new Error("Nenhum CNPJ proprio cadastrado pra usar como referencia de endereco.");
     const partyState = partnerEntity.state?.toUpperCase() ?? "";
     return this.createLegalEntityLocalOnly({
@@ -6980,14 +7039,15 @@ export class AppRepository {
     this.db.transaction(() => {
       for (const row of rows) {
         if (!this.isOrganizationAllowed(row.organization_id)) continue;
+        if (filters.includeAllCompanies && this.companyGroupOfOrganization(row.organization_id) !== this.companyGroupOfOrganization(filters.organizationId)) continue;
         if (!filters.includeAllCompanies && (row.organization_id !== filters.organizationId || (filters.ownLegalEntityId && row.own_legal_entity_id !== filters.ownLegalEntityId))) continue;
         let snapshot: Record<string, unknown>;
         try { snapshot = JSON.parse(row.fiscal_snapshot_json) as Record<string, unknown>; } catch { continue; }
         const detail = this.getFiscalDocument(row.id);
-        if (this.isThirdPartyLegalEntity(this.getLegalEntity(detail.document.ownLegalEntityId))) continue;
+        if (this.isThirdPartyLegalEntity(this.getLegalEntity(detail.document.ownLegalEntityId), detail.document.organizationId)) continue;
         const operations = detail.operations.filter((op) => op.status !== "CANCELED");
         if (!operations.length || operations.some((op) => op.operationType !== "SALE")) continue;
-        const secondary = this.resolveTriangulatedSecondaryPartner(snapshot, detail.document.responsiblePartnerId, "SALE");
+        const secondary = this.resolveTriangulatedSecondaryPartner(snapshot, detail.document.responsiblePartnerId, "SALE", detail.document.organizationId);
         if (!secondary || (filters.supplierPartnerId && secondary.partnerId !== filters.supplierPartnerId)) continue;
         this.completeFiscalDocumentTriangulation(row.id, { secondaryResponsiblePartnerId: secondary.partnerId });
       }
@@ -6998,10 +7058,9 @@ export class AppRepository {
     const data = eligiblePurchaseOperationsInputSchema.parse(input);
     this.completeKnownSupplierTriangulations(data);
     this.assertOrganizationWritable(data.organizationId);
-    const organizationClause = data.includeAllCompanies ? "" : "AND operations.organization_id = ?";
-    const ownLegalEntityClause = data.includeAllCompanies || !data.ownLegalEntityId ? "" : "AND operations.own_legal_entity_id = ?";
     const params: unknown[] = [];
-    if (!data.includeAllCompanies) params.push(data.organizationId);
+    const organizationClause = this.organizationScopeClause("operations.organization_id", data.organizationId, data.includeAllCompanies, params);
+    const ownLegalEntityClause = data.includeAllCompanies || !data.ownLegalEntityId ? "" : "AND operations.own_legal_entity_id = ?";
     if (!data.includeAllCompanies && data.ownLegalEntityId) params.push(data.ownLegalEntityId);
     params.push(data.supplierPartnerId, data.periodStart, data.periodEnd);
     return (this.db.prepare(`
@@ -7025,10 +7084,9 @@ export class AppRepository {
     this.completeKnownSupplierTriangulations(data);
     this.assertOrganizationWritable(data.organizationId);
     const settlementClause = data.includeAlreadySettled ? "" : "AND operations.purchase_settlement_status = 'UNSETTLED'";
-    const organizationClause = data.includeAllCompanies ? "" : "AND operations.organization_id = ?";
-    const ownLegalEntityClause = data.includeAllCompanies || !data.ownLegalEntityId ? "" : "AND operations.own_legal_entity_id = ?";
     const params: unknown[] = [];
-    if (!data.includeAllCompanies) params.push(data.organizationId);
+    const organizationClause = this.organizationScopeClause("operations.organization_id", data.organizationId, data.includeAllCompanies, params);
+    const ownLegalEntityClause = data.includeAllCompanies || !data.ownLegalEntityId ? "" : "AND operations.own_legal_entity_id = ?";
     if (!data.includeAllCompanies && data.ownLegalEntityId) params.push(data.ownLegalEntityId);
     params.push(data.periodStart, data.periodEnd);
     const rows = this.db.prepare(`
@@ -8380,7 +8438,7 @@ export class AppRepository {
   createReceivedContract(input: { organizationId: string; ownLegalEntityId: string; counterpartyName: string; contractNumber?: string | null; title?: string | null; contractDate: string; notes?: string | null; filePath: string; originalFileName: string; createdBy: string | null }): ReceivedContractDetail {
     this.assertOrganizationWritable(input.organizationId);
     const entity = this.getLegalEntity(input.ownLegalEntityId);
-    if (entity.organizationId !== input.organizationId || this.isThirdPartyLegalEntity(entity)) throw new Error("Escolha uma empresa propria (Villa ou Grao) para o contrato.");
+    if (entity.organizationId !== input.organizationId || this.isThirdPartyLegalEntity(entity, input.organizationId)) throw new Error("Escolha uma empresa propria para o contrato.");
     if (!input.counterpartyName.trim()) throw new Error("Informe a outra empresa do contrato.");
     if (!/^\d{4}-\d{2}-\d{2}$/.test(input.contractDate)) throw new Error("Informe a data do contrato.");
     const bytes = readFileSync(input.filePath);
@@ -8407,7 +8465,7 @@ export class AppRepository {
     if (input.ownLegalEntityId && input.ownLegalEntityId !== String(row.own_legal_entity_id)) {
       if (String(row.status) === "SIGNED") throw new Error("Contrato ja assinado: a empresa nao pode mudar.");
       const entity = this.getLegalEntity(input.ownLegalEntityId);
-      if (entity.organizationId !== String(row.organization_id) || this.isThirdPartyLegalEntity(entity)) throw new Error("Escolha uma empresa propria (Villa ou Grao) para o contrato.");
+      if (entity.organizationId !== String(row.organization_id) || this.isThirdPartyLegalEntity(entity, String(row.organization_id))) throw new Error("Escolha uma empresa propria para o contrato.");
     }
     if (input.contractDate !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(input.contractDate)) throw new Error("Data do contrato invalida.");
     if (input.counterpartyName !== undefined && !input.counterpartyName.trim()) throw new Error("Informe a outra empresa do contrato.");
@@ -8497,14 +8555,14 @@ export class AppRepository {
     if (!this.directories) throw new Error("Diretorios locais nao configurados.");
     const certificates = new Map(listCertificates(this.directories.settingsDir).map((item) => [item.legalEntityId, item]));
     return this.listLegalEntities({ status: "all" })
-      .filter((entity) => !this.isThirdPartyLegalEntity(entity) && entity.cnpj)
+      .filter((entity) => !this.isThirdPartyLegalEntity(entity, entity.organizationId) && entity.cnpj)
       .map((entity) => ({ legalEntityId: entity.id, tradeName: entity.tradeName, legalName: entity.legalName, cnpj: entity.cnpj, certificate: certificates.get(entity.id) ?? null }));
   }
 
   saveLegalEntityCertificate(input: { legalEntityId: string; filePath: string; password: string; uploadedBy: string | null }): CertificateInfo {
     if (!this.directories) throw new Error("Diretorios locais nao configurados.");
     const entity = this.getLegalEntity(input.legalEntityId);
-    if (this.isThirdPartyLegalEntity(entity)) throw new Error("Certificado so pode ser cadastrado para empresa propria.");
+    if (this.isThirdPartyLegalEntity(entity, entity.organizationId)) throw new Error("Certificado so pode ser cadastrado para empresa propria.");
     this.assertOrganizationWritable(entity.organizationId);
     return saveCertificate(this.directories.settingsDir, { legalEntityId: entity.id, pfx: readFileSync(input.filePath), password: input.password, expectedCnpj: entity.cnpj, uploadedBy: input.uploadedBy });
   }
@@ -9106,7 +9164,7 @@ export class AppRepository {
   listDealConfirmationSequenceStatus(): DealConfirmationSequenceStatus[] {
     const year = new Date().getFullYear();
     return this.listLegalEntities({ status: "active" })
-      .filter((entity) => !this.isThirdPartyLegalEntity(entity))
+      .filter((entity) => !this.isThirdPartyLegalEntity(entity, entity.organizationId))
       .map((entity) => {
         const prefix = this.defaultDealConfirmationPrefix(entity.organizationId, entity.id);
         const row = this.db.prepare(
@@ -9171,7 +9229,7 @@ export class AppRepository {
   }
 
   async setDealConfirmationSequenceFloorForAllEntities(floor: number): Promise<DealConfirmationSequenceStatus[]> {
-    const entities = this.listLegalEntities({ status: "active" }).filter((entity) => !this.isThirdPartyLegalEntity(entity));
+    const entities = this.listLegalEntities({ status: "active" }).filter((entity) => !this.isThirdPartyLegalEntity(entity, entity.organizationId));
     const results: DealConfirmationSequenceStatus[] = [];
     for (const entity of entities) {
       results.push(await this.setDealConfirmationSequenceFloor(entity.id, floor));
@@ -9323,22 +9381,25 @@ export class AppRepository {
   private ownIssuedDocumentIds(operations: Operation[]): Set<string> {
     const ids = [...new Set(operations.map((operation) => operation.fiscalDocumentId))];
     if (!ids.length) return new Set();
-    const ownCnpjs = new Set(this.listLegalEntities({ status: "all" })
-      .filter((entity) => !this.isThirdPartyLegalEntity(entity))
-      .map((entity) => this.onlyDigits(entity.cnpj ?? ""))
-      .filter(Boolean));
+    // CNPJ proprio -> grupo (Villa/Grao ou Prime). A nota so' conta como propria
+    // se o emitente for do mesmo grupo da organizacao da nota: nota da Prime
+    // lancada na Villa continua de terceiro.
+    const ownCnpjGroups = new Map(this.listLegalEntities({ status: "all" })
+      .filter((entity) => !this.isThirdPartyLegalEntity(entity, entity.organizationId))
+      .map((entity) => [this.onlyDigits(entity.cnpj ?? ""), this.companyGroupOfOrganization(entity.organizationId)] as const)
+      .filter(([cnpj]) => Boolean(cnpj)));
     const own = new Set<string>();
     for (let index = 0; index < ids.length; index += 500) {
       const chunk = ids.slice(index, index + 500);
       const rows = this.db.prepare(`
-        SELECT d.id, d.access_key, d.fiscal_snapshot_json,
+        SELECT d.id, d.organization_id, d.access_key, d.fiscal_snapshot_json,
           EXISTS (
             SELECT 1 FROM fiscal_documents original
             WHERE original.id <> d.id AND original.own_legal_entity_id = d.own_legal_entity_id
               AND original.document_number = d.document_number AND original.access_key IS NOT NULL
           ) AS has_keyed_original
         FROM fiscal_documents d WHERE d.id IN (${chunk.map(() => "?").join(",")})
-      `).all(...chunk) as Array<{ id: string; access_key: string | null; fiscal_snapshot_json: string | null; has_keyed_original: number | boolean }>;
+      `).all(...chunk) as Array<{ id: string; organization_id: string; access_key: string | null; fiscal_snapshot_json: string | null; has_keyed_original: number | boolean }>;
       for (const row of rows) {
         let issuerCnpj = "";
         try {
@@ -9348,7 +9409,8 @@ export class AppRepository {
           issuerCnpj = "";
         }
         if (!issuerCnpj) issuerCnpj = this.issuerCnpjFromAccessKey(row.access_key) ?? "";
-        if (issuerCnpj ? ownCnpjs.has(issuerCnpj) : !Number(row.has_keyed_original)) own.add(row.id);
+        const issuerGroup = issuerCnpj ? ownCnpjGroups.get(issuerCnpj) : undefined;
+        if (issuerCnpj ? issuerGroup === this.companyGroupOfOrganization(row.organization_id) : !Number(row.has_keyed_original)) own.add(row.id);
       }
     }
     return own;

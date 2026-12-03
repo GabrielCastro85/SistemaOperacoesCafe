@@ -734,7 +734,7 @@ export function resolveBrandingLogoBytes(organization: Organization): { bytes: B
     if (ext === "png" || ext === "jpg" || ext === "jpeg") return { bytes: readFileSync(organization.logoPath), ext: ext === "png" ? "png" : "jpeg" };
   }
   const name = `${organization.slug} ${organization.displayName} ${organization.appDisplayName}`.toLowerCase();
-  const variant = name.includes("villa") ? "villa" : name.includes("grao") || name.includes("grão") ? "grao" : null;
+  const variant = name.includes("villa") ? "villa" : name.includes("grao") || name.includes("grão") ? "grao" : name.includes("prime") ? "prime" : null;
   if (!variant) return null;
   const moduleDir = dirname(fileURLToPath(import.meta.url));
   const appRoot = join(moduleDir, "..", "..", "..", "..");

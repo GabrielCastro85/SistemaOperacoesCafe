@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { legalEntitiesFromCompanyContext } from "../../../shared/utils/companyGroups";
 import type { AccountPayable, AccountPayableDetail, AccountPayableOperation, BillingPeriodicity, BootstrapData, BusinessPartner, BusinessPartnerLegalEntity, ExpenseCategory, FiscalDocument, LegalEntity, Operation, PartnerRateSummaryRow } from "../../../shared/types/domain";
 import { sumDecimalTexts } from "../../../shared/utils/decimal";
 import { formatCurrencyFromCents, formatDateOnlyBr } from "../../../shared/utils/format";
@@ -162,7 +163,8 @@ export function PurchaseSettlementsPage({ data }: { data: BootstrapData }): JSX.
   // "&amp;" decodificado. Triangulada = nenhum dos dois lados e' empresa propria
   // (ex.: Futura/Grao Forte do LEO ES -> Primavera da VALANI).
   function operationParties(operation: Operation): { from: PartyLabel; to: PartyLabel | null; triangulated: boolean } {
-    const own = [...legalEntities, ...data.legalEntities].filter((entity) => entity.documentPrefix !== "TERC-XML");
+    // A Prime, vista da Villa/Grao, e' terceira (e vice-versa): companyGroups.ts.
+    const own = legalEntitiesFromCompanyContext([...legalEntities, ...data.legalEntities], data.organizations, organizationId).filter((entity) => entity.documentPrefix !== "TERC-XML");
     const label = (party: { legalName?: string; tradeName?: string; cnpjCpf?: string } | undefined): PartyLabel | null => {
       if (!party) return null;
       const digits = (party.cnpjCpf ?? "").replace(/\D/g, "");

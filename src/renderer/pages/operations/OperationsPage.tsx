@@ -24,6 +24,7 @@ import { useFiscalDocumentDetailState } from "./hooks/useFiscalDocumentDetailSta
 import { FiscalDocumentsTable, type FiscalDocumentRowView } from "./components/FiscalDocumentsTable";
 import { classifyWarehouseXml, inferXmlOperationType, parseNfeExtractedPreview, resolveOwnAndCounterparty, sortXmlQueueByCompanyAndNumber, xmlSkipReason, xmlSkipReasonLabel } from "./xmlPreview";
 import { formatOperationScope, IGNORED_IN_CHARGE_REASON, OPERATION_SCOPE_OPTIONS } from "../../../shared/utils/operationLabels";
+import { legalEntitiesFromCompanyContext } from "../../../shared/utils/companyGroups";
 import { SkippedXmlNotesPanel } from "./components/SkippedXmlNotesPanel";
 import { buildSelectedXmlView, decimalTextBr, xmlQuantityInSacks, inferXmlOperationScope, xmlInspectionIsWarehouse, xmlImportIsVisuallyDeleted, xmlImportFileIsVisuallyDeleted, DocumentSortKey, SortDirection, OperationsPageTab, VulpeDevScanResult, CollectorMonitorStatus, collectorCommandLabel, brazilDateValue } from "./operationsFormatters";
 
@@ -51,6 +52,9 @@ export function OperationsPage({ data }: { data: BootstrapData }): JSX.Element {
   const organizationId = data.profile?.defaultOrganizationId ?? data.organizations[0]?.id ?? "";
   const ownLegalEntityId = data.profile?.defaultLegalEntityId ?? data.legalEntities.find((item) => item.organizationId === organizationId)?.id ?? "";
   const ownLegalEntity = data.legalEntities.find((item) => item.id === ownLegalEntityId) ?? null;
+  // Empresas vistas da organizacao atual: as de outro grupo (ex.: a Prime, vista
+  // da Villa) contam como terceiras na leitura dos XMLs. So' para leitura.
+  const contextLegalEntities = useMemo(() => legalEntitiesFromCompanyContext(data.legalEntities, data.organizations, organizationId), [data.legalEntities, data.organizations, organizationId]);
   // CNPJs das empresas proprias: na fila de XML, nota emitida por uma delas e venda (cliente); o resto e compra (fornecedor).
   const ownCnpjs = useMemo(() => new Set(data.legalEntities.filter((item) => item.organizationId === organizationId).map((item) => (item.cnpj ?? "").replace(/\D/g, "")).filter(Boolean)), [data.legalEntities, organizationId]);
   const [partners, setPartners] = useState<BusinessPartner[]>([]);
@@ -762,7 +766,7 @@ export function OperationsPage({ data }: { data: BootstrapData }): JSX.Element {
     try {
       inspections = sortXmlQueueByCompanyAndNumber(
         await window.operationsCafe.inspectXmlFiles(selected.map((file) => file.token)),
-        data.legalEntities
+        contextLegalEntities
       );
     } finally {
       xmlBusy.current = false;
@@ -1101,8 +1105,8 @@ export function OperationsPage({ data }: { data: BootstrapData }): JSX.Element {
   const selectedXmlFile = xmlQueue.find((file) => file.token === selectedXmlToken) ?? xmlQueue[0] ?? null;
   // Tipo da nota: escolha do usuario > o que o XML indica > o botao geral.
   const xmlFileOperationType = (token: string, extractedData: XmlFileInspection["extractedData"]): "PURCHASE" | "SALE" =>
-    xmlOperationTypeOverrides[token] ?? inferXmlOperationType(parseNfeExtractedPreview(extractedData ?? null), data.legalEntities) ?? operationType;
-  const selectedXmlView = buildSelectedXmlView({ selectedXmlFile, partnerId, vulpeScan, xmlPartnerOverrides, legalEntities: data.legalEntities, ownLegalEntity, xmlScopeOverrides, scope, operationType, resolveOperationType: xmlFileOperationType });
+    xmlOperationTypeOverrides[token] ?? inferXmlOperationType(parseNfeExtractedPreview(extractedData ?? null), contextLegalEntities) ?? operationType;
+  const selectedXmlView = buildSelectedXmlView({ selectedXmlFile, partnerId, vulpeScan, xmlPartnerOverrides, legalEntities: contextLegalEntities, ownLegalEntity, xmlScopeOverrides, scope, operationType, resolveOperationType: xmlFileOperationType });
   const { selectedXmlIsEvent, selectedXmlPartnerId, selectedWarehouseMovement, selectedXmlParties, selectedXmlSacks, selectedXmlScope, selectedXmlOperationType } = selectedXmlView;
   const hasValidXmlSelection = xmlQueue.some((file) => file.status !== "ERROR");
   const xmlQueueRequiresCommercialPartner = xmlQueue.some((file) =>
@@ -1122,7 +1126,7 @@ export function OperationsPage({ data }: { data: BootstrapData }): JSX.Element {
   const xmlQueueHasWarehouseMovement = xmlQueue.some((file) => file.status !== "ERROR" && xmlInspectionIsWarehouse(file));
   const xmlBatchRows = xmlQueue.map((file) => {
     const preview = parseNfeExtractedPreview(file.extractedData ?? null);
-    const parties = resolveOwnAndCounterparty(preview, data.legalEntities);
+    const parties = resolveOwnAndCounterparty(preview, contextLegalEntities);
     const firstItem = preview?.items[0] ?? null;
     const inferredScope = inferXmlOperationScope(preview);
     const assignedPartner = partners.find((partner) => partner.id === xmlPartnerOverrides[file.token]);
@@ -1658,7 +1662,7 @@ export function OperationsPage({ data }: { data: BootstrapData }): JSX.Element {
         ) : null}
       </AdminBlock>
       </>}
-      {pageTab === "notes" && (!isWeb || notesWorkspace === "numbering") ? <NumberingAudit legalEntities={data.legalEntities} periodStart={vulpePeriodStart} periodEnd={vulpePeriodEnd} onPeriodChange={(start, end) => { setVulpePeriodStart(start); setVulpePeriodEnd(end); setVulpeScan(null); }} /> : null}
+      {pageTab === "notes" && (!isWeb || notesWorkspace === "numbering") ? <NumberingAudit legalEntities={contextLegalEntities} periodStart={vulpePeriodStart} periodEnd={vulpePeriodEnd} onPeriodChange={(start, end) => { setVulpePeriodStart(start); setVulpePeriodEnd(end); setVulpeScan(null); }} /> : null}
       {isWeb && notesWorkspace === "history" ? <div ref={xmlHistoryRef}>
         <XmlImportHistory jobs={visibleXmlHistory} limit={xmlHistoryLimit} canRevert={xmlImportCanBeReverted} onShowMore={() => setXmlHistoryLimit((current) => current + 15)} onDetail={(jobId) => void openXmlImportJob(jobId)} onRevert={(jobId) => void removeXmlImportJob(jobId)} />
       </div> : null}

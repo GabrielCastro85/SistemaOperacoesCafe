@@ -31,8 +31,8 @@ describe("database foundation", () => {
     const directories = resolveAppDirectories(makeTempUserData());
     ensureAppDirectories(directories);
     const db = initializeDatabase(directories);
-    expect(getCurrentMigration(db)).toBe("067_received_contracts");
-    expect(db.prepare("SELECT COUNT(*) AS total FROM organizations").get()).toMatchObject({ total: 2 });
+    expect(getCurrentMigration(db)).toBe("068_prime_coffee_organization");
+    expect(db.prepare("SELECT COUNT(*) AS total FROM organizations").get()).toMatchObject({ total: 3 }); // Villa, Grao e Prime (068)
     expect(db.prepare("PRAGMA table_info(legal_entities)").all()).toEqual(expect.arrayContaining([expect.objectContaining({ name: "is_draft" })]));
     expect(db.prepare("SELECT COUNT(*) AS total FROM products").get()).toMatchObject({ total: 4 });
     expect(db.prepare("PRAGMA table_info(fiscal_documents)").all()).toEqual(expect.arrayContaining([expect.objectContaining({ name: "source" }), expect.objectContaining({ name: "freight_dae_reference" }), expect.objectContaining({ name: "freight_dae_amount_cents" }), expect.objectContaining({ name: "has_financial_service" })]));

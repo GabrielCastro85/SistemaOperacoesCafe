@@ -97,5 +97,6 @@ export function resolveOrganizationLogoSrc(organization: Organization | null, va
   const name = `${organization?.displayName ?? ""} ${organization?.appDisplayName ?? ""}`.toLowerCase();
   if (variant === "villa" || name.includes("villa")) return "assets/branding/villa/logo.svg";
   if (variant === "grao" || name.includes("grao") || name.includes("grão")) return "assets/branding/grao/logo.svg";
+  if (name.includes("prime")) return "assets/branding/prime/logo.png";
   return null;
 }

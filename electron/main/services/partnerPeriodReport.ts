@@ -217,7 +217,7 @@ async function embedReportLogo(doc: PDFDocument, organization: Organization) {
   }
   if (!bytes) {
     const name = `${organization.slug} ${organization.displayName} ${organization.appDisplayName}`.toLowerCase();
-    const variant = name.includes("villa") ? "villa" : name.includes("grao") || name.includes("grão") ? "grao" : null;
+    const variant = name.includes("villa") ? "villa" : name.includes("grao") || name.includes("grão") ? "grao" : name.includes("prime") ? "prime" : null;
     const appRoot = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "..");
     const candidate = variant ? [join(appRoot, "dist", "assets", "branding", variant, "logo.png"), join(appRoot, "public", "assets", "branding", variant, "logo.png"), join(process.cwd(), "dist", "assets", "branding", variant, "logo.png"), join(process.cwd(), "public", "assets", "branding", variant, "logo.png")].find(existsSync) : undefined;
     if (candidate) { bytes = readFileSync(candidate); extension = "png"; }

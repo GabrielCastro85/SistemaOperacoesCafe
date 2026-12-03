@@ -1,5 +1,6 @@
 import type Database from "better-sqlite3";
 import { createHash } from "node:crypto";
+import { deterministicUuid } from "../services/deterministicId.js";
 
 export interface Migration {
   name: string;
@@ -3733,6 +3734,70 @@ export const migrations: Migration[] = [
         );
         CREATE INDEX IF NOT EXISTS idx_received_contract_docs_contract ON received_contract_fiscal_documents(received_contract_id);
       `);
+    }
+  },
+  {
+    // Prime Coffee (pedido do Gabriel, 2026-12-03): empresa operacional "a parte".
+    // organizations.company_group separa os grupos: nulo = Villa e Grao; 'prime'
+    // so' e' propria quando se opera nela (ver src/shared/utils/companyGroups.ts).
+    // O CNPJ da Prime MG ja' existia como empresa terceirizada (TERC-XML) usada
+    // pelas notas da Villa e da Grao: a mesma linha passa para a organizacao da
+    // Prime. Para a Villa e a Grao ela continua terceira, pelo grupo diferente.
+    name: "068_prime_coffee_organization",
+    up: (db) => {
+      const columns = (db.prepare("PRAGMA table_info(organizations)").all() as Array<{ name: string }>).map((column) => column.name);
+      if (!columns.includes("company_group")) {
+        db.exec("ALTER TABLE organizations ADD COLUMN company_group TEXT");
+        rebaselineAddedNullColumns(db, "organizations", ["company_group"]);
+      }
+      const now = new Date().toISOString();
+      const primeId = "55555555-5555-4555-8555-555555555555";
+      const primeCnpj = "38136546000228";
+      db.prepare(`
+        INSERT OR IGNORE INTO organizations (
+          id, name, slug, display_name, app_display_name, logo_path, icon_path, primary_color, secondary_color,
+          accent_color, theme_mode, is_active, company_group, created_at, updated_at
+        ) VALUES (?, 'Prime Coffee', 'prime-coffee', 'Prime Coffee', 'Prime Coffee Operacoes', NULL, NULL, '#2A1A10',
+          '#C9963B', '#B8862E', 'dark', 1, 'prime', ?, ?)
+      `).run(primeId, now, now);
+      const entity = {
+        organizationId: primeId,
+        legalName: "PRIME COFFEE COMERCIO E EXPORTACAO DE CAFE LTDA",
+        tradeName: "Prime Coffee Minas Gerais",
+        cnpj: primeCnpj,
+        stateRegistration: "0055356760060",
+        addressLine: "R CAP TEOFILO DIAS BRANCO",
+        addressNumber: "175",
+        district: "JARDIM SAO FRANCISCO",
+        city: "MONTE SANTO DE MINAS",
+        state: "MG",
+        postalCode: "37968000",
+        documentPrefix: "PCMG",
+        updatedAt: now
+      };
+      const existing = db.prepare("SELECT id, organization_id, document_prefix FROM legal_entities WHERE cnpj = ?").get(primeCnpj) as { id: string; organization_id: string; document_prefix: string | null } | undefined;
+      if (existing) {
+        if (existing.organization_id === primeId) return;
+        db.prepare(`
+          UPDATE legal_entities
+             SET organization_id = @organizationId, legal_name = @legalName, trade_name = @tradeName,
+                 state_registration = @stateRegistration, address_line = @addressLine, address_number = @addressNumber,
+                 address_complement = NULL, district = @district, city = @city, state = @state, postal_code = @postalCode,
+                 document_prefix = @documentPrefix, is_draft = 0, is_active = 1, updated_at = @updatedAt
+           WHERE id = @id
+        `).run({ ...entity, id: existing.id });
+        return;
+      }
+      // Mesmo id que getOrCreateThirdPartyLegalEntityFromXml daria ao CNPJ.
+      const id = deterministicUuid("thirdPartyLegalEntity", primeCnpj);
+      db.prepare(`
+        INSERT INTO legal_entities (
+          id, organization_id, legal_name, trade_name, cnpj, state_registration, municipal_registration, email, phone,
+          address_line, address_number, address_complement, district, city, state, postal_code, document_prefix,
+          is_draft, is_active, created_at, updated_at
+        ) VALUES (@id, @organizationId, @legalName, @tradeName, @cnpj, @stateRegistration, NULL, NULL, NULL,
+          @addressLine, @addressNumber, NULL, @district, @city, @state, @postalCode, @documentPrefix, 0, 1, @updatedAt, @updatedAt)
+      `).run({ ...entity, id });
     }
   }
 ];

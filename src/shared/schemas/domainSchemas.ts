@@ -24,6 +24,7 @@ export const organizationSchema = z.object({
   accentColor: z.string().regex(/^#[0-9A-Fa-f]{6}$/),
   themeMode: themeModeSchema,
   isActive: z.boolean(),
+  companyGroup: z.string().nullable().optional(),
   createdAt: isoDateSchema,
   updatedAt: isoDateSchema
 });
