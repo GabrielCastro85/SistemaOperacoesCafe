@@ -117,6 +117,32 @@ describe("client charges and ledger", () => {
     } finally { db.close(); }
   });
 
+  it("baixa com desconto: cobranca ja parcialmente paga aceita desconto ate o saldo e fica quitada", async () => {
+    const { repo, db, partnerId, productId } = await setup();
+    try {
+      createConfirmedOperation(repo, partnerId, productId, "DESCONTO-1", "10");
+      const filters = { organizationId: villaId, ownLegalEntityId, clientPartnerId: partnerId, periodStart: "2026-07-01", periodEnd: "2026-07-31" };
+      const operation = repo.findEligibleOperations(filters)[0];
+      const draft = repo.createClientChargeDraft({ ...filters, billingProfileId: null, periodicity: "MONTHLY", dueDate: "2026-08-05", notes: null, internalNotes: null, operationIds: [operation.id] });
+      const issued = await repo.issueClientCharge(draft.charge.id);
+      const total = issued.charge.finalAmountCents;
+      const first = repo.createClientPayment({ organizationId: villaId, ownLegalEntityId, clientPartnerId: partnerId, paymentDate: "2026-08-01", amountCents: 1000, paymentMethod: "PIX", bankAccountDescription: null, transactionReference: null, notes: null, attachmentPath: null });
+      const partial = repo.allocatePayment({ clientPaymentId: first.id, clientChargeId: issued.charge.id, amountCents: 1000 });
+      expect(partial.charge.status).toBe("PARTIALLY_PAID");
+      const discount = { clientChargeId: issued.charge.id, ledgerEntryId: null, adjustmentType: "DISCOUNT" as const, effect: "REDUCE_RECEIVABLE" as const, description: "Desconto na baixa", sortOrder: 25, reason: "Desconto concedido" };
+      // Desconto maior que o saldo nao entra; outro tipo de ajuste continua bloqueado.
+      expect(() => repo.addChargeAdjustment({ ...discount, amountCents: total })).toThrow("saldo em aberto");
+      expect(() => repo.addChargeAdjustment({ ...discount, adjustmentType: "SURCHARGE", effect: "INCREASE_RECEIVABLE", amountCents: 100 })).toThrow("Ajustes bloqueados");
+      // Paga o resto menos 1.000 e da 1.000 de desconto: fica quitada.
+      const withDiscount = repo.addChargeAdjustment({ ...discount, amountCents: 1000 });
+      expect(withDiscount.charge.finalAmountCents).toBe(total - 1000);
+      const rest = total - 2000;
+      const second = repo.createClientPayment({ organizationId: villaId, ownLegalEntityId, clientPartnerId: partnerId, paymentDate: "2026-08-02", amountCents: rest, paymentMethod: "PIX", bankAccountDescription: null, transactionReference: null, notes: null, attachmentPath: null });
+      const settled = repo.allocatePayment({ clientPaymentId: second.id, clientChargeId: issued.charge.id, amountCents: rest });
+      expect(settled.charge).toMatchObject({ status: "PAID", openAmountCents: 0, paidAmountCents: total - 1000, deductionsCents: 1000 });
+    } finally { db.close(); }
+  });
+
   it("reverses an accidental client payment and reopens the charge", async () => {
     const { repo, db, partnerId, productId } = await setup();
     try {

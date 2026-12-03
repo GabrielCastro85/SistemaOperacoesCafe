@@ -116,6 +116,8 @@ function DialogProvider({ children }: { children: ReactNode }): JSX.Element {
     if (!currentRequest) return;
     if (currentRequest.kind === "decision") {
       currentRequest.resolve(false);
+    } else if (currentRequest.kind === "choice") {
+      currentRequest.resolve(null);
     } else {
       currentRequest.resolve(null);
     }
@@ -129,6 +131,7 @@ function DialogProvider({ children }: { children: ReactNode }): JSX.Element {
       close();
       return;
     }
+    if (request.kind === "choice") return;
     const trimmed = value.trim();
     if (request.required && !trimmed) return;
     request.resolve(trimmed);
@@ -150,10 +153,19 @@ function DialogProvider({ children }: { children: ReactNode }): JSX.Element {
             ) : (
               <p>{request.message}</p>
             )}
-            <footer>
-              <Button onClick={cancel}>Cancelar</Button>
-              <Button variant="primary" onClick={confirm}>Confirmar</Button>
-            </footer>
+            {request.kind === "choice" ? (
+              <footer>
+                <Button onClick={cancel}>Cancelar</Button>
+                {request.options.map((option) => (
+                  <Button key={option.value} variant={option.primary ? "primary" : undefined} onClick={() => { request.resolve(option.value); close(); }}>{option.label}</Button>
+                ))}
+              </footer>
+            ) : (
+              <footer>
+                <Button onClick={cancel}>Cancelar</Button>
+                <Button variant="primary" onClick={confirm}>Confirmar</Button>
+              </footer>
+            )}
           </section>
         </div>
       ) : null}

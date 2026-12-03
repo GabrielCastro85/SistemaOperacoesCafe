@@ -8,7 +8,7 @@ import { isWebSite } from "../../layouts/CompanySwitcher";
 import { Feedback } from "../../components/feedback/Feedback";
 import { PartnerQuickSearch } from "../../components/forms/PartnerQuickSearch";
 import { AdminBlock, FormGrid } from "../../components/layout/SectionPrimitives";
-import { requestDecision, requestTextInput } from "../../utils/dialogs";
+import { requestChoice, requestDecision, requestTextInput } from "../../utils/dialogs";
 import { useAutoScroll } from "../../hooks/useAutoScroll";
 import { formatOperationScope, IGNORED_IN_CHARGE_REASON } from "../../../shared/utils/operationLabels";
 import { fiscalDocumentCounterpartyNameFromSnapshot, fiscalDocumentIssuerNameFromSnapshot, fiscalDocumentRecipientNameFromSnapshot } from "../../../shared/utils/fiscalDocumentLabels";
@@ -945,12 +945,39 @@ export function ChargesPage({ data }: { data: BootstrapData }): JSX.Element {
       return;
     }
 
+    // Recebeu menos que o selecionado: a diferenca pode ser desconto (quita)
+    // ou continuar em aberto (pagamento parcial).
+    let discountCents = 0;
+    let discountReason = "";
+    if (amountCents < suggestedAmountCents) {
+      const difference = suggestedAmountCents - amountCents;
+      const choice = await requestChoice({
+        title: "Recebido menos que o valor",
+        message: `Os itens selecionados somam ${formatCurrencyFromCents(suggestedAmountCents)} e foi recebido ${formatCurrencyFromCents(amountCents)}. O que fazer com a diferença de ${formatCurrencyFromCents(difference)}?`,
+        options: [
+          { value: "OPEN", label: `Deixar ${formatCurrencyFromCents(difference)} em aberto` },
+          { value: "DISCOUNT", label: `Dar ${formatCurrencyFromCents(difference)} de desconto e quitar`, primary: true }
+        ]
+      });
+      if (!choice) return;
+      if (choice === "DISCOUNT") {
+        const reason = await requestTextInput({ title: "Desconto na baixa", label: "Motivo do desconto (aparece na cobrança)", initialValue: "Desconto concedido" });
+        if (!reason) return;
+        discountCents = difference;
+        discountReason = reason.trim();
+      }
+    }
+
     // Pagamentos precisam ser vinculados a uma cobranca emitida. Versoes
     // anteriores aceitavam pagamento no rascunho, cujo status ficava preso em
     // DRAFT e aparecia como parcial mesmo quando o saldo chegava a zero.
     let payableDetail = detail;
     if (["DRAFT", "PENDING_REVIEW"].includes(payableDetail.charge.status)) {
       payableDetail = await window.operationsCafe.issueClientCharge(payableDetail.charge.id);
+      setDetail(payableDetail);
+    }
+    if (discountCents > 0) {
+      payableDetail = await window.operationsCafe.addChargeAdjustment({ clientChargeId: payableDetail.charge.id, ledgerEntryId: null, adjustmentType: "DISCOUNT", effect: "REDUCE_RECEIVABLE", description: "Desconto na baixa", amountCents: discountCents, sortOrder: 25, reason: discountReason });
       setDetail(payableDetail);
     }
 
@@ -982,7 +1009,9 @@ export function ChargesPage({ data }: { data: BootstrapData }): JSX.Element {
     setDetail(updatedDetail);
     setSelectedPaymentOperationIds(new Set());
     setSelectedPaymentAdjustmentIds(new Set());
-    setMessage(`Pagamento de ${formatCurrencyFromCents(amountCents)} registrado. O recibo em PDF e imagem esta pronto.`);
+    setMessage(discountCents > 0
+      ? `Pagamento de ${formatCurrencyFromCents(amountCents)} registrado com desconto de ${formatCurrencyFromCents(discountCents)}. O recibo em PDF e imagem esta pronto.`
+      : `Pagamento de ${formatCurrencyFromCents(amountCents)} registrado. O recibo em PDF e imagem esta pronto.`);
 
     await load();
     scrollTo(detailRef);

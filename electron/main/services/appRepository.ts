@@ -3696,7 +3696,12 @@ export class AppRepository {
     const charge = this.getClientCharge(data.clientChargeId).charge;
     // Cobranca zerada ou negativa fica "PAID" sem ter recebido nada: ainda aceita ajustes.
     const editableZeroCharge = charge.status === "PAID" && charge.paidAmountCents === 0 && charge.finalAmountCents <= 0;
-    if (!["DRAFT", "PENDING_REVIEW", "ISSUED", "OVERDUE"].includes(charge.status) && !editableZeroCharge) throw new Error("Ajustes bloqueados para cobranca paga, parcial, cancelada ou substituida.");
+    // Baixa com desconto: cobranca que ja recebeu parte ainda aceita desconto,
+    // limitado ao saldo em aberto (ex.: R$ 7.500 com desconto, cliente pagou
+    // R$ 6.500; os R$ 1.000 viram desconto e a cobranca fica quitada).
+    const discountOnOpenBalance = data.adjustmentType === "DISCOUNT" && data.effect === "REDUCE_RECEIVABLE" && charge.status === "PARTIALLY_PAID";
+    if (!["DRAFT", "PENDING_REVIEW", "ISSUED", "OVERDUE"].includes(charge.status) && !editableZeroCharge && !discountOnOpenBalance) throw new Error("Ajustes bloqueados para cobranca paga, parcial, cancelada ou substituida.");
+    if (discountOnOpenBalance && data.amountCents > charge.openAmountCents) throw new Error("O desconto nao pode passar do saldo em aberto da cobranca.");
     if (data.adjustmentType === "MANUAL_ADJUSTMENT" && !data.reason?.trim()) throw new Error("Ajuste manual exige justificativa.");
     const id = randomUUID();
     const now = new Date().toISOString();

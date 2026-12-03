@@ -14,6 +14,14 @@ export type DialogRequest =
       title: string;
       message: string;
       resolve: (value: boolean) => void;
+    }
+  | {
+      id: string;
+      kind: "choice";
+      title: string;
+      message: string;
+      options: Array<{ value: string; label: string; primary?: boolean }>;
+      resolve: (value: string | null) => void;
     };
 
 type DialogListener = (request: DialogRequest) => void;
@@ -27,6 +35,13 @@ export function registerDialogListener(nextListener: DialogListener | null): voi
 export async function requestTextInput({ title, label, required = true, initialValue }: { title: string; label: string; required?: boolean; initialValue?: string }): Promise<string | null> {
   return new Promise((resolve) => {
     listener?.({ id: crypto.randomUUID(), kind: "text", title, label, required, initialValue, resolve });
+  });
+}
+
+// Escolha entre opcoes com nome (o "Cancelar" devolve null).
+export async function requestChoice({ title, message, options }: { title: string; message: string; options: Array<{ value: string; label: string; primary?: boolean }> }): Promise<string | null> {
+  return new Promise((resolve) => {
+    listener?.({ id: crypto.randomUUID(), kind: "choice", title, message, options, resolve });
   });
 }
 
