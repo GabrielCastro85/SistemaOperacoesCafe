@@ -227,8 +227,12 @@ function ensureSearchPicker(): void {
       const go = picker.querySelector<HTMLButtonElement>("button");
       const searching = bar.dataset.searching === "1";
       if (go) {
-        go.disabled = searching || originals.some((button) => button.disabled);
-        go.textContent = searching ? "Buscando…" : "Buscar notas";
+        const disabled = searching || originals.some((button) => button.disabled);
+        if (go.disabled !== disabled) go.disabled = disabled;
+        // So troca o texto se mudou: trocar sempre gera nova mutacao no
+        // MutationObserver (childList) e a pagina entrava em ciclo infinito.
+        const text = searching ? "Buscando…" : "Buscar notas";
+        if (go.textContent !== text) go.textContent = text;
       }
       return;
     }
