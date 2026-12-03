@@ -47,3 +47,13 @@ export function transferOverLimitMessage(items: Array<{ documentNumber: string; 
   const subject = items.length === 1 ? "da nota" : `de ${items.length} notas`;
   return `O valor informado supera o saldo disponível ${subject}. ${shown.join(". ")}.${rest} Diminua o valor dessas notas aqui ou tire-as do outro repasse.`;
 }
+
+// Notas que estao no repasse mas nao podem mais entrar: canceladas depois
+// (status CANCELED), excluidas (status null) ou que sairam do cliente.
+export function transferUnavailableMessage(items: Array<{ documentNumber: string; status: string | null }>): string {
+  const describe = (item: { documentNumber: string; status: string | null }) =>
+    `NF ${item.documentNumber} ${item.status === "CANCELED" ? "foi cancelada" : item.status === null ? "foi excluída" : "não pertence mais a este cliente/fornecedor"}`;
+  const shown = items.slice(0, 5).map(describe).join("; ");
+  const rest = items.length > 5 ? ` E mais ${items.length - 5} nota(s).` : "";
+  return `${items.length === 1 ? "Uma nota deste repasse não pode mais entrar nele" : `${items.length} notas deste repasse não podem mais entrar nele`}: ${shown}.${rest} Tire ${items.length === 1 ? "essa nota" : "essas notas"} do repasse (aviso em vermelho no topo da tela) e salve de novo.`;
+}

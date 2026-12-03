@@ -2,7 +2,7 @@ import { IGNORED_IN_CHARGE_REASON } from "../../../src/shared/utils/operationLab
 import { chargePeriodLabel } from "../../../src/shared/utils/chargeLabel.js";
 import { chargeIssuerLabelFromNames, isOwnBrandName, ownEntityShortLabel, thirdPartyShortName } from "../../../src/shared/utils/chargeIssuerLabel.js";
 import { companyGroupOf, PRINCIPAL_COMPANY_GROUP } from "../../../src/shared/utils/companyGroups.js";
-import { transferOverLimitMessage } from "../../../src/shared/utils/transferReconciliationUsage.js";
+import { transferOverLimitMessage, transferUnavailableMessage } from "../../../src/shared/utils/transferReconciliationUsage.js";
 import type Database from "better-sqlite3";
 import log from "electron-log/main.js";
 import { createHash, randomUUID } from "node:crypto";
@@ -4694,12 +4694,15 @@ export class AppRepository {
     if (!row) throw new Error("Conferencia de repasse nao encontrada.");
     const reconciliation = this.mapTransferReconciliation(row);
     this.assertOrganizationWritable(reconciliation.organizationId);
-    const invoices = (this.db.prepare("SELECT * FROM transfer_reconciliation_invoices WHERE reconciliation_id = ? ORDER BY issue_date_snapshot, CAST(document_number_snapshot AS INTEGER), document_number_snapshot").all(id) as DbRecord[])
+    const invoices = (this.db.prepare(`SELECT ri.*, f.status AS fiscal_status FROM transfer_reconciliation_invoices ri
+      LEFT JOIN fiscal_documents f ON f.id = ri.fiscal_document_id
+      WHERE ri.reconciliation_id = ? ORDER BY ri.issue_date_snapshot, CAST(ri.document_number_snapshot AS INTEGER), ri.document_number_snapshot`).all(id) as DbRecord[])
       .map((item): TransferReconciliationInvoice => ({
         id: String(item.id), reconciliationId: String(item.reconciliation_id), fiscalDocumentId: String(item.fiscal_document_id),
         documentNumber: String(item.document_number_snapshot), issueDate: String(item.issue_date_snapshot),
         issuerName: this.stringOrNull(item.issuer_name_snapshot), recipientName: this.stringOrNull(item.recipient_name_snapshot),
-        invoiceTotalCents: Number(item.invoice_total_cents_snapshot), sourceAmountCents: Number(item.source_amount_cents)
+        invoiceTotalCents: Number(item.invoice_total_cents_snapshot), sourceAmountCents: Number(item.source_amount_cents),
+        fiscalStatus: this.stringOrNull(item.fiscal_status)
       }));
     const payments = (this.db.prepare("SELECT * FROM transfer_reconciliation_payments WHERE reconciliation_id = ? ORDER BY sort_order, created_at").all(id) as DbRecord[])
       .map((item): TransferReconciliationPayment => ({
@@ -4761,6 +4764,13 @@ export class AppRepository {
         return available && selection.sourceAmountCents > available.availableCents ? [{ selection, available }] : [];
       });
       if (overLimit.length) throw new Error(transferOverLimitMessage(overLimit.map(({ selection, available }) => ({ documentNumber: available.documentNumber, sourceAmountCents: selection.sourceAmountCents, availableCents: available.availableCents, usedIn: available.usedIn ?? [] }))));
+      // Notas que nao podem mais entrar (ex.: canceladas depois de entrar no
+      // repasse): diz quais sao, em vez de so "Nota indisponivel".
+      const unavailable = input.invoices.filter((selection) => !availableInvoices.some((item) => item.fiscalDocumentId === selection.fiscalDocumentId));
+      if (unavailable.length) throw new Error(transferUnavailableMessage(unavailable.map((selection) => {
+        const row = this.db.prepare("SELECT document_number, status FROM fiscal_documents WHERE id = ?").get(selection.fiscalDocumentId) as { document_number: string; status: string } | undefined;
+        return { documentNumber: row?.document_number ?? "?", status: row ? row.status : null };
+      })));
       for (const selection of input.invoices) {
         const document = this.getFiscalDocument(selection.fiscalDocumentId).document;
         const available = availableInvoices.find((item) => item.fiscalDocumentId === selection.fiscalDocumentId);

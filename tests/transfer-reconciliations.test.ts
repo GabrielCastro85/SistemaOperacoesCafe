@@ -223,4 +223,43 @@ describe("transfer reconciliations", () => {
       expect(db.prepare("SELECT COUNT(*) AS count FROM accounts_payable").get()).toMatchObject({ count: 0 });
     } finally { db.close(); }
   });
+
+  it("says which note was canceled after entering the reconciliation and lets it be removed", async () => {
+    const userData = mkdtempSync(join(tmpdir(), "operacoes-transfer-"));
+    tempDirs.push(userData);
+    const dirs = resolveAppDirectories(userData);
+    ensureAppDirectories(dirs);
+    const db = initializeDatabase(dirs);
+    const repo = new AppRepository(db, dirs);
+    try {
+      const organizationId = "11111111-1111-4111-8111-111111111111";
+      const ownLegalEntityId = "33333333-3333-4333-8333-333333333331";
+      repo.saveInstallationProfile({ installationName: "Operacoes", appVariant: "multiempresa", defaultOrganizationId: organizationId, defaultLegalEntityId: ownLegalEntityId, allowOrganizationSwitch: true, allowLegalEntitySwitch: true, completedSetup: true });
+      const partner = await repo.createBusinessPartner({ organizationId, displayName: "Cliente Cancelada", notes: null, roles: ["CLIENT"], isActive: true });
+      const product = repo.listProducts({ organizationId })[0];
+      const makeNote = (number: string, cents: number) => {
+        const doc = repo.createFiscalDocument({ organizationId, ownLegalEntityId, responsiblePartnerId: partner.id, partnerLegalEntityId: null, accessKey: null, documentNumber: number, series: "1", issueDate: "2026-11-18", totalAmountCents: cents, hasPendingIssues: false, pendingNotes: null, notes: null });
+        const item = repo.addFiscalDocumentItem({ fiscalDocumentId: doc.document.id, productId: product.id, description: "Cafe", quantity: "1", unit: "SACK", unitPriceDecimal: (cents / 100).toFixed(2), totalAmountCents: cents, sacksQuantity: "1" });
+        repo.addOperation({ fiscalDocumentId: doc.document.id, fiscalDocumentItemId: item.id, ownLegalEntityId, responsiblePartnerId: partner.id, productId: product.id, operationType: "SALE", operationScope: "EXTERNAL", operationDate: "2026-11-18", quantitySacks: "1", manualRateValueCents: null, manualOverrideReason: null, notes: null });
+        repo.confirmFiscalDocument(doc.document.id);
+        return doc.document.id;
+      };
+      const kept = makeNote("930", 50_000_00);
+      const canceled = makeNote("931", 21_000_00);
+      const saved = repo.saveTransferReconciliation({ organizationId, clientPartnerId: partner.id, referenceDate: "2026-11-09", status: "COMPLETED", invoices: [{ fiscalDocumentId: kept, sourceAmountCents: 50_000_00 }, { fiscalDocumentId: canceled, sourceAmountCents: 21_000_00 }], payments: [{ beneficiaryName: "Joao", amountCents: 10_000_00 }] });
+      repo.cancelFiscalDocument(canceled, "Teste");
+
+      // Ao abrir, a nota vem marcada como cancelada (a tela avisa e deixa tirar).
+      const detail = repo.getTransferReconciliation(saved.reconciliation.id);
+      expect(detail.invoices.find((item) => item.fiscalDocumentId === canceled)?.fiscalStatus).toBe("CANCELED");
+      expect(detail.invoices.find((item) => item.fiscalDocumentId === kept)?.fiscalStatus).not.toBe("CANCELED");
+      // Salvar com ela diz qual e o motivo.
+      const payments = [{ beneficiaryName: "Joao", amountCents: 10_000_00 }, { beneficiaryName: "Maria", amountCents: 15_000_00 }];
+      expect(() => repo.saveTransferReconciliation({ id: saved.reconciliation.id, organizationId, clientPartnerId: partner.id, referenceDate: "2026-11-09", status: "COMPLETED", invoices: [{ fiscalDocumentId: kept, sourceAmountCents: 50_000_00 }, { fiscalDocumentId: canceled, sourceAmountCents: 21_000_00 }], payments }))
+        .toThrow(/NF 931 foi cancelada/);
+      // Tirando a nota, salva normalmente com o pagamento novo.
+      const fixed = repo.saveTransferReconciliation({ id: saved.reconciliation.id, organizationId, clientPartnerId: partner.id, referenceDate: "2026-11-09", status: "COMPLETED", invoices: [{ fiscalDocumentId: kept, sourceAmountCents: 50_000_00 }], payments });
+      expect(fixed.reconciliation).toMatchObject({ totalSourceCents: 50_000_00, totalPaymentsCents: 25_000_00, balanceCents: 25_000_00 });
+    } finally { db.close(); }
+  });
 });

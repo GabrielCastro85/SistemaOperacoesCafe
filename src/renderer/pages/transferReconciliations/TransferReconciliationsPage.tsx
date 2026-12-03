@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { BootstrapData, BusinessPartner, TransferReconciliation, TransferReconciliationAvailableInvoice, TransferReconciliationClientBalance } from "../../../shared/types/domain";
+import type { BootstrapData, BusinessPartner, TransferReconciliation, TransferReconciliationAvailableInvoice, TransferReconciliationClientBalance, TransferReconciliationInvoice } from "../../../shared/types/domain";
 import { formatCnpj, formatCurrencyFromCents, formatDateOnlyBr, parseCurrencyToCents } from "../../../shared/utils/format";
 import { transferOverLimitMessage, transferUsageLabel, transferUsageSummary } from "../../../shared/utils/transferReconciliationUsage";
 import { PageHeader } from "../../design-system";
@@ -18,6 +18,14 @@ export function paymentHasUserInput(payment: PaymentDraft): boolean {
     || payment.amount.trim()
     || payment.notes.trim()
   );
+}
+
+function searchText(value: string): string {
+  // 09/11, 09-11 e 09.11 valem igual (datas e valores aparecem de jeitos diferentes).
+  return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("pt-BR").replace(/(\d)[-./](?=\d)/g, "$1/");
+}
+function searchWords(value: string): string[] {
+  return searchText(value).split(/\s+/).filter(Boolean);
 }
 
 export function TransferReconciliationsPage({ data }: { data: BootstrapData }): JSX.Element {
@@ -49,7 +57,11 @@ export function TransferReconciliationsPage({ data }: { data: BootstrapData }): 
   // Enquanto a primeira busca nao volta, a lista mostra "Carregando" (antes
   // aparecia "Nenhuma conferencia registrada" por alguns segundos).
   const [historyLoaded, setHistoryLoaded] = useState(false);
+  // Busca na lista de conferencias (nome, titulo, data, valores, situacao).
+  const [historySearch, setHistorySearch] = useState("");
   const [selected, setSelected] = useState<Record<string, string>>({});
+  // Notas gravadas no repasse ao abrir (para achar as que foram canceladas depois).
+  const [savedInvoices, setSavedInvoices] = useState<TransferReconciliationInvoice[]>([]);
   const [payments, setPayments] = useState<PaymentDraft[]>([emptyPayment()]);
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -141,10 +153,35 @@ export function TransferReconciliationsPage({ data }: { data: BootstrapData }): 
     }
     return next;
   });
+  const filteredHistory = useMemo(() => {
+    const words = searchWords(historySearch);
+    if (!words.length) return history;
+    return history.filter((row) => {
+      const haystack = searchText([
+        row.clientName, row.title, row.counterpartyRole === "SUPPLIER" ? "fornecedor" : "cliente",
+        row.sourceMode === "MANUAL" ? "valor manual" : "notas fiscais",
+        row.status === "DRAFT" ? "rascunho" : row.status === "COMPLETED" ? "concluida" : "cancelada",
+        row.referenceDate, formatDateOnlyBr(row.referenceDate),
+        formatCurrencyFromCents(row.totalSourceCents), formatCurrencyFromCents(row.totalPaymentsCents), formatCurrencyFromCents(row.balanceCents)
+      ].join(" "));
+      return words.every((word) => haystack.includes(word));
+    });
+  }, [history, historySearch]);
   const selectedInvoices = useMemo(() => invoices.filter((invoice) => invoice.fiscalDocumentId in selected), [invoices, selected]);
+  // Notas que estao no repasse mas nao podem mais entrar (canceladas ou
+  // excluidas depois). Elas nao aparecem na lista de notas, entao sem este aviso
+  // nao havia como tira-las e o repasse nao salvava ("Nota indisponivel").
+  const blockedInvoices = useMemo(() => sourceMode !== "INVOICES" || loadingInvoices ? [] : savedInvoices.filter((invoice) => invoice.fiscalDocumentId in selected
+    && (invoice.fiscalStatus === "CANCELED" || invoice.fiscalStatus === null || (invoices.length > 0 && !invoices.some((item) => item.fiscalDocumentId === invoice.fiscalDocumentId)))),
+  [invoices, loadingInvoices, savedInvoices, selected, sourceMode]);
+  const removeFromSelection = (ids: string[]): void => setSelected((current) => {
+    const next = { ...current };
+    for (const fiscalDocumentId of ids) delete next[fiscalDocumentId];
+    return next;
+  });
 
   function startNew(): void {
-    setId(undefined); setCounterpartyRole("CLIENT"); setSourceMode("INVOICES"); setManualSourceAmount(""); setClientId(""); setReferenceDate(today()); setTitle(""); setNotes(""); setSelected({}); setPayments([emptyPayment()]); setInvoiceSearch(""); setInvoiceLimit(10); setMessage(null); setEditorStep("INVOICES"); setEditing(true);
+    setId(undefined); setSavedInvoices([]); setCounterpartyRole("CLIENT"); setSourceMode("INVOICES"); setManualSourceAmount(""); setClientId(""); setReferenceDate(today()); setTitle(""); setNotes(""); setSelected({}); setPayments([emptyPayment()]); setInvoiceSearch(""); setInvoiceLimit(10); setMessage(null); setEditorStep("INVOICES"); setEditing(true);
   }
 
   async function open(row: TransferReconciliation): Promise<void> {
@@ -153,6 +190,7 @@ export function TransferReconciliationsPage({ data }: { data: BootstrapData }): 
       const detail = await window.operationsCafe.getTransferReconciliation(row.id);
       setId(row.id); setCounterpartyRole(row.counterpartyRole); setSourceMode(row.sourceMode); setManualSourceAmount(row.manualSourceCents == null ? "" : (row.manualSourceCents / 100).toFixed(2).replace(".", ",")); setClientId(row.clientPartnerId); setReferenceDate(row.referenceDate); setTitle(row.title ?? ""); setNotes(row.notes ?? "");
       setSelected(Object.fromEntries(detail.invoices.map((item) => [item.fiscalDocumentId, (item.sourceAmountCents / 100).toFixed(2).replace(".", ",")])));
+      setSavedInvoices(detail.invoices);
       setPayments(detail.payments.length ? detail.payments.map((item) => ({ id: item.id, beneficiaryName: item.beneficiaryName, beneficiaryDocument: item.beneficiaryDocument ?? "", description: item.description ?? "", paymentDate: item.paymentDate ?? "", amount: (item.amountCents / 100).toFixed(2).replace(".", ","), notes: item.notes ?? "" })) : [emptyPayment()]);
       setEditorStep("PAYMENTS"); setEditing(true);
     } finally { setBusy(false); }
@@ -227,6 +265,17 @@ export function TransferReconciliationsPage({ data }: { data: BootstrapData }): 
   if (editing) return <main className="content-section transfer-page">
     <PageHeader eyebrow="Recebimentos" title={id ? "Editar conferência de repasse" : "Nova conferência de repasse"} description="Ferramenta de conferência. Este lançamento não altera cobranças, contas a receber ou o financeiro." actions={<button onClick={() => setEditing(false)}>Voltar</button>} />
     {message && <div className="transfer-message">{message}</div>}
+    {blockedInvoices.length > 0 && <div className="transfer-blocked-invoices" role="alert">
+      <div className="transfer-blocked-head">
+        <div><strong>{blockedInvoices.length === 1 ? "Uma nota deste repasse não pode mais entrar nele" : `${blockedInvoices.length} notas deste repasse não podem mais entrar nele`}</strong><small>Enquanto {blockedInvoices.length === 1 ? "ela estiver" : "elas estiverem"} no repasse, ele não salva. Ao tirar, o valor das notas diminui.</small></div>
+        {blockedInvoices.length > 1 && <button className="danger-action" onClick={() => removeFromSelection(blockedInvoices.map((invoice) => invoice.fiscalDocumentId))}>Tirar todas do repasse</button>}
+      </div>
+      {blockedInvoices.map((invoice) => <article key={invoice.fiscalDocumentId}>
+        <div><strong>NF {invoice.documentNumber} <span className="transfer-blocked-tag">{invoice.fiscalStatus === "CANCELED" ? "Cancelada" : invoice.fiscalStatus === null ? "Excluída" : "Indisponível"}</span></strong><small>{formatDateOnlyBr(invoice.issueDate)} · {invoice.issuerName ?? "—"} → {invoice.recipientName ?? "—"}</small></div>
+        <strong>{formatCurrencyFromCents(parseCurrencyToCents(selected[invoice.fiscalDocumentId] || "0"))}</strong>
+        <button className="danger-action" onClick={() => removeFromSelection([invoice.fiscalDocumentId])}>Tirar do repasse</button>
+      </article>)}
+    </div>}
     <div className="transfer-steps" aria-label="Etapas da conferência">
       <button className={editorStep === "INVOICES" ? "active" : "complete"} onClick={() => setEditorStep("INVOICES")}><span>1</span> {sourceMode === "MANUAL" ? "Informar valor" : "Selecionar notas"}</button>
       <button className={editorStep === "PAYMENTS" ? "active" : ""} disabled={editorStep === "INVOICES"} onClick={() => setEditorStep("PAYMENTS")}><span>2</span> Informar pagamentos</button>
@@ -295,7 +344,11 @@ export function TransferReconciliationsPage({ data }: { data: BootstrapData }): 
     {message && <div className="transfer-message">{message}</div>}
     <div className="settings-tabs"><button className={tab === "LIST" ? "active" : ""} onClick={() => setTab("LIST")}>Conferências</button><button className={tab === "BALANCES" ? "active" : ""} onClick={() => setTab("BALANCES")}>Saldos por cliente</button></div>
     {tab === "LIST" ? <div className="transfer-history">
-      {!historyLoaded ? <div className="transfer-inline-loading">Carregando conferências…</div> : history.length === 0 ? <p>Nenhuma conferência registrada.</p> : history.map((row) => <article key={row.id}>
+      {historyLoaded && history.length > 0 && <div className="transfer-history-search">
+        <input type="search" value={historySearch} onChange={(event) => setHistorySearch(event.target.value)} placeholder="Buscar conferência por nome, título, data (ex.: 09/11) ou valor" aria-label="Buscar conferência" />
+        <span>{historySearch.trim() ? `${filteredHistory.length} de ${history.length} conferência(s)` : `${history.length} conferência(s)`}</span>
+      </div>}
+      {!historyLoaded ? <div className="transfer-inline-loading">Carregando conferências…</div> : history.length === 0 ? <p>Nenhuma conferência registrada.</p> : filteredHistory.length === 0 ? <p className="muted">Nenhuma conferência encontrada para "{historySearch.trim()}".</p> : filteredHistory.map((row) => <article key={row.id}>
         <div><strong>{row.clientName}</strong><small>{row.counterpartyRole === "SUPPLIER" ? "Fornecedor" : "Cliente"} · {row.sourceMode === "MANUAL" ? "Valor manual" : "Notas fiscais"} · {row.title || `Conferência de ${formatDateOnlyBr(row.referenceDate)}`}</small></div>
         <span>{row.status === "DRAFT" ? "Rascunho" : row.status === "COMPLETED" ? "Concluída" : "Cancelada"}</span>
         <span>{row.sourceMode === "MANUAL" ? "Valor inicial" : "Notas"}: <b>{formatCurrencyFromCents(row.totalSourceCents)}</b></span><span>Pagamentos: <b>{formatCurrencyFromCents(row.totalPaymentsCents)}</b></span>

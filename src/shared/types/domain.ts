@@ -1950,6 +1950,9 @@ export interface TransferReconciliationInvoice {
   recipientName: string | null;
   invoiceTotalCents: number;
   sourceAmountCents: number;
+  // Situacao atual da nota: CANCELED quando foi cancelada depois de entrar no
+  // repasse (a tela avisa e deixa tirar); null quando a nota nao existe mais.
+  fiscalStatus?: string | null;
 }
 
 export interface TransferReconciliationPayment {
