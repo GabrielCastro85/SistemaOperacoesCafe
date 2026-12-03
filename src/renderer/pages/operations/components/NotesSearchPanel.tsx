@@ -8,7 +8,7 @@ type VulpeSource = { source: "VILLA_MG" | "VILLA_ES" | "VILLA_SP" | "GRAO_MG" | 
 
 // Busca de notas no coletor: monitor do coletor, periodo, fontes e resultado da ultima varredura.
 // Estado e acoes continuam na pagina; aqui so se desenha.
-export function NotesSearchPanel({ available, vulpeDevSources, vulpePeriodStart, vulpePeriodEnd, setVulpePeriodStart, setVulpePeriodEnd, vulpeScan, setVulpeScan, vulpeDirection, setVulpeDirection, collectorStatuses, setCollectorStatuses, collectorMonitorError, setCollectorMonitorError, collectorCommandBusy, onCollectorCommand, setMessage, onPrepareSource }: {
+export function NotesSearchPanel({ available, vulpeDevSources, vulpePeriodStart, vulpePeriodEnd, setVulpePeriodStart, setVulpePeriodEnd, vulpeScan, setVulpeScan, vulpeDirection, setVulpeDirection, vulpeSearching, collectorStatuses, setCollectorStatuses, collectorMonitorError, setCollectorMonitorError, collectorCommandBusy, onCollectorCommand, setMessage, onPrepareSource }: {
   available: boolean;
   vulpeDevSources: VulpeSource[];
   vulpePeriodStart: string;
@@ -19,6 +19,7 @@ export function NotesSearchPanel({ available, vulpeDevSources, vulpePeriodStart,
   setVulpeScan: React.Dispatch<React.SetStateAction<VulpeDevScanResult | null>>;
   vulpeDirection: "OUTBOUND" | "INBOUND";
   setVulpeDirection: (direction: "OUTBOUND" | "INBOUND") => void;
+  vulpeSearching: string | null;
   collectorStatuses: CollectorMonitorStatus[];
   setCollectorStatuses: React.Dispatch<React.SetStateAction<CollectorMonitorStatus[]>>;
   collectorMonitorError: string | null;
@@ -83,19 +84,22 @@ export function NotesSearchPanel({ available, vulpeDevSources, vulpePeriodStart,
             </FormGrid>
             <div className="vulpe-direction" role="radiogroup" aria-label="Tipo de nota da busca">
               {([["OUTBOUND", "Notas emitidas", "Saidas: notas que a empresa emitiu"], ["INBOUND", "Notas de entrada", "Entradas: notas que a empresa recebeu de fornecedores"]] as const).map(([value, label, hint]) => (
-                <button key={value} type="button" role="radio" aria-checked={vulpeDirection === value} className={vulpeDirection === value ? "active" : undefined} title={hint}
+                <button key={value} type="button" role="radio" aria-checked={vulpeDirection === value} className={vulpeDirection === value ? "active" : undefined} title={hint} disabled={Boolean(vulpeSearching)}
                   onClick={() => { if (vulpeDirection !== value) { setVulpeDirection(value); setVulpeScan(null); } }}>
-                  {label}
+                  {vulpeDirection === value ? <span aria-hidden="true">✓ </span> : null}{label}
                 </button>
               ))}
             </div>
-            <div className="toolbar vulpe-search-actions">
+            <div className="toolbar vulpe-search-actions" data-searching={vulpeSearching ? "1" : undefined}>
               {[...vulpeDevSources].sort((left, right) => Number(right.source === "ALL") - Number(left.source === "ALL")).map((source) => (
-                <button key={source.source} className={source.source === "ALL" ? "vulpe-search-all" : undefined} type="button" disabled={!source.available} onClick={() => void onPrepareSource(source.source)}>
+                <button key={source.source} className={source.source === "ALL" ? "vulpe-search-all" : undefined} type="button" disabled={!source.available || Boolean(vulpeSearching)} onClick={() => void onPrepareSource(source.source)}>
                   {source.source === "ALL" ? "Buscar em" : "Notas da"} {source.label}
                 </button>
               ))}
             </div>
+            {vulpeSearching ? (
+              <p className="vulpe-searching" role="status"><span className="vulpe-spinner" aria-hidden="true" />Buscando {vulpeDirection === "INBOUND" ? "notas de entrada" : "notas emitidas"} de {vulpeSearching} no coletor… pode levar alguns segundos.</p>
+            ) : null}
             {vulpeScan ? (
               <span>
                 {vulpeScan.label} ({vulpeDirection === "INBOUND" ? "notas de entrada" : "notas emitidas"}): {vulpeScan.authorized} NF-e autorizada(s), {vulpeScan.alreadyImported} ja cadastrada(s), {vulpeScan.ignoredByUser} marcada(s) para nao cadastrar, {vulpeScan.canceledInvoicesHidden} cancelada(s) ocultada(s) e {vulpeScan.pendingReview} arquivo(s) aguardando revisao. Cancelamentos encontrados: {vulpeScan.cancellationEvents} ({vulpeScan.cancellationsAlreadyApplied} ja aplicado(s)).

@@ -225,7 +225,11 @@ function ensureSearchPicker(): void {
     const labels = originals.map((button) => (button.textContent ?? "").replace(/\s+/g, " ").trim());
     if (picker && picker.dataset.labels === labels.join("|")) {
       const go = picker.querySelector<HTMLButtonElement>("button");
-      if (go) go.disabled = originals.some((button) => button.disabled);
+      const searching = bar.dataset.searching === "1";
+      if (go) {
+        go.disabled = searching || originals.some((button) => button.disabled);
+        go.textContent = searching ? "Buscando…" : "Buscar notas";
+      }
       return;
     }
     picker?.remove();
