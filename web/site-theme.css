@@ -1489,7 +1489,8 @@ html.site .table-row.invoice-grid > [data-label="Nota"] > small {
   position: fixed;
   left: 50%;
   bottom: 44px;
-  z-index: 999;
+  /* Acima do topo (10), abaixo da tela de bloqueio (20) e das janelas (50+). */
+  z-index: 15;
   display: grid;
   gap: 10px;
   width: min(620px, calc(100vw - 32px));
