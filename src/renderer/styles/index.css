@@ -7598,19 +7598,27 @@ html.site .content-section .cards.cards--six,
   background: var(--site-surface, transparent);
 }
 .discount-panel :is(h2, h3, p, dl) { margin-block: 0; }
+/* Titulos dos blocos na mesma fonte das secoes do resto do site (Karla), nao na serifada dos titulos de pagina. */
+.discount-panel :is(h2, h3, legend) { font-family: var(--font-body); font-weight: 700; letter-spacing: 0; color: var(--site-ink, inherit); }
+.discount-panel h2 { font-size: 1.05rem; }
+.discount-panel :is(h3, legend) { font-size: .95rem; }
+.discount-panel :is(input, select, textarea, button, small) { font-family: var(--font-body); }
 .discount-preview-panel { scroll-margin-top: 7rem; }
 .discount-panel fieldset { display: grid; gap: .7rem; min-width: 0; border: 0; padding: 0; margin: 0; }
 .discount-panel legend { font-weight: 650; margin: 0 0 .65rem; padding: 0; }
 .discount-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: .65rem; align-items: end; }
 .discount-fields label, .discount-panel form label:has(textarea) { display: grid; gap: .3rem; min-width: 0; }
 .discount-panel :is(input, select, textarea):not([type="checkbox"]) { width: 100%; min-width: 0; }
-.discount-panel input[type="checkbox"] { width: auto; min-width: 0; margin-inline-end: .35rem; }
+/* Caixa de selecao ao lado do texto, centrada na primeira linha (o texto
+   pode quebrar em notas com nomes longos). */
+.discount-panel label:has(> input[type="checkbox"]) { display: flex; align-items: flex-start; gap: .6rem; line-height: 1.4; cursor: pointer; }
+.discount-panel label:has(> input[type="checkbox"]) > input[type="checkbox"] { flex: none; margin: calc((1.4em - 17px) / 2) 0 0; }
 .discount-list { padding: 0; margin: 0; list-style: none; display: grid; gap: .55rem; }
 .discount-list li { display: grid; grid-template-columns: minmax(7rem, auto) minmax(0, 1fr) auto minmax(8rem, auto); gap: .75rem; align-items: start; padding-block: .55rem; border-block-start: 1px solid currentColor; border-color: color-mix(in srgb, currentColor 18%, transparent); }
 .discount-list small, .discount-fields small { display: block; overflow-wrap: anywhere; }
 .discount-note-list { max-height: 17rem; overflow: auto; }
 .discount-note { padding: .5rem .25rem; overflow-wrap: anywhere; }
-.discount-reasons { display: flex; flex-wrap: wrap; gap: .55rem 1rem; }
+.discount-reasons { display: flex; flex-wrap: wrap; gap: .7rem 1.6rem; }
 .discount-error { padding: .7rem; border: 1px solid currentColor; border-radius: .35rem; }
 .discount-preview { min-height: 65vh; width: 100%; border: 0; }
 @media (max-width: 650px) {
@@ -7622,6 +7630,7 @@ html.site .content-section .cards.cards--six,
 .discount-totals { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); gap: .6rem; margin: 0; }
 .discount-totals div { padding: .7rem; border: 1px solid color-mix(in srgb, currentColor 18%, transparent); border-radius: .35rem; }
 .discount-totals dd { margin: .25rem 0 0; font-weight: 650; }
-.discount-note small { display: block; margin-inline-start: 1.3rem; }
+.discount-note small { display: block; margin: .15rem 0 0 calc(17px + .6rem); }
+.discount-note .discount-fields { margin-top: .6rem; }
 .discount-note + .discount-note { border-block-start: 1px solid var(--site-line, color-mix(in srgb, currentColor 18%, transparent)); }
 .discount-upload { display: grid; gap: .3rem; font-weight: 600; }
