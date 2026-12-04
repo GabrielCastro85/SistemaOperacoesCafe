@@ -1261,11 +1261,14 @@ html.site .site-ticker__change--flat { color: var(--site-flat-on-dark); }
   to { transform: translateX(-50%); }
 }
 
-/* Quem prefere menos movimento: faixa parada, arrastavel para o lado. */
+/* A faixa anda sempre, mesmo com "Efeitos de animacao" desligado no Windows
+   (pedido do Gabriel); para ao passar o mouse e pode ser ocultada no botao.
+   Excecao as regras gerais que zeram as animacoes nesse modo. */
 @media (prefers-reduced-motion: reduce) {
-  html.site .site-ticker { overflow-x: auto; -webkit-mask-image: none; mask-image: none; }
-  html.site .site-ticker__track { animation: none; }
-  html.site .site-ticker__group[aria-hidden="true"] { display: none; }
+  html.site .site-ticker .site-ticker__track {
+    animation-duration: var(--site-ticker-duration, 45s) !important;
+    animation-iteration-count: infinite !important;
+  }
 }
 
 @media (max-width: 960px) {
