@@ -379,11 +379,11 @@ export function ConfirmationsPage({ data }: { data: BootstrapData }): JSX.Elemen
       loadBankFieldsFromDetail(refreshed);
       setPreviewBase64(null);
       setView("detail");
-      setMessage("Confirmacao manual criada.");
+      setMessage("Fechamento manual criado.");
       await load();
       scrollTo(detailRef);
     } catch (errorValue) {
-      setMessage(`Erro: ${errorValue instanceof Error ? errorValue.message : "falha ao criar confirmacao."}`);
+      setMessage(`Erro: ${errorValue instanceof Error ? errorValue.message : "falha ao criar fechamento."}`);
     }
   }
 
@@ -462,7 +462,7 @@ export function ConfirmationsPage({ data }: { data: BootstrapData }): JSX.Elemen
     const fiscalDocumentIds = selectedRows.map((row) => row.document.id);
     if (fiscalDocumentIds.length === 0) return;
     if (fiscalDocumentIds.length > MAX_NOTES_PER_CONFIRMATION) {
-      setMessage(`Erro: cada confirmação aceita no máximo ${MAX_NOTES_PER_CONFIRMATION} notas fiscais.`);
+      setMessage(`Erro: cada fechamento aceita no máximo ${MAX_NOTES_PER_CONFIRMATION} notas fiscais.`);
       return;
     }
     const dealDirection = sourceDealDirection === "AUTO" ? inferredSourceDealDirection : sourceDealDirection;
@@ -472,7 +472,7 @@ export function ConfirmationsPage({ data }: { data: BootstrapData }): JSX.Elemen
     }
     const selectedBuyerIds = [...new Set(selectedRows.map((row) => row.document.responsiblePartnerId))];
     if (sourceSearchMode === "corretor" && selectedBuyerIds.length > 1) {
-      setMessage("Erro: selecione notas do mesmo cliente para gerar uma confirmacao.");
+      setMessage("Erro: selecione notas do mesmo cliente para gerar um fechamento.");
       return;
     }
     const selectedBuyerId = selectedBuyerIds[0] ?? buyerId;
@@ -487,7 +487,7 @@ export function ConfirmationsPage({ data }: { data: BootstrapData }): JSX.Elemen
       return;
     }
     if (sourceSearchMode !== "empresa" && nfCompanyEntityIds.length > 1) {
-      setMessage("Erro: selecione notas da mesma empresa da NF para gerar uma unica confirmacao.");
+      setMessage("Erro: selecione notas da mesma empresa da NF para gerar um unico fechamento.");
       return;
     }
     const nfCompanyTarget = partnerTargetFromLegalEntityId(nfCompanyEntityIds[0]);
@@ -585,11 +585,11 @@ export function ConfirmationsPage({ data }: { data: BootstrapData }): JSX.Elemen
       }
       setDetail(updated);
       await refreshPreview(updated);
-      setMessage("Confirmacao emitida e salva na pasta escolhida.");
+      setMessage("Fechamento emitido e salvo na pasta escolhida.");
       await load();
       scrollTo(detailRef);
     } catch (errorValue) {
-      setMessage(`Erro: ${errorValue instanceof Error ? errorValue.message : "falha ao emitir a confirmacao."}`);
+      setMessage(`Erro: ${errorValue instanceof Error ? errorValue.message : "falha ao emitir o fechamento."}`);
     }
   }
 
@@ -607,14 +607,14 @@ export function ConfirmationsPage({ data }: { data: BootstrapData }): JSX.Elemen
     if (!detail) return;
     try {
       await saveCurrentDraftFields();
-      setMessage("Dados manuais da confirmacao atualizados.");
+      setMessage("Dados manuais do fechamento atualizados.");
     } catch (errorValue) {
       setMessage(`Erro: ${errorValue instanceof Error ? errorValue.message : "falha ao salvar dados do documento."}`);
     }
   }
 
   async function saveCurrentDraftFields(): Promise<DealConfirmationDetail> {
-    if (!detail) throw new Error("Confirmacao nao carregada.");
+    if (!detail) throw new Error("Fechamento nao carregado.");
     const updated = await window.operationsCafe.updateDealConfirmationDraft(detail.confirmation.id, currentDraftFields());
     setDetail(updated);
     loadBankFieldsFromDetail(updated);
@@ -734,35 +734,35 @@ export function ConfirmationsPage({ data }: { data: BootstrapData }): JSX.Elemen
 
   async function cancelDeal(): Promise<void> {
     if (!detail) return;
-    const reason = await requestTextInput({ title: "Cancelar confirmação", label: "Motivo formal do cancelamento" }) ?? "";
+    const reason = await requestTextInput({ title: "Cancelar fechamento", label: "Motivo formal do cancelamento" }) ?? "";
     if (!reason) return;
     try {
       setDetail(await window.operationsCafe.cancelDealConfirmation(detail.confirmation.id, reason));
       await load();
     } catch (errorValue) {
-      setMessage(`Erro: ${errorValue instanceof Error ? errorValue.message : "falha ao cancelar confirmacao."}`);
+      setMessage(`Erro: ${errorValue instanceof Error ? errorValue.message : "falha ao cancelar fechamento."}`);
     }
   }
 
   async function replaceDeal(): Promise<void> {
     if (!detail) return;
-    const reason = await requestTextInput({ title: "Substituir confirmação", label: "Motivo formal da substituição" }) ?? "";
+    const reason = await requestTextInput({ title: "Substituir fechamento", label: "Motivo formal da substituição" }) ?? "";
     if (!reason) return;
     try {
       setDetail(await window.operationsCafe.replaceDealConfirmation(detail.confirmation.id, reason));
       await load();
     } catch (errorValue) {
-      setMessage(`Erro: ${errorValue instanceof Error ? errorValue.message : "falha ao substituir confirmacao."}`);
+      setMessage(`Erro: ${errorValue instanceof Error ? errorValue.message : "falha ao substituir fechamento."}`);
     }
   }
 
   async function deleteDeal(id = detail?.confirmation.id): Promise<void> {
     if (!id) return;
     const target = confirmations.find((item) => item.id === id) ?? detail?.confirmation;
-    const label = target?.confirmationNumber ?? target?.temporaryReference ?? "esta confirmacao";
+    const label = target?.confirmationNumber ?? target?.temporaryReference ?? "este fechamento";
     const confirmed = await requestDecision({
-      title: "Excluir confirmação definitivamente",
-      message: `Deseja excluir ${label}? Documentos, participantes, itens, clausulas, assinantes e historico desta confirmacao tambem serao removidos.`
+      title: "Excluir fechamento definitivamente",
+      message: `Deseja excluir ${label}? Documentos, participantes, itens, clausulas, assinantes e historico deste fechamento tambem serao removidos.`
     });
     if (!confirmed) return;
     try {
@@ -772,10 +772,10 @@ export function ConfirmationsPage({ data }: { data: BootstrapData }): JSX.Elemen
         setPreviewBase64(null);
         setView("list");
       }
-      setMessage("Confirmacao excluida definitivamente.");
+      setMessage("Fechamento excluido definitivamente.");
       await load();
     } catch (errorValue) {
-      setMessage(`Erro: ${errorValue instanceof Error ? errorValue.message : "falha ao excluir confirmacao."}`);
+      setMessage(`Erro: ${errorValue instanceof Error ? errorValue.message : "falha ao excluir fechamento."}`);
     }
   }
 
@@ -822,8 +822,8 @@ export function ConfirmationsPage({ data }: { data: BootstrapData }): JSX.Elemen
     <section className="content-section settings">
       <PageHeader
         eyebrow="Comercial"
-        title="Confirmações de negócio"
-        description="Crie confirmações, controle documentos, assinaturas externas, cláusulas e relatórios comerciais."
+        title="Fechamentos"
+        description="Crie fechamentos, controle documentos, assinaturas externas, cláusulas e relatórios comerciais."
       />
       {tab === "Confirmacoes" && view !== "list" && (
         <Stepper
@@ -836,11 +836,11 @@ export function ConfirmationsPage({ data }: { data: BootstrapData }): JSX.Elemen
           ]}
         />
       )}
-      <div className="settings-tabs">{["Confirmacoes", "Contratos recebidos", "Clausulas"].map((item) => <button key={item} className={tab === item ? "active" : ""} onClick={() => setTab(item)}>{item}</button>)}</div>
+      <div className="settings-tabs">{["Confirmacoes", "Contratos recebidos", "Clausulas"].map((item) => <button key={item} className={tab === item ? "active" : ""} onClick={() => setTab(item)}>{item === "Confirmacoes" ? "Fechamentos" : item}</button>)}</div>
       {tab === "Contratos recebidos" && <ReceivedContractsPanel data={data} />}
       {tab === "Confirmacoes" && view !== "detail" && (
         <div className="cards cards--six">{/* 6 resumos: 3 por linha evita a linha com um card sobrando */}
-          <article><span>Confirmacoes</span><strong>{summary?.confirmations ?? 0}</strong></article>
+          <article><span>Fechamentos</span><strong>{summary?.confirmations ?? 0}</strong></article>
           <article><span>Sacas confirmadas</span><strong>{formatSacks(summary?.totalSacksDecimal)}</strong></article>
           <article><span>Valor comercial</span><strong>{formatCurrencyFromCents(summary?.totalCommercialAmountCents ?? 0)}</strong></article>
           <article><span>Aguardando assinatura</span><strong>{summary?.waitingSignature ?? 0}</strong></article>
@@ -851,7 +851,7 @@ export function ConfirmationsPage({ data }: { data: BootstrapData }): JSX.Elemen
       {tab === "Confirmacoes" && view === "list" && (
         <>
           <div className="page-title-row">
-            <p className="muted">Confirmações já criadas. Use os filtros para consultar por empresa ou período.</p>
+            <p className="muted">Fechamentos já criados. Use os filtros para consultar por empresa ou período.</p>
             <div className="actions">
               <button className="primary" onClick={() => { setCreationMode("notes"); setView("new"); }}>+ Criar com notas fiscais</button>
               <button onClick={() => { setCreationMode("manual"); setView("new"); }}>+ Criar sem nota fiscal</button>
@@ -895,7 +895,7 @@ export function ConfirmationsPage({ data }: { data: BootstrapData }): JSX.Elemen
               const canDelete = item.status === "DRAFT" && !item.confirmationNumber;
               const partyLabel = item.counterpartyRole === "SELLER" ? "Vendedor" : item.counterpartyRole === "BUYER" ? "Comprador" : "Comprador / vendedor";
               return <div key={item.id} className="table-row confirmation-grid">
-                <span data-label="Confirmação">{confirmationDisplayNumber(item)}</span>
+                <span data-label="Fechamento">{confirmationDisplayNumber(item)}</span>
                 <span data-label={partyLabel} title={partyLabel}>{item.counterpartyName ?? "Contraparte não identificada"}</span>
                 <span data-label="Data">{formatDateBr(item.confirmationDate)}</span>
                 <span data-label="Sacas">{formatSacks(item.totalQuantitySacksDecimal)}</span>
@@ -905,11 +905,11 @@ export function ConfirmationsPage({ data }: { data: BootstrapData }): JSX.Elemen
                 <span className="actions"><button onClick={() => void openConfirmation(item.id)}>Abrir</button>{canDelete ? <button className="danger-action" onClick={() => void deleteDeal(item.id)}>Excluir</button> : null}</span>
               </div>;
             })}
-            {!confirmationsLoaded ? <p className="muted" role="status">Carregando confirmações…</p> : visibleConfirmations.length === 0 ? <EmptyState title="Nenhum fechamento encontrado" description="Ajuste os filtros de empresa ou período para consultar outros fechamentos." /> : null}
+            {!confirmationsLoaded ? <p className="muted" role="status">Carregando fechamentos…</p> : visibleConfirmations.length === 0 ? <EmptyState title="Nenhum fechamento encontrado" description="Ajuste os filtros de empresa ou período para consultar outros fechamentos." /> : null}
           </div>
           {hiddenConfirmations > 0 ? (
             <div className="toolbar list-show-more">
-              <span className="muted">Mostrando {shownConfirmations.length} de {visibleConfirmations.length} confirmações.</span>
+              <span className="muted">Mostrando {shownConfirmations.length} de {visibleConfirmations.length} fechamentos.</span>
               <button type="button" onClick={() => setListLimit((current) => current + CONFIRMATIONS_PAGE_SIZE)}>Mostrar mais ({Math.min(CONFIRMATIONS_PAGE_SIZE, hiddenConfirmations)})</button>
               <button type="button" onClick={() => setListLimit(visibleConfirmations.length)}>Mostrar todas</button>
             </div>
@@ -1022,7 +1022,7 @@ export function ConfirmationsPage({ data }: { data: BootstrapData }): JSX.Elemen
                               setSelectedDocumentIds((current) => {
                                 const currentCount = Object.values(current).filter(Boolean).length;
                                 if (checked && currentCount >= MAX_NOTES_PER_CONFIRMATION) {
-                                  setMessage(`Limite atingido: selecione no máximo ${MAX_NOTES_PER_CONFIRMATION} notas por confirmação.`);
+                                  setMessage(`Limite atingido: selecione no máximo ${MAX_NOTES_PER_CONFIRMATION} notas por fechamento.`);
                                   return current;
                                 }
                                 return { ...current, [row.document.id]: checked };
@@ -1066,7 +1066,7 @@ export function ConfirmationsPage({ data }: { data: BootstrapData }): JSX.Elemen
                   fontWeight: 600
                 }}
               >
-                Atenção: cada confirmação aceita no máximo {MAX_NOTES_PER_CONFIRMATION} notas fiscais.
+                Atenção: cada fechamento aceita no máximo {MAX_NOTES_PER_CONFIRMATION} notas fiscais.
                 Ao atingir o limite, as demais notas ficam bloqueadas até que uma nota seja desmarcada.
               </div>
               <div className="confirmation-source-stats">
@@ -1081,14 +1081,14 @@ export function ConfirmationsPage({ data }: { data: BootstrapData }): JSX.Elemen
                   onClick={() => void createFromNotes()}
                   disabled={selectedCount === 0 || selectedCount > MAX_NOTES_PER_CONFIRMATION}
                 >
-                  Gerar confirmação das notas selecionadas
+                  Gerar fechamento das notas selecionadas
                 </button>
               </div>
             </AdminBlock>
           )}
           {creationMode === "manual" && (
-            <AdminBlock title="Criar confirmação sem nota fiscal">
-              <p className="muted">Use quando a confirmação precisa ser assinada antes da emissão da nota fiscal. Informe quem está vendendo, os dados do negócio e gere o PDF normalmente.</p>
+            <AdminBlock title="Criar fechamento sem nota fiscal">
+              <p className="muted">Use quando o fechamento precisa ser assinado antes da emissão da nota fiscal. Informe quem está vendendo, os dados do negócio e gere o PDF normalmente.</p>
               <FormGrid>
                 <SelectField
                   label="Tipo do negócio"
@@ -1146,7 +1146,7 @@ export function ConfirmationsPage({ data }: { data: BootstrapData }): JSX.Elemen
                 <p className="muted">No PDF, local de coleta: <strong>{dealLocationLabel("PICKUP_LOCATION")}</strong></p>
 
                 <h3>Dados manuais do documento</h3>
-                <p className="muted">As alterações destes campos são salvas automaticamente ao gerar a prévia ou emitir a confirmação.</p>
+                <p className="muted">As alterações destes campos são salvas automaticamente ao gerar a prévia ou emitir o fechamento.</p>
                 <FormGrid>
                   <Textarea label="Local de descarga no PDF" rows={3} value={deliveryText} onChange={(event) => setDeliveryText(event.target.value)} />
                   <Textarea label="Condicao de pagamento" rows={3} value={paymentTerms} onChange={(event) => setPaymentTerms(event.target.value)} />
@@ -1212,11 +1212,11 @@ export function ConfirmationsPage({ data }: { data: BootstrapData }): JSX.Elemen
                     <article><span>Observacoes</span><strong>{publicNotes || "Sem observacoes"}</strong></article>
                     <article><span>Dados bancarios</span><strong>{detailIsPurchaseForOwnCompany ? "A combinar" : ([bankName, bankAgency ? `Ag. ${bankAgency}` : "", bankAccount ? `Conta ${bankAccount}` : "", bankHolderName ? `Titular ${bankHolderName}` : "", pixKey ? `PIX ${pixKey}` : ""].filter(Boolean).join(" · ") || "Nao informado")}</strong></article>
                   </div>
-                  {detail.pendingIssues.length ? <p className="charge-blocked-note">Existem pendencias nesta confirmacao. Revise antes de emitir definitivamente.</p> : null}
+                  {detail.pendingIssues.length ? <p className="charge-blocked-note">Existem pendencias neste fechamento. Revise antes de emitir definitivamente.</p> : null}
                 </div>
                 <div className="actions">
                   {detailIsEditable ? <button onClick={() => void generatePreview()}>Salvar e gerar prévia</button> : null}
-                  {detailIsEditable ? <button className="primary" onClick={() => void issue()}>Salvar e emitir confirmação</button> : null}
+                  {detailIsEditable ? <button className="primary" onClick={() => void issue()}>Salvar e emitir fechamento</button> : null}
                   {detailStatus === "ISSUED" ? <button onClick={() => void markSentForSignature()} disabled={markingSentForSignature}>{markingSentForSignature ? "Marcando..." : "Enviada para assinatura"}</button> : null}
                   {detailStatus === "SENT_FOR_SIGNATURE" ? <span className="confirmation-sent-note">✓ Enviada para assinatura{detail.confirmation.sentForSignatureAt ? ` em ${formatDateBr(detail.confirmation.sentForSignatureAt.slice(0, 10))}` : ""}</span> : null}
                   {detailCanImportSigned ? <button onClick={() => void importSigned()}>Importar assinada</button> : null}
@@ -1234,7 +1234,7 @@ export function ConfirmationsPage({ data }: { data: BootstrapData }): JSX.Elemen
                 {previewBase64 ? (
                   <embed src={`data:application/pdf;base64,${previewBase64}`} type="application/pdf" className="confirmation-pdf-embed" />
                 ) : (
-                  <EmptyState title="Sem previa gerada" description="Clique em 'Salvar e gerar prévia' ou 'Salvar e emitir confirmação' para ver o documento aqui." />
+                  <EmptyState title="Sem previa gerada" description="Clique em 'Salvar e gerar prévia' ou 'Salvar e emitir fechamento' para ver o documento aqui." />
                 )}
               </div>
             </div>

@@ -502,7 +502,7 @@ export function Dashboard({ organizations, legalEntities, locations, organizatio
 
   return (
     <section className="content-section dashboard-page">
-      <PageHeader eyebrow="Visão geral" title="Resumo operacional" description="Indicadores de operação, recebimentos, financeiro interno e confirmações de negócio." />
+      <PageHeader eyebrow="Visão geral" title="Resumo operacional" description="Indicadores de operação, recebimentos, financeiro interno e fechamentos." />
       {updateStatus.state === "downloading" ? (
         <div className="dashboard-update-banner">
           <Alert tone="info">
@@ -754,7 +754,7 @@ export function Dashboard({ organizations, legalEntities, locations, organizatio
               </div>
             </>
           ) : (
-            <EmptyState title="Sem confirmacoes ainda" description="Crie uma confirmacao de negocio para ver o resumo por status aqui." />
+            <EmptyState title="Sem fechamentos ainda" description="Crie um fechamento para ver o resumo por status aqui." />
           )}
         </Card>
 

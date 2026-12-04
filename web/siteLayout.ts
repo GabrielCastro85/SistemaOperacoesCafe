@@ -19,7 +19,7 @@ function ensureAuthBrand(): void {
   word.className = "site-auth-brand__word";
   word.append("GRÃONE", Object.assign(document.createElement("span"), { textContent: "X" }));
   const tagline = document.createElement("p");
-  tagline.textContent = "Notas, cobranças, confirmações e financeiro das suas empresas de café em um só lugar.";
+  tagline.textContent = "Notas, cobranças, fechamentos e financeiro das suas empresas de café em um só lugar.";
   const companies = document.createElement("small");
   companies.textContent = "Villa Coffee · Grão & Grão";
   aside.append(icon, word, tagline, companies);

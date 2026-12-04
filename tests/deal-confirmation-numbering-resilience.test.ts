@@ -123,7 +123,7 @@ describe("bateria obrigatoria: numeracao atomica de confirmacoes", () => {
     const replacement = repo.replaceDealConfirmation(issued.confirmation.id, "Erro de digitacao");
 
     expect(repo.getDealConfirmation(issued.confirmation.id).replacementStatus).toBe("DRAFT");
-    expect(() => repo.cancelDealConfirmation(issued.confirmation.id, "Desistencia")).toThrow(/substituta estiver ativa/);
+    expect(() => repo.cancelDealConfirmation(issued.confirmation.id, "Desistencia")).toThrow(/substituto estiver ativo/);
 
     repo.cancelDealConfirmation(replacement.confirmation.id, "Desistencia");
     const cancelled = repo.cancelDealConfirmation(issued.confirmation.id, "Desistencia");
@@ -165,7 +165,7 @@ describe("bateria obrigatoria: numeracao atomica de confirmacoes", () => {
     expect(first.confirmation.confirmationNumber).toBe("VCMG 0001");
     // A confirmacao ja esta ISSUED -- uma segunda tentativa de emitir precisa
     // recusar em vez de emitir de novo ou trocar o numero.
-    await expect(repo.issueDealConfirmation(draft.confirmation.id)).rejects.toThrow(/ja emitida|encerrada/i);
+    await expect(repo.issueDealConfirmation(draft.confirmation.id)).rejects.toThrow(/ja emitido|encerrado/i);
     const reloaded = repo.getDealConfirmation(draft.confirmation.id);
     expect(reloaded.confirmation.confirmationNumber).toBe("VCMG 0001");
     expect(reloaded.documents.filter((doc) => doc.documentType === "ISSUED_ORIGINAL")).toHaveLength(1);

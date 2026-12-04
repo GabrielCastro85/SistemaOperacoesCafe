@@ -4,7 +4,7 @@ import { formatCurrencyFromCents, formatSacks } from "../../../../shared/utils/f
 export function ConfirmationSummary({ summary }: { summary: DealConfirmationSummary | null }): JSX.Element {
   return (
     <div className="cards">
-      <article><span>Confirmações</span><strong>{summary?.confirmations ?? 0}</strong></article>
+      <article><span>Fechamentos</span><strong>{summary?.confirmations ?? 0}</strong></article>
       <article><span>Sacas</span><strong>{formatSacks(summary?.totalSacksDecimal)}</strong></article>
       <article><span>Valor comercial</span><strong>{formatCurrencyFromCents(summary?.totalCommercialAmountCents ?? 0)}</strong></article>
       <article><span>Aguardando assinatura</span><strong>{summary?.waitingSignature ?? 0}</strong></article>

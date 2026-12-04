@@ -102,12 +102,12 @@ export async function generateDealConfirmationReportFile(input: {
   const baseDir = join(input.directories.confirmationsDir, input.organization.id, input.ownLegalEntity?.id ?? "all", "reports", input.reportId);
   mkdirSync(baseDir, { recursive: true });
   if (input.format === "PDF") {
-    const fileName = "relatorio-confirmacoes.pdf";
+    const fileName = "relatorio-fechamentos.pdf";
     const storedFilePath = join(baseDir, fileName);
     writeFileSync(storedFilePath, await buildStyledConfirmationReportPdf(input));
     return { fileName, storedFilePath, fileHash: hashLocalFile(storedFilePath) };
   }
-  const fileName = "relatorio-confirmacoes.xlsx";
+  const fileName = "relatorio-fechamentos.xlsx";
   const storedFilePath = join(baseDir, fileName);
   await writeReportWorkbook(storedFilePath, input);
   return { fileName, storedFilePath, fileHash: hashLocalFile(storedFilePath) };
@@ -268,7 +268,7 @@ async function buildCompactConfirmationPdf(input: Parameters<typeof generateDeal
   const headerColor = isGraoBrand ? rgb(0.015, 0.19, 0.13) : dark;
 
   if (detail.items.length > 6) {
-    throw new Error("Modelo de uma página excedido: a confirmação compacta aceita até 6 itens negociados.");
+    throw new Error("Modelo de uma página excedido: o fechamento compacto aceita até 6 itens negociados.");
   }
 
   const doc = await PDFDocument.create();
@@ -504,7 +504,7 @@ async function buildCompactConfirmationPdf(input: Parameters<typeof generateDeal
 
   const footerClearanceY = 24;
   if (currentY < footerClearanceY + 8) {
-    throw new Error("Modelo de uma pagina excedido: reduza textos de participantes, condicoes comerciais ou observacoes para gerar a confirmacao.");
+    throw new Error("Modelo de uma pagina excedido: reduza textos de participantes, condicoes comerciais ou observacoes para gerar o fechamento.");
   }
 
   if (doc.getPageCount() !== 1) {
@@ -932,7 +932,7 @@ async function buildStyledConfirmationReportPdf(input: Parameters<typeof generat
   let page = addPage(1);
   let y = pageHeight - margin - 112;
   drawReportInfoBox(page, "ESCOPO", [input.organization.displayName, input.ownLegalEntity?.tradeName ?? "Todos os CNPJs"], margin, y, 258, 64, { font, bold, colors });
-  drawReportInfoBox(page, "RESUMO", [`Confirmacoes: ${input.confirmations.length}`, `Valor comercial: R$ ${formatCents(totalCents)}`], margin + 270, y, 269, 64, { font, bold, colors });
+  drawReportInfoBox(page, "RESUMO", [`Fechamentos: ${input.confirmations.length}`, `Valor comercial: R$ ${formatCents(totalCents)}`], margin + 270, y, 269, 64, { font, bold, colors });
   y -= 84;
   drawReportCards(page, y, contentWidth, margin, [
     ["CONFIRMACOES", String(input.confirmations.length)],
@@ -941,7 +941,7 @@ async function buildStyledConfirmationReportPdf(input: Parameters<typeof generat
     ["TIPO", confirmationReportLabel(input.reportType)]
   ], { font, bold, colors });
   y -= 86;
-  drawReportSectionTitle(page, "Confirmacoes", margin, y, bold, colors);
+  drawReportSectionTitle(page, "Fechamentos", margin, y, bold, colors);
   y -= 18;
   drawConfirmationReportTableHeader(page, margin, y, contentWidth, { bold, colors });
   y -= 30;
@@ -950,7 +950,7 @@ async function buildStyledConfirmationReportPdf(input: Parameters<typeof generat
     if (y < 58) {
       page = addPage(doc.getPageCount() + 1);
       y = pageHeight - margin - 120;
-      drawReportSectionTitle(page, "Confirmacoes", margin, y, bold, colors);
+      drawReportSectionTitle(page, "Fechamentos", margin, y, bold, colors);
       y -= 18;
       drawConfirmationReportTableHeader(page, margin, y, contentWidth, { bold, colors });
       y -= 30;
@@ -960,7 +960,7 @@ async function buildStyledConfirmationReportPdf(input: Parameters<typeof generat
   });
 
   if (input.confirmations.length === 0) {
-    drawReportInfoBox(page, "SEM REGISTROS", ["Nenhuma confirmacao encontrada para os filtros selecionados."], margin, y + 4, contentWidth, 48, { font, bold, colors });
+    drawReportInfoBox(page, "SEM REGISTROS", ["Nenhum fechamento encontrado para os filtros selecionados."], margin, y + 4, contentWidth, 48, { font, bold, colors });
   }
 
   doc.getPages().forEach((reportPage) => {
@@ -1085,7 +1085,7 @@ async function writeReportWorkbook(filePath: string, input: Parameters<typeof ge
     ["Registros", input.confirmations.length],
     ["Valor comercial", totalCents / 100]
   ]);
-  const sheet = workbook.addWorksheet("Confirmacoes");
+  const sheet = workbook.addWorksheet("Fechamentos");
   sheet.addRow(["Data", "Numero", "Vendedor", "Comprador", "Sacas", "Valor", "Status", "Assinatura", "Notas", "Operacoes"]);
   input.confirmations.forEach((detail) => sheet.addRow([
     detail.confirmation.confirmationDate,

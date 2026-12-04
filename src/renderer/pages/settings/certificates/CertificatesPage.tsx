@@ -51,7 +51,7 @@ export function CertificatesPage(): JSX.Element {
       const saved = await window.operationsCafe.saveLegalEntityCertificate({ legalEntityId: row.legalEntityId, password });
       if (saved) {
         setPasswords((current) => ({ ...current, [row.legalEntityId]: "" }));
-        setMessage(`Certificado da ${row.tradeName} cadastrado. As próximas confirmações dessa empresa já saem assinadas.`);
+        setMessage(`Certificado da ${row.tradeName} cadastrado. Os próximos fechamentos dessa empresa já saem assinados.`);
         await load();
       }
     } catch (error) {
@@ -62,7 +62,7 @@ export function CertificatesPage(): JSX.Element {
   }
 
   async function remove(row: CertificateRow): Promise<void> {
-    const confirmed = await requestDecision({ title: "Remover certificado", message: `Remover o certificado da ${row.tradeName}? As confirmações dessa empresa voltam a sair sem assinatura digital.` });
+    const confirmed = await requestDecision({ title: "Remover certificado", message: `Remover o certificado da ${row.tradeName}? Os fechamentos dessa empresa voltam a sair sem assinatura digital.` });
     if (!confirmed) return;
     setBusy(row.legalEntityId);
     try {
@@ -78,7 +78,7 @@ export function CertificatesPage(): JSX.Element {
 
   return (
     <section className="content-section settings certificates-page">
-      <PageHeader eyebrow="Configurações" title="Certificados digitais" description="Com o certificado A1 (.pfx) da empresa cadastrado, a confirmação de negócio já sai assinada ao emitir, no quadro de assinatura da empresa." />
+      <PageHeader eyebrow="Configurações" title="Certificados digitais" description="Com o certificado A1 (.pfx) da empresa cadastrado, o fechamento já sai assinado ao emitir, no quadro de assinatura da empresa." />
       <AdminBlock title="Empresas">
         <p className="muted">O arquivo e a senha ficam guardados criptografados no servidor. Só administrador pode enviar ou remover, e cada envio fica registrado na auditoria. O site confere se o CNPJ do certificado é o da empresa.</p>
         {message ? <p className="certificates-page__message" role="status">{message}</p> : null}
@@ -103,7 +103,7 @@ export function CertificatesPage(): JSX.Element {
                       </span>
                       <span className="muted">Enviado em {formatDate(certificate.uploadedAt)}{certificate.uploadedBy ? ` por ${certificate.uploadedBy}` : ""}</span>
                     </div>
-                  ) : <p className="muted">Sem certificado: as confirmações dessa empresa saem sem assinatura digital.</p>}
+                  ) : <p className="muted">Sem certificado: os fechamentos dessa empresa saem sem assinatura digital.</p>}
                   <div className="certificates-page__actions">
                     <input
                       type="password"

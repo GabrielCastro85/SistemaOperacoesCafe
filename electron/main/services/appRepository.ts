@@ -2125,7 +2125,7 @@ export class AppRepository {
     const detail = this.getFiscalDocument(id);
     const linkedCharge = detail.operations.find((operation) => operation.clientChargeId || operation.billingStatus !== "UNBILLED");
     if (linkedCharge) throw new Error("Nota ja vinculada a cobranca. Cancele/libere a cobranca antes de excluir.");
-    if (this.fiscalDocumentHasActiveDeal(id)) throw new Error("Nota ja vinculada a confirmacao de negocio ativa. Cancele a confirmacao ou remova o vinculo antes de excluir.");
+    if (this.fiscalDocumentHasActiveDeal(id)) throw new Error("Nota ja vinculada a fechamento ativo. Cancele o fechamento ou remova o vinculo antes de excluir.");
     const xmlImportJobIds = this.tableExists("xml_import_files")
       ? (this.db.prepare("SELECT DISTINCT import_job_id FROM xml_import_files WHERE fiscal_document_id = ?").all(id) as Array<{ import_job_id: string }>).map((row) => row.import_job_id)
       : [];
@@ -2169,7 +2169,7 @@ export class AppRepository {
     const references = (operationId: string): string[] => {
       const found: string[] = [];
       if (this.db.prepare("SELECT 1 FROM client_charge_operations WHERE operation_id = ? LIMIT 1").get(operationId)) found.push("cobrança");
-      if (this.db.prepare("SELECT 1 FROM deal_confirmation_operations WHERE operation_id = ? LIMIT 1").get(operationId)) found.push("confirmação");
+      if (this.db.prepare("SELECT 1 FROM deal_confirmation_operations WHERE operation_id = ? LIMIT 1").get(operationId)) found.push("fechamento");
       if (this.db.prepare("SELECT 1 FROM account_payable_operations WHERE operation_id = ? LIMIT 1").get(operationId)) found.push("conta a pagar");
       return found;
     };
@@ -7935,9 +7935,9 @@ export class AppRepository {
 
   getDealConfirmation(id: string): DealConfirmationDetail {
     const row = this.db.prepare("SELECT * FROM deal_confirmations WHERE id = ?").get(id) as DbRecord | undefined;
-    if (!row) throw new Error("Confirmacao nao encontrada.");
+    if (!row) throw new Error("Fechamento nao encontrado.");
     const confirmation = mapDealConfirmation(row);
-    if (!this.isOrganizationAllowed(confirmation.organizationId)) throw new Error("Confirmacao nao autorizada.");
+    if (!this.isOrganizationAllowed(confirmation.organizationId)) throw new Error("Fechamento nao autorizado.");
     const parties = (this.db.prepare("SELECT * FROM deal_confirmation_parties WHERE deal_confirmation_id = ? ORDER BY sort_order, party_role").all(id) as DbRecord[]).map(mapDealConfirmationParty);
     const items = (this.db.prepare("SELECT * FROM deal_confirmation_items WHERE deal_confirmation_id = ? ORDER BY sort_order").all(id) as DbRecord[]).map(mapDealConfirmationItem);
     const operations = (this.db.prepare("SELECT o.* FROM operations o JOIN deal_confirmation_operations dco ON dco.operation_id = o.id WHERE dco.deal_confirmation_id = ? ORDER BY o.operation_date").all(id) as DbRecord[]).map(mapOperation);
@@ -7991,7 +7991,7 @@ export class AppRepository {
     if (data.operationIds.length === 0) throw new Error("Selecione ao menos uma operacao.");
     const operations = data.operationIds.map((operationId) => this.getOperation(operationId));
     const operationOwnIds = [...new Set(operations.map((operation) => operation.ownLegalEntityId))];
-    if (operationOwnIds.length > 1) throw new Error("Selecione operacoes do mesmo CNPJ proprio para gerar uma confirmacao.");
+    if (operationOwnIds.length > 1) throw new Error("Selecione operacoes do mesmo CNPJ proprio para gerar um fechamento.");
     const draft = this.createDealConfirmationDraft({ organizationId: data.organizationId, ownLegalEntityId: operationOwnIds[0] ?? data.ownLegalEntityId, confirmationDate: new Date().toISOString().slice(0, 10) });
     const trx = this.db.transaction(() => {
       data.operationIds.forEach((operationId) => {
@@ -8034,11 +8034,11 @@ export class AppRepository {
     if (data.fiscalDocumentIds.length === 0) throw new Error("Selecione ao menos uma nota.");
     const fiscalDocuments = data.fiscalDocumentIds.map((documentId) => this.getFiscalDocument(documentId).document);
     const documentOwnIds = [...new Set(fiscalDocuments.map((document) => document.ownLegalEntityId))];
-    if (documentOwnIds.length > 1) throw new Error("Selecione notas do mesmo CNPJ proprio para gerar uma confirmacao.");
+    if (documentOwnIds.length > 1) throw new Error("Selecione notas do mesmo CNPJ proprio para gerar um fechamento.");
     if (documentOwnIds[0]) {
       const issuer = this.getLegalEntity(documentOwnIds[0]);
       if (issuer.organizationId !== data.organizationId && !this.isThirdPartyLegalEntity(issuer, issuer.organizationId) && this.companyGroupOfOrganization(issuer.organizationId) !== this.companyGroupOfOrganization(data.organizationId)) {
-        throw new Error(`Notas emitidas pela ${this.getOrganization(issuer.organizationId).displayName}: faca a confirmacao operando nela (seletor de empresa no topo).`);
+        throw new Error(`Notas emitidas pela ${this.getOrganization(issuer.organizationId).displayName}: faca o fechamento operando nela (seletor de empresa no topo).`);
       }
     }
     const draft = this.createDealConfirmationDraft({ organizationId: data.organizationId, ownLegalEntityId: documentOwnIds[0] ?? data.ownLegalEntityId, confirmationDate: new Date().toISOString().slice(0, 10) });
@@ -8127,7 +8127,7 @@ export class AppRepository {
     const detail = this.getDealConfirmation(id);
     this.assertOrganizationWritable(detail.confirmation.organizationId);
     if (detail.confirmation.confirmationNumber || detail.confirmation.status !== "DRAFT") {
-      throw new Error("Confirmação numerada ou fora de rascunho não pode ser excluída. Use Cancelar confirmação para preservar o histórico e a numeração.");
+      throw new Error("Fechamento numerado ou fora de rascunho não pode ser excluído. Use Cancelar fechamento para preservar o histórico e a numeração.");
     }
     const documentPaths = detail.documents.map((document) => document.storedFilePath).filter(Boolean);
     const trx = this.db.transaction(() => {
@@ -8396,7 +8396,7 @@ export class AppRepository {
     const issues = this.validateDealForIssue(id);
     if (issues.some((issue) => issue.severity === "critical")) throw new Error(`Pendencias criticas impedem emissao: ${issues.map((issue) => issue.message).join("; ")}`);
     const initial = this.getDealConfirmation(id);
-    if (!["DRAFT", "PENDING_REVIEW"].includes(initial.confirmation.status)) throw new Error("Confirmacao ja emitida ou encerrada.");
+    if (!["DRAFT", "PENDING_REVIEW"].includes(initial.confirmation.status)) throw new Error("Fechamento ja emitido ou encerrado.");
     const number = await this.ensureDealConfirmationNumber(id);
     const before = this.getDealConfirmation(id);
     const preparedAt = new Date().toISOString();
@@ -8412,7 +8412,7 @@ export class AppRepository {
     const finalize = this.db.transaction(() => {
       this.db.prepare("UPDATE deal_confirmations SET status = 'ISSUED', signature_status = 'NOT_SENT', issued_at = ?, issued_document_version_id = ?, updated_at = ? WHERE id = ?")
         .run(issuedAt, generated.id, issuedAt, id);
-      this.recordDealStatus(id, before.confirmation.status, "ISSUED", "Confirmacao emitida");
+      this.recordDealStatus(id, before.confirmation.status, "ISSUED", "Fechamento emitido");
     });
     finalize();
     return this.getDealConfirmation(id);
@@ -8639,7 +8639,7 @@ export class AppRepository {
 
   markDealConfirmationSentForSignature(id: string): DealConfirmationDetail {
     const detail = this.getDealConfirmation(id);
-    if (!["ISSUED", "SENT_FOR_SIGNATURE"].includes(detail.confirmation.status)) throw new Error("Somente confirmacao emitida pode ser enviada para assinatura.");
+    if (!["ISSUED", "SENT_FOR_SIGNATURE"].includes(detail.confirmation.status)) throw new Error("Somente fechamento emitido pode ser enviado para assinatura.");
     const now = new Date().toISOString();
     this.db.prepare("UPDATE deal_confirmations SET status = 'SENT_FOR_SIGNATURE', signature_status = 'WAITING_SIGNATURE', sent_for_signature_at = COALESCE(sent_for_signature_at, ?), updated_at = ? WHERE id = ?").run(now, now, id);
     this.recordDealStatus(id, detail.confirmation.status, "SENT_FOR_SIGNATURE", "Envio externo para assinatura registrado");
@@ -8652,11 +8652,11 @@ export class AppRepository {
     const sourcePath = data.sourcePath;
     if (!sourcePath) throw new Error("Caminho do PDF assinado nao informado.");
     const detail = this.getDealConfirmation(id);
-    if (!["ISSUED", "SENT_FOR_SIGNATURE", "SIGNED"].includes(detail.confirmation.status)) throw new Error("Somente confirmacao emitida recebe PDF assinado.");
+    if (!["ISSUED", "SENT_FOR_SIGNATURE", "SIGNED"].includes(detail.confirmation.status)) throw new Error("Somente fechamento emitido recebe PDF assinado.");
     const versionId = randomUUID();
     const stored = storeSignedDealConfirmationPdf({ sourcePath, directories: this.directories, organizationId: detail.confirmation.organizationId, ownLegalEntityId: detail.confirmation.ownLegalEntityId, confirmationId: id, versionId });
     const existing = detail.documents.find((doc) => doc.fileHash === stored.fileHash);
-    if (existing) throw new Error("Este PDF ja esta registrado na confirmacao.");
+    if (existing) throw new Error("Este PDF ja esta registrado no fechamento.");
     const now = new Date().toISOString();
     const version = this.nextDealDocumentVersion(id);
     this.db.prepare("UPDATE deal_confirmation_document_versions SET is_current = 0 WHERE deal_confirmation_id = ? AND document_type = 'SIGNED_EXTERNAL'").run(id);
@@ -8673,7 +8673,7 @@ export class AppRepository {
   updateDealSignatureStatus(id: string, signatureStatus: unknown): DealConfirmationDetail {
     const status = dealSignatureStatusSchema.parse(signatureStatus);
     const detail = this.getDealConfirmation(id);
-    if (detail.confirmation.status === "CANCELLED" || detail.confirmation.status === "REPLACED") throw new Error("Confirmacao encerrada nao pode alterar assinatura.");
+    if (detail.confirmation.status === "CANCELLED" || detail.confirmation.status === "REPLACED") throw new Error("Fechamento encerrado nao pode alterar assinatura.");
     const nextStatus: DealConfirmationStatus = status === "SIGNED" ? "SIGNED" : detail.confirmation.status;
     const now = new Date().toISOString();
     this.db.prepare("UPDATE deal_confirmations SET signature_status = ?, status = ?, signed_at = CASE WHEN ? = 'SIGNED' THEN COALESCE(signed_at, ?) ELSE signed_at END, updated_at = ? WHERE id = ?").run(status, nextStatus, status, now, now, id);
@@ -8689,7 +8689,7 @@ export class AppRepository {
     // nao existe mais): nesse caso o negocio morreu e a original deve constar
     // como cancelada, nao como substituida por algo que nao vale.
     if (detail.confirmation.status === "REPLACED" && detail.replacementStatus !== "CANCELLED" && detail.replacementStatus !== null) {
-      throw new Error("Confirmacao substituida nao pode ser cancelada enquanto a substituta estiver ativa.");
+      throw new Error("Fechamento substituido nao pode ser cancelado enquanto o substituto estiver ativo.");
     }
     const now = new Date().toISOString();
     // signature_status precisa sair de WAITING_SIGNATURE/PARTIALLY_SIGNED junto
@@ -8706,7 +8706,7 @@ export class AppRepository {
     if (!reason.trim()) throw new Error("Motivo de substituicao obrigatorio.");
     const detail = this.getDealConfirmation(id);
     if (!["ISSUED", "SENT_FOR_SIGNATURE", "SIGNED"].includes(detail.confirmation.status)) {
-      throw new Error("Somente confirmacao emitida ou em processo de assinatura pode ser substituida.");
+      throw new Error("Somente fechamento emitido ou em processo de assinatura pode ser substituido.");
     }
     const replacement = this.duplicateDealConfirmationAsDraft(id);
     const now = new Date().toISOString();
@@ -8728,7 +8728,7 @@ export class AppRepository {
 
   getDealConfirmationTemplate(id: string): DealConfirmationTemplate {
     const row = this.db.prepare("SELECT * FROM deal_confirmation_templates WHERE id = ?").get(id) as DbRecord | undefined;
-    if (!row) throw new Error("Template de confirmacao nao encontrado.");
+    if (!row) throw new Error("Modelo de fechamento nao encontrado.");
     const template = mapDealConfirmationTemplate(row);
     if (!this.isOrganizationAllowed(template.organizationId)) throw new Error("Template nao autorizado.");
     return template;
@@ -8934,7 +8934,7 @@ export class AppRepository {
   async ensureDealDocumentLocalPath(versionId: string): Promise<string> {
     const version = this.getDealDocumentVersion(versionId);
     if (existsSync(version.storedFilePath)) return version.storedFilePath;
-    throw new Error("Este documento nao esta mais disponivel neste computador. Gere uma nova previa ou reemita a confirmacao.");
+    throw new Error("Este documento nao esta mais disponivel neste computador. Gere uma nova previa ou reemita o fechamento.");
   }
 
   calculateDealDocumentHash(versionId: string): string {
@@ -8948,31 +8948,31 @@ export class AppRepository {
 
   private assertDealEditable(id: string): DealConfirmationDetail {
     const detail = this.getDealConfirmation(id);
-    if (!["DRAFT", "PENDING_REVIEW"].includes(detail.confirmation.status)) throw new Error("Confirmacao emitida, assinada, cancelada ou substituida nao pode ser editada.");
+    if (!["DRAFT", "PENDING_REVIEW"].includes(detail.confirmation.status)) throw new Error("Fechamento emitido, assinado, cancelado ou substituido nao pode ser editado.");
     return detail;
   }
 
   private assertDealEditableOrIssued(id: string): DealConfirmationDetail {
     const detail = this.getDealConfirmation(id);
-    if (["CANCELLED", "REPLACED"].includes(detail.confirmation.status)) throw new Error("Confirmacao encerrada nao pode ser alterada.");
+    if (["CANCELLED", "REPLACED"].includes(detail.confirmation.status)) throw new Error("Fechamento encerrado nao pode ser alterado.");
     return detail;
   }
 
   private getDealItem(id: string): DealConfirmationItem {
     const row = this.db.prepare("SELECT * FROM deal_confirmation_items WHERE id = ?").get(id) as DbRecord | undefined;
-    if (!row) throw new Error("Item da confirmacao nao encontrado.");
+    if (!row) throw new Error("Item do fechamento nao encontrado.");
     return mapDealConfirmationItem(row);
   }
 
   private getDealParty(id: string): DealConfirmationParty {
     const row = this.db.prepare("SELECT * FROM deal_confirmation_parties WHERE id = ?").get(id) as DbRecord | undefined;
-    if (!row) throw new Error("Participante da confirmacao nao encontrado.");
+    if (!row) throw new Error("Participante do fechamento nao encontrado.");
     return mapDealConfirmationParty(row);
   }
 
   private getDealClause(id: string): DealConfirmationClause {
     const row = this.db.prepare("SELECT * FROM deal_confirmation_clauses WHERE id = ?").get(id) as DbRecord | undefined;
-    if (!row) throw new Error("Clausula da confirmacao nao encontrada.");
+    if (!row) throw new Error("Clausula do fechamento nao encontrada.");
     return mapDealConfirmationClause(row);
   }
 
@@ -9012,7 +9012,7 @@ export class AppRepository {
   private addDealPartyInternal(data: Partial<DealConfirmationParty> & ReturnType<typeof dealConfirmationPartyInputSchema.parse>): DealConfirmationParty {
     const detail = this.getDealConfirmation(data.dealConfirmationId);
     const snapshot = this.buildDealPartySnapshot(data, detail.confirmation.organizationId, detail.confirmation.ownLegalEntityId);
-    if (data.partyRole === "ISSUER" && data.ownLegalEntityId !== detail.confirmation.ownLegalEntityId) throw new Error("Emissora deve ser o CNPJ proprio da confirmacao.");
+    if (data.partyRole === "ISSUER" && data.ownLegalEntityId !== detail.confirmation.ownLegalEntityId) throw new Error("Emissora deve ser o CNPJ proprio do fechamento.");
     const id = randomUUID();
     const now = new Date().toISOString();
     this.db.prepare(`INSERT INTO deal_confirmation_parties (
@@ -9026,7 +9026,7 @@ export class AppRepository {
   private buildDealPartySnapshot(data: Partial<DealConfirmationParty> & ReturnType<typeof dealConfirmationPartyInputSchema.parse>, organizationId: string, ownLegalEntityId: string): DealPartySnapshot {
     if (data.ownLegalEntityId) {
       const own = this.getLegalEntity(data.ownLegalEntityId);
-      if (own.organizationId !== organizationId || data.ownLegalEntityId !== ownLegalEntityId) throw new Error("CNPJ proprio incompativel com a confirmacao.");
+      if (own.organizationId !== organizationId || data.ownLegalEntityId !== ownLegalEntityId) throw new Error("CNPJ proprio incompativel com o fechamento.");
       return { name: own.legalName || own.tradeName, legalName: own.legalName, taxId: own.cnpj, stateRegistration: own.stateRegistration, addressLine: own.addressLine, addressNumber: own.addressNumber, addressComplement: own.addressComplement, district: own.district, city: own.city, state: own.state, postalCode: own.postalCode, phone: own.phone, email: own.email, representativeName: data.representativeName ?? null, role: data.partyRole };
     }
     // Empresas identificadas pela NF podem existir sem estarem associadas a um
@@ -9349,7 +9349,7 @@ export class AppRepository {
     const detail = this.getDealConfirmation(id);
     const confirmation = detail.confirmation;
     if (!["DRAFT", "PENDING_REVIEW"].includes(confirmation.status)) {
-      if (!confirmation.confirmationNumber) throw new Error("Confirmacao encerrada sem numero oficial.");
+      if (!confirmation.confirmationNumber) throw new Error("Fechamento encerrado sem numero oficial.");
       return confirmation.confirmationNumber;
     }
 
@@ -9396,7 +9396,7 @@ export class AppRepository {
     const digitalSignature = certificate ? {
       stampLines: certificateStampLines(certificate, new Date()),
       sign: (bytes: Uint8Array) => signPdfWithCertificate(settingsDir, ownLegalEntity.id, bytes, {
-        reason: `Confirmacao de negocio ${detail.confirmation.confirmationNumber ?? ""}`.trim(),
+        reason: `Fechamento ${detail.confirmation.confirmationNumber ?? ""}`.trim(),
         location: [ownLegalEntity.city, ownLegalEntity.state].filter(Boolean).join("/") || "Brasil"
       })
     } : null;

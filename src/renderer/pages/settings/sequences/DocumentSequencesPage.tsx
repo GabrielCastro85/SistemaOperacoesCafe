@@ -52,7 +52,7 @@ export function DocumentSequencesPage(): JSX.Element {
       const updated = await window.operationsCafe.setDealConfirmationSequenceFloor(row.ownLegalEntityId, floor);
       setRows((prev) => prev.map((item) => (item.ownLegalEntityId === row.ownLegalEntityId ? updated : item)));
       setFloorDrafts((prev) => ({ ...prev, [row.ownLegalEntityId]: "" }));
-      setMessage(`Proxima confirmacao de "${row.tradeName}" sera ${updated.nextNumber}.`);
+      setMessage(`Proximo fechamento de "${row.tradeName}" sera ${updated.nextNumber}.`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Falha ao definir o piso.");
     } finally {
@@ -107,7 +107,7 @@ export function DocumentSequencesPage(): JSX.Element {
           step={1}
           value={bulkFloor}
           onChange={(event) => setBulkFloor(event.target.value)}
-          hint="Ex.: 20 faz a proxima confirmacao de cada empresa sair como 21."
+          hint="Ex.: 20 faz o proximo fechamento de cada empresa sair como 21."
         />
         <div className="actions">
           <Button variant="primary" loading={bulkSaving} onClick={() => void applyBulkFloor()}>

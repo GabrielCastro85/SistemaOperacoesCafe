@@ -80,7 +80,7 @@ class DealWork {
 
   static async load(pool: pg.Pool, id: string): Promise<DealWork> {
     const deal = await centralRecord(pool, "deal_confirmations", id);
-    if (!deal) throw new HttpError(404, "NOT_FOUND", "Confirmacao nao encontrada.");
+    if (!deal) throw new HttpError(404, "NOT_FOUND", "Fechamento nao encontrado.");
     const children = {} as Record<ChildTable, Map<string, Row>>;
     const original = new Map<string, string>([[`deal_confirmations\u0000${id}`, JSON.stringify(deal)]]);
     await Promise.all(CHILD_TABLES.map(async (table) => {
@@ -121,10 +121,10 @@ class DealWork {
   }
 
   assertEditable(): void {
-    if (!["DRAFT", "PENDING_REVIEW"].includes(this.status)) fail("Confirmacao emitida, assinada, cancelada ou substituida nao pode ser editada.");
+    if (!["DRAFT", "PENDING_REVIEW"].includes(this.status)) fail("Fechamento emitido, assinado, cancelado ou substituido nao pode ser editado.");
   }
   assertEditableOrIssued(): void {
-    if (["CANCELLED", "REPLACED"].includes(this.status)) fail("Confirmacao encerrada nao pode ser alterada.");
+    if (["CANCELLED", "REPLACED"].includes(this.status)) fail("Fechamento encerrado nao pode ser alterado.");
   }
 
   refreshTotals(now = new Date().toISOString()): void {
@@ -192,7 +192,7 @@ async function partySnapshot(pool: pg.Pool, work: DealWork, data: z.infer<typeof
   });
   if (data.ownLegalEntityId) {
     const own = await centralRecord(pool, "legal_entities", data.ownLegalEntityId);
-    if (!own || own.organization_id !== work.deal.organization_id || data.ownLegalEntityId !== work.deal.own_legal_entity_id) fail("CNPJ proprio incompativel com a confirmacao.");
+    if (!own || own.organization_id !== work.deal.organization_id || data.ownLegalEntityId !== work.deal.own_legal_entity_id) fail("CNPJ proprio incompativel com o fechamento.");
     return base(own!, own!.trade_name);
   }
   if (data.partnerLegalEntityId && !data.businessPartnerId) {
@@ -220,7 +220,7 @@ async function partySnapshot(pool: pg.Pool, work: DealWork, data: z.infer<typeof
 }
 
 async function addParty(pool: pg.Pool, work: DealWork, data: z.infer<typeof dealConfirmationPartyInputSchema>): Promise<Row> {
-  if (data.partyRole === "ISSUER" && data.ownLegalEntityId !== work.deal.own_legal_entity_id) fail("Emissora deve ser o CNPJ proprio da confirmacao.");
+  if (data.partyRole === "ISSUER" && data.ownLegalEntityId !== work.deal.own_legal_entity_id) fail("Emissora deve ser o CNPJ proprio do fechamento.");
   const snapshot = await partySnapshot(pool, work, data);
   const now = new Date().toISOString();
   return work.put("deal_confirmation_parties", {
@@ -286,7 +286,7 @@ async function createDraft(pool: pg.Pool, input: DraftInput, userId: string | nu
   const own = await centralRecord(pool, "legal_entities", input.ownLegalEntityId);
   if (!own || own.organization_id !== input.organizationId) fail("CNPJ proprio pertence a outra organizacao.");
   const template = input.templateId ? await centralRecord(pool, "deal_confirmation_templates", input.templateId) : await defaultTemplate(pool, input.organizationId, input.ownLegalEntityId);
-  if (input.templateId && (!template || template.organization_id !== input.organizationId)) fail("Modelo de confirmacao nao encontrado.", "NOT_FOUND", 404);
+  if (input.templateId && (!template || template.organization_id !== input.organizationId)) fail("Modelo de fechamento nao encontrado.", "NOT_FOUND", 404);
   const id = randomUUID();
   const now = new Date().toISOString();
   const work = DealWork.create(pool, {
@@ -481,7 +481,7 @@ export function registerConfirmationManagementRoutes(app: FastifyInstance, pool:
       if (input.fiscalDocumentIds.length) {
         if (documents.length !== input.fiscalDocumentIds.length) fail("Nota fiscal nao encontrada.", "NOT_FOUND", 404);
         const owners = [...new Set(documents.map((row) => text(row.own_legal_entity_id)))];
-        if (owners.length > 1) fail("Selecione notas do mesmo CNPJ proprio para gerar uma confirmacao.");
+        if (owners.length > 1) fail("Selecione notas do mesmo CNPJ proprio para gerar um fechamento.");
         ownLegalEntityId = owners[0];
       }
       if (!ownLegalEntityId) fail("Escolha a empresa propria.", "INVALID_REQUEST", 400);
@@ -520,7 +520,7 @@ export function registerConfirmationManagementRoutes(app: FastifyInstance, pool:
     const data = dealConfirmationUpdateSchema.parse(body);
     if (data.templateId) {
       const template = await centralRecord(pool, "deal_confirmation_templates", data.templateId);
-      if (!template || template.organization_id !== work.deal.organization_id) fail("Modelo de confirmacao nao encontrado.", "NOT_FOUND", 404);
+      if (!template || template.organization_id !== work.deal.organization_id) fail("Modelo de fechamento nao encontrado.", "NOT_FOUND", 404);
     }
     const map: Array<[keyof typeof data, string]> = [
       ["templateId", "template_id"], ["confirmationDate", "confirmation_date"], ["negotiationDate", "negotiation_date"],
@@ -542,7 +542,7 @@ export function registerConfirmationManagementRoutes(app: FastifyInstance, pool:
       const work = await DealWork.load(pool, id);
       if (!(await authorize(session, reply, text(work.deal.organization_id), text(work.deal.own_legal_entity_id)))) return;
       if (work.deal.confirmation_number || work.status !== "DRAFT") {
-        fail("Confirmacao numerada ou fora de rascunho nao pode ser excluida. Use Cancelar confirmacao para preservar o historico e a numeracao.");
+        fail("Fechamento numerado ou fora de rascunho nao pode ser excluido. Use Cancelar fechamento para preservar o historico e a numeracao.");
       }
       const changes: DomainChange[] = [];
       for (const other of await rowsWhere(pool, "deal_confirmations", "replaced_by_confirmation_id", [id])) {
@@ -564,7 +564,7 @@ export function registerConfirmationManagementRoutes(app: FastifyInstance, pool:
   });
   mutate("/items/:itemId", "WEB_CONFIRMATION_ITEM_UPDATED", async (work, body, params) => {
     work.assertEditable();
-    if (!work.children.deal_confirmation_items.has(params.itemId)) fail("Item da confirmacao nao encontrado.", "NOT_FOUND", 404);
+    if (!work.children.deal_confirmation_items.has(params.itemId)) fail("Item do fechamento nao encontrado.", "NOT_FOUND", 404);
     const data = schemaFor(dealConfirmationItemInputSchema, body, work.id);
     // O aplicativo apaga e recria o item; aqui o id e mantido para nao gerar exclusao.
     await addItem(pool, work, data, params.itemId);
@@ -585,7 +585,7 @@ export function registerConfirmationManagementRoutes(app: FastifyInstance, pool:
   mutate("/parties/:partyId", "WEB_CONFIRMATION_PARTY_REMOVED", async (work, _body, params) => {
     work.assertEditable();
     const party = work.children.deal_confirmation_parties.get(params.partyId);
-    if (!party) fail("Participante da confirmacao nao encontrado.", "NOT_FOUND", 404);
+    if (!party) fail("Participante do fechamento nao encontrado.", "NOT_FOUND", 404);
     if (party!.party_role === "ISSUER") fail("Emissora obrigatoria nao pode ser removida.");
     work.remove("deal_confirmation_parties", params.partyId);
     work.touch();
@@ -605,7 +605,7 @@ export function registerConfirmationManagementRoutes(app: FastifyInstance, pool:
   mutate("/clauses/:clauseId", "WEB_CONFIRMATION_CLAUSE_UPDATED", async (work, body, params) => {
     work.assertEditable();
     const current = work.children.deal_confirmation_clauses.get(params.clauseId);
-    if (!current) fail("Clausula da confirmacao nao encontrada.", "NOT_FOUND", 404);
+    if (!current) fail("Clausula do fechamento nao encontrada.", "NOT_FOUND", 404);
     const data = schemaFor(dealConfirmationClauseInputSchema, body, work.id);
     work.put("deal_confirmation_clauses", { ...current, clause_number: data.clauseNumber, title: data.title, clause_text: data.clauseText, sort_order: data.sortOrder, is_visible: data.isVisible ? 1 : 0, updated_at: new Date().toISOString() });
   }, "PUT");
@@ -684,19 +684,19 @@ export function registerConfirmationManagementRoutes(app: FastifyInstance, pool:
   mutate("/issue", "WEB_CONFIRMATION_ISSUED", async (work, _body, _params, session) => {
     const issues = work.validateForIssue();
     if (issues.some((issue) => issue.severity === "critical")) fail(`Pendencias criticas impedem emissao: ${issues.map((issue) => issue.message).join("; ")}`);
-    if (!["DRAFT", "PENDING_REVIEW"].includes(work.status)) fail("Confirmacao ja emitida ou encerrada.");
+    if (!["DRAFT", "PENDING_REVIEW"].includes(work.status)) fail("Fechamento ja emitido ou encerrado.");
     const reserved = await reserveNumber(pool, work);
     const previous = work.status;
     const now = new Date().toISOString();
     work.refreshTotals(now);
     if (!work.deal.template_snapshot_json) work.deal.template_snapshot_json = templateSnapshot(await defaultTemplate(pool, text(work.deal.organization_id), text(work.deal.own_legal_entity_id)));
     Object.assign(work.deal, { confirmation_number: reserved.number, temporary_reference: reserved.number, status: "ISSUED", signature_status: "NOT_SENT", issued_at: now, updated_at: now });
-    work.recordStatus(previous, "ISSUED", "Confirmacao emitida", session.userId);
+    work.recordStatus(previous, "ISSUED", "Fechamento emitido", session.userId);
     return { confirmationNumber: reserved.number, extraChanges: reserved.changes };
   });
 
   mutate("/mark-sent", "WEB_CONFIRMATION_SENT_FOR_SIGNATURE", async (work, _body, _params, session) => {
-    if (!["ISSUED", "SENT_FOR_SIGNATURE"].includes(work.status)) fail("Somente confirmacao emitida pode ser enviada para assinatura.");
+    if (!["ISSUED", "SENT_FOR_SIGNATURE"].includes(work.status)) fail("Somente fechamento emitido pode ser enviado para assinatura.");
     const previous = work.status;
     const now = new Date().toISOString();
     Object.assign(work.deal, { status: "SENT_FOR_SIGNATURE", signature_status: "WAITING_SIGNATURE", sent_for_signature_at: work.deal.sent_for_signature_at ?? now, updated_at: now });
@@ -705,7 +705,7 @@ export function registerConfirmationManagementRoutes(app: FastifyInstance, pool:
 
   mutate("/signature-status", "WEB_CONFIRMATION_SIGNATURE_STATUS", async (work, body, _params, session) => {
     const status = dealSignatureStatusSchema.parse((body as { signatureStatus?: unknown } | null)?.signatureStatus);
-    if (["CANCELLED", "REPLACED"].includes(work.status)) fail("Confirmacao encerrada nao pode alterar assinatura.");
+    if (["CANCELLED", "REPLACED"].includes(work.status)) fail("Fechamento encerrado nao pode alterar assinatura.");
     const previous = work.status;
     const next = status === "SIGNED" ? "SIGNED" : work.status;
     const now = new Date().toISOString();
@@ -718,7 +718,7 @@ export function registerConfirmationManagementRoutes(app: FastifyInstance, pool:
     if (work.status === "CANCELLED") return;
     if (work.status === "REPLACED" && work.deal.replaced_by_confirmation_id) {
       const replacement = await centralRecord(pool, "deal_confirmations", text(work.deal.replaced_by_confirmation_id));
-      if (replacement && replacement.status !== "CANCELLED") fail("Confirmacao substituida nao pode ser cancelada enquanto a substituta estiver ativa.");
+      if (replacement && replacement.status !== "CANCELLED") fail("Fechamento substituido nao pode ser cancelado enquanto o substituto estiver ativo.");
     }
     const previous = work.status;
     const now = new Date().toISOString();
@@ -763,7 +763,7 @@ export function registerConfirmationManagementRoutes(app: FastifyInstance, pool:
 
   mutate("/replace", "WEB_CONFIRMATION_REPLACED", async (work, body, _params, session) => {
     const { reason } = z.object({ reason: z.string().trim().min(3).max(2000) }).parse(body);
-    if (!["ISSUED", "SENT_FOR_SIGNATURE", "SIGNED"].includes(work.status)) fail("Somente confirmacao emitida ou em processo de assinatura pode ser substituida.");
+    if (!["ISSUED", "SENT_FOR_SIGNATURE", "SIGNED"].includes(work.status)) fail("Somente fechamento emitido ou em processo de assinatura pode ser substituido.");
     const copy = await duplicate(work, session.userId);
     const previous = work.status;
     const now = new Date().toISOString();

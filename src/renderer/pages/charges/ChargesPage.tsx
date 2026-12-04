@@ -143,7 +143,7 @@ export function ChargesPage({ data }: { data: BootstrapData }): JSX.Element {
       await window.operationsCafe.updateLegalEntity(bankEditor.id, bankEditor);
       setLegalEntities(await window.operationsCafe.listLegalEntities({ status: "all" }));
       setBankEditor(null);
-      setMessage("Conta das cobrancas salva para esta empresa. Sera usada nos proximos PDFs gerados; a conta das confirmacoes nao mudou.");
+      setMessage("Conta das cobrancas salva para esta empresa. Sera usada nos proximos PDFs gerados; a conta dos fechamentos nao mudou.");
     } catch (error) { setMessage(`Erro ao salvar dados bancarios: ${error instanceof Error ? error.message : "Falha inesperada"}`); }
     finally { setSavingBank(false); }
   }
@@ -1474,7 +1474,7 @@ export function ChargesPage({ data }: { data: BootstrapData }): JSX.Element {
 
         <div className="charge-diagnostics">
           <h3>Dados para pagamento</h3>
-          <p>Conta usada so nas cobrancas desta empresa. Alterar aqui nao muda a conta das confirmacoes. As alteracoes valem para os proximos documentos gerados.</p>
+          <p>Conta usada so nas cobrancas desta empresa. Alterar aqui nao muda a conta dos fechamentos. As alteracoes valem para os proximos documentos gerados.</p>
           <button onClick={() => { const entity = legalEntities.find((item) => item.id === ownLegalEntityId); setBankEditor(entity ? { ...entity, ...chargeBankFormValues(entity) } : null); }}>Editar dados bancarios</button>
           {bankEditor ? <div>
             <strong>{bankEditor.tradeName}</strong>

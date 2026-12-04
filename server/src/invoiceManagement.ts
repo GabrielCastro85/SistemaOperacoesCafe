@@ -348,7 +348,7 @@ export function registerInvoiceManagementRoutes(app: FastifyInstance, pool: pg.P
           canCancel: status !== "CANCELED" && !linked,
           canDelete: !linked && !deal,
           canReturn: status !== "CANCELED" && activeSales(operations).length > 0,
-          lockedReason: linked ? "Nota vinculada a cobranca ou acerto de entrada." : deal ? "Nota vinculada a confirmacao de negocio ativa." : null
+          lockedReason: linked ? "Nota vinculada a cobranca ou acerto de entrada." : deal ? "Nota vinculada a fechamento ativo." : null
         }
       };
     });
@@ -642,7 +642,7 @@ export function registerInvoiceManagementRoutes(app: FastifyInstance, pool: pg.P
         throw new HttpError(409, "DOCUMENT_LINKED", "Nota ja vinculada a cobranca. Cancele/libere a cobranca antes de excluir.");
       }
       if (await hasActiveDeal(pool, id, operationIds)) {
-        throw new HttpError(409, "ACTIVE_DEAL", "Nota ja vinculada a confirmacao de negocio ativa. Cancele a confirmacao ou remova o vinculo antes de excluir.");
+        throw new HttpError(409, "ACTIVE_DEAL", "Nota ja vinculada a fechamento ativo. Cancele o fechamento ou remova o vinculo antes de excluir.");
       }
       // Linhas que apontam para a nota e nao podem sumir junto: excluir
       // deixaria a sincronizacao dos computadores com referencia quebrada.

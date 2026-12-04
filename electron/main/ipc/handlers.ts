@@ -1859,7 +1859,7 @@ export function registerIpcHandlers(ipcMain: IpcMain, context: AppContext, repos
     const { id } = data;
     const current = repository.getDealConfirmation(id);
     const suggestedName = buildDealExportFileName(repository, current, true);
-    const targetPath = await selectExportPdfPath("Salvar previa da confirmacao", suggestedName);
+    const targetPath = await selectExportPdfPath("Salvar previa do fechamento", suggestedName);
     if (!targetPath) return null;
 
     const detail = await repository.generateDealConfirmationPreview(id, data.draftInput);
@@ -1878,7 +1878,7 @@ export function registerIpcHandlers(ipcMain: IpcMain, context: AppContext, repos
     const { id } = data;
     const current = repository.getDealConfirmation(id);
     const suggestedName = buildDealExportFileName(repository, current, false);
-    const targetPath = await selectExportPdfPath("Salvar confirmacao emitida", suggestedName);
+    const targetPath = await selectExportPdfPath("Salvar fechamento emitido", suggestedName);
     if (!targetPath) return null;
 
     const detail = await repository.issueDealConfirmation(id, data.draftInput);
@@ -2095,7 +2095,7 @@ export function registerIpcHandlers(ipcMain: IpcMain, context: AppContext, repos
     return repository.setDealConfirmationSequenceFloorForAllEntities(data.floor);
   });
   handle(IPC_CHANNELS.generateConfirmationReport, async (_event, payload: unknown) => {
-    const destinationDir = await selectExportDirectory("Escolha a pasta para salvar o relatorio de confirmacoes");
+    const destinationDir = await selectExportDirectory("Escolha a pasta para salvar o relatorio de fechamentos");
     if (!destinationDir) return null;
     const report = await repository.generateConfirmationReport(payload);
     const exportedPath = copyGeneratedFileToDirectory(report.storedFilePath, destinationDir, report.fileName);

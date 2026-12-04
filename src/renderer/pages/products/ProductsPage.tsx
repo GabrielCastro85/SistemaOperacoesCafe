@@ -94,7 +94,7 @@ export function ProductsPage({ data, refresh }: { data: BootstrapData; refresh: 
 
   return (
     <section className="content-section settings compact-crud-page products-page">
-      <PageHeader title="Produtos" eyebrow="Comercial" description="Cadastre produtos usados em notas, operacoes, regras por saca e confirmacoes." />
+      <PageHeader title="Produtos" eyebrow="Comercial" description="Cadastre produtos usados em notas, operacoes, regras por saca e fechamentos." />
       <AdminBlock title="Novo produto">
         <FormGrid>
           <TextField label="Nome" value={name} onChange={setName} required />

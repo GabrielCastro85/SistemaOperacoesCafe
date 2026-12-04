@@ -7,7 +7,7 @@ const scopeLabels: Record<RoleScopeType, string> = { GLOBAL: "Todas as empresas"
 const riskLabels: Record<PermissionRiskLevel, string> = { LOW: "Baixo", MEDIUM: "Médio", HIGH: "Alto", CRITICAL: "Crítico" };
 const moduleLabels: Record<string, string> = {
   access: "Acesso", audit: "Auditoria", backups: "Backups", billing: "Cobranças", commercial: "Comercial",
-  confirmations: "Confirmações", finance: "Financeiro", integrity: "Integridade", operations: "Operações",
+  confirmations: "Fechamentos", finance: "Financeiro", integrity: "Integridade", operations: "Operações",
   settings: "Configurações", system: "Sistema"
 };
 

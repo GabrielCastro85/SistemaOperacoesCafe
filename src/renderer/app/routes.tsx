@@ -44,7 +44,7 @@ export const routeTitleById: Record<AppRouteId, string> = {
   invoiceReceipts: "Recibos de pagamento",
   periodComparison: "Comparativo de períodos",
   ledger: "Conta-corrente",
-  confirmations: "Confirmações de negócio",
+  confirmations: "Fechamentos",
   finance: "Financeiro",
   payables: "Contas a pagar",
   reports: "Relatórios",

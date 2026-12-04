@@ -225,8 +225,8 @@ export function FiscalDocumentDetailPanel({ detail, state, message, operationTyp
             </div>
           </section>
           <section className="invoice-action-card">
-            <header><span>Empresa da nota</span><strong>Necessaria para Confirmacoes</strong></header>
-            <p className="muted">Nota lancada manualmente (sem XML) nao vem com empresa/CNPJ vinculado. Sem isso ela nao aparece nas buscas de Confirmacoes por empresa ou por numero.</p>
+            <header><span>Empresa da nota</span><strong>Necessaria para Fechamentos</strong></header>
+            <p className="muted">Nota lancada manualmente (sem XML) nao vem com empresa/CNPJ vinculado. Sem isso ela nao aparece nas buscas de Fechamentos por empresa ou por numero.</p>
             {(() => {
               const linkedCompany = partnerLegalEntities.find((entity) => entity.id === detail.document.partnerLegalEntityId);
               if (linkedCompany) return <p><strong>Vinculada:</strong> {linkedCompany.legalName || linkedCompany.tradeName} ({linkedCompany.cnpj ?? "CNPJ nao informado"})</p>;

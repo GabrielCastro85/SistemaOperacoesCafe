@@ -160,7 +160,7 @@ describe("deal confirmations", () => {
     const official = issued.documents.find((doc) => doc.documentType === "ISSUED_ORIGINAL");
     expect(official?.fileHash).toMatch(/^[a-f0-9]{64}$/);
     expect(official?.storedFilePath && existsSync(official.storedFilePath)).toBe(true);
-    expect(() => repo.addDealConfirmationItem(itemInput(draft.confirmation.id, product.id, "Bloqueado", "1", "1", 3))).toThrow(/nao pode ser editada/);
+    expect(() => repo.addDealConfirmationItem(itemInput(draft.confirmation.id, product.id, "Bloqueado", "1", "1", 3))).toThrow(/nao pode ser editado/);
     db.close();
   });
 
@@ -224,7 +224,7 @@ describe("deal confirmations", () => {
     expect(repo.deleteDealConfirmation(draft.confirmation.id)).toBe(true);
 
     expect(repo.listDealConfirmations({ organizationId: villaId }).some((item) => item.id === draft.confirmation.id)).toBe(false);
-    expect(() => repo.getDealConfirmation(draft.confirmation.id)).toThrow(/nao encontrada/);
+    expect(() => repo.getDealConfirmation(draft.confirmation.id)).toThrow(/nao encontrado/);
     db.close();
   });
 
@@ -239,7 +239,7 @@ describe("deal confirmations", () => {
     expect(first.confirmation.confirmationNumber).toBe("VCMG 0001");
     expect(second.confirmation.confirmationNumber).toBe("VCMG 0002");
 
-    expect(() => repo.deleteDealConfirmation(second.confirmation.id)).toThrow(/numerada ou fora de rascunho/i);
+    expect(() => repo.deleteDealConfirmation(second.confirmation.id)).toThrow(/numerado ou fora de rascunho/i);
     // O numero e o registro continuam intactos depois da tentativa bloqueada.
     expect(repo.getDealConfirmation(second.confirmation.id).confirmation.confirmationNumber).toBe("VCMG 0002");
 
@@ -272,7 +272,7 @@ describe("deal confirmations", () => {
     // Uma confirmacao emitida nunca pode ser apagada nem tem seu numero
     // reaproveitado -- mesma regra do teste "blocks deletion..." acima,
     // valendo tambem pra numeros acima do piso.
-    expect(() => repo.deleteDealConfirmation(next.confirmation.id)).toThrow(/numerada ou fora de rascunho/i);
+    expect(() => repo.deleteDealConfirmation(next.confirmation.id)).toThrow(/numerado ou fora de rascunho/i);
     const another = await issueMinimal(repo, seller.id, buyer.id, product.id);
     expect(another.confirmation.confirmationNumber).toBe(`${prefix}0023`);
 
@@ -372,9 +372,9 @@ describe("deal confirmations", () => {
     expect(reassigned.operations.map((operation) => operation.status)).toEqual(["CONFIRMED"]);
     expect(repo.findEligibleOperations({ organizationId: villaId, clientPartnerId: buyer.id, periodStart: "2026-07-01", periodEnd: "2026-07-31" })).toHaveLength(0);
     expect(repo.findEligibleOperations({ organizationId: villaId, clientPartnerId: newBuyer.id, periodStart: "2026-07-01", periodEnd: "2026-07-31" }).map((operation) => operation.id)).toEqual([edited.operation.id]);
-    expect(() => repo.deleteFiscalDocument(edited.doc.document.id)).toThrow(/confirmacao de negocio ativa/);
+    expect(() => repo.deleteFiscalDocument(edited.doc.document.id)).toThrow(/fechamento ativo/);
     repo.cancelDealConfirmation(first.confirmation.id, "Desistencia");
-    expect(() => repo.deleteFiscalDocument(edited.doc.document.id)).toThrow(/confirmacao de negocio ativa/);
+    expect(() => repo.deleteFiscalDocument(edited.doc.document.id)).toThrow(/fechamento ativo/);
     repo.cancelDealConfirmation(second.confirmation.id, "Desistencia");
     expect(repo.getDealConfirmation(first.confirmation.id).fiscalDocuments.map((document) => document.id)).toEqual([edited.doc.document.id]);
 
@@ -507,7 +507,7 @@ describe("deal confirmations", () => {
   it("blocks another organization, duplicated links and handles cancel/replace/report/dashboard", async () => {
     const { repo, db, seller, buyer, graoPartner, product } = await setup();
     const issued = await issueMinimal(repo, seller.id, buyer.id, product.id);
-    expect(() => repo.addDealConfirmationParty({ dealConfirmationId: issued.confirmation.id, partyRole: "OTHER", businessPartnerId: graoPartner.id, partnerLegalEntityId: null, ownLegalEntityId: null, manualName: null, representativeName: null, sortOrder: 5 })).toThrow(/editada|outra organizacao/);
+    expect(() => repo.addDealConfirmationParty({ dealConfirmationId: issued.confirmation.id, partyRole: "OTHER", businessPartnerId: graoPartner.id, partnerLegalEntityId: null, ownLegalEntityId: null, manualName: null, representativeName: null, sortOrder: 5 })).toThrow(/editado|outra organizacao/);
     // Substituicao so' e' permitida a partir de uma confirmacao emitida (ISSUED/
     // SENT_FOR_SIGNATURE/SIGNED) -- preserva o numero original ligado ao
     // historico em vez de criar uma substituicao a partir de algo ja encerrado.
@@ -518,7 +518,7 @@ describe("deal confirmations", () => {
     const anotherIssued = await issueMinimal(repo, seller.id, buyer.id, product.id);
     const cancelled = repo.cancelDealConfirmation(anotherIssued.confirmation.id, "Desistencia formal");
     expect(cancelled.confirmation.status).toBe("CANCELLED");
-    expect(() => repo.replaceDealConfirmation(cancelled.confirmation.id, "Tentativa invalida")).toThrow(/emitida ou em processo de assinatura/i);
+    expect(() => repo.replaceDealConfirmation(cancelled.confirmation.id, "Tentativa invalida")).toThrow(/emitido ou em processo de assinatura/i);
     const summary = repo.getDealConfirmationSummary({ organizationId: villaId, ownLegalEntityId: null, dateStart: null, dateEnd: null, sellerPartnerId: null, buyerPartnerId: null, productId: null, status: null, signatureStatus: null });
     expect(summary.confirmations).toBeGreaterThanOrEqual(2);
     const report = await repo.generateConfirmationReport({ reportType: "CONFIRMATIONS_PERIOD", format: "EXCEL", filters: { organizationId: villaId, ownLegalEntityId: null, dateStart: null, dateEnd: null, sellerPartnerId: null, buyerPartnerId: null, productId: null, status: null, signatureStatus: null } });
