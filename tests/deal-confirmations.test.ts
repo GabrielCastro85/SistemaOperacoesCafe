@@ -186,6 +186,14 @@ describe("deal confirmations", () => {
     db.close();
   });
 
+  it("rascunho novo vem com os dados manuais em branco (sem os textos do modelo)", async () => {
+    const { repo, db } = await setup();
+    const template = repo.createDealConfirmationTemplate(templateInput());
+    const draft = repo.createDealConfirmationDraft({ organizationId: villaId, ownLegalEntityId, templateId: template.id, confirmationDate: "2026-07-17" });
+    expect(draft.confirmation).toMatchObject({ deliveryLocationSnapshot: null, paymentTermsSnapshot: null, qualityTermsSnapshot: null, generalTermsSnapshot: null });
+    db.close();
+  });
+
   it("imports signed PDF externally, preserves original and does not claim crypto validation", async () => {
     const { repo, db, dirs, seller, buyer, product } = await setup();
     const issued = await issueMinimal(repo, seller.id, buyer.id, product.id);

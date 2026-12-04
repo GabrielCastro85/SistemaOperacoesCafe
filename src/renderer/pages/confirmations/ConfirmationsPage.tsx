@@ -358,12 +358,9 @@ export function ConfirmationsPage({ data }: { data: BootstrapData }): JSX.Elemen
         templateId: templates.find((item) => item.isDefault)?.id ?? null,
         confirmationDate: new Date().toISOString().slice(0, 10),
         negotiationDate: new Date().toISOString().slice(0, 10),
-        deliveryLocationSnapshot: "Local de entrega a confirmar",
+        // Dados manuais em branco: so' sai no PDF o que for preenchido na hora.
         deliveryStartDate: null,
         deliveryEndDate: null,
-        paymentTermsSnapshot: "Condicao comercial a revisar",
-        qualityTermsSnapshot: "Qualidade conforme amostra",
-        generalTermsSnapshot: "Textos demonstrativos devem ser revisados pela empresa",
         publicNotes: null,
         internalNotes: null
       });
@@ -427,7 +424,7 @@ export function ConfirmationsPage({ data }: { data: BootstrapData }): JSX.Elemen
       totalOverrideReason: null,
       deliveryStartDate: null,
       deliveryEndDate: null,
-      deliveryLocationSnapshot: "Local de entrega a confirmar",
+      deliveryLocationSnapshot: null,
       notes: null
     });
     const ownSignerName = data.legalEntities.find((item) => item.id === confirmationOwnLegalEntityId)?.legalName ?? (dealDirection === "PURCHASE" ? "Comprador" : "Vendedor");
