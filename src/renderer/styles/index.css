@@ -6017,6 +6017,8 @@ table tbody tr:hover {
 .collector-monitor__badge--success { color: #075c38; background: #dff5e8; }
 .collector-monitor__badge--warning { color: #784803; background: #fff0cc; }
 .collector-monitor__badge--danger { color: #8b2822; background: #fde4e1; }
+.collector-monitor__badge--neutral { color: #5b544a; background: #efe9df; }
+.collector-health { margin-left: 10px; vertical-align: middle; }
 
 .collector-monitor__item dl {
   display: grid;

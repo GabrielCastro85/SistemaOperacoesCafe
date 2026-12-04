@@ -19,7 +19,7 @@ import { XmlImportQueue } from "./components/XmlImportQueue";
 import { XmlImportDataColumn } from "./components/XmlImportDataColumn";
 import { ManualFiscalDocumentForm } from "./components/ManualFiscalDocumentForm";
 import { FiscalDocumentDetailPanel } from "./components/FiscalDocumentDetailPanel";
-import { NotesSearchPanel } from "./components/NotesSearchPanel";
+import { NotesSearchPanel, collectorHealth } from "./components/NotesSearchPanel";
 import { useFiscalDocumentDetailState } from "./hooks/useFiscalDocumentDetailState";
 import { FiscalDocumentsTable, type FiscalDocumentRowView } from "./components/FiscalDocumentsTable";
 import { classifyWarehouseXml, inferXmlOperationType, parseNfeExtractedPreview, resolveOwnAndCounterparty, sortXmlQueueByCompanyAndNumber, xmlSkipReason, xmlSkipReasonLabel } from "./xmlPreview";
@@ -1456,10 +1456,14 @@ export function OperationsPage({ data }: { data: BootstrapData }): JSX.Element {
             <small>O nome e o CNPJ exato do cliente ou fornecedor ficam visiveis antes do lancamento.</small>
           </div>
         </div> : null}
-        {vulpeDevAvailable ? <details className="xml-preview-disclosure xml-source-panel" open={!isWeb}>
-          <summary>Buscar arquivos no coletor</summary>
-          <NotesSearchPanel available={vulpeDevAvailable} vulpeDevSources={vulpeDevSources} vulpePeriodStart={vulpePeriodStart} vulpePeriodEnd={vulpePeriodEnd} setVulpePeriodStart={setVulpePeriodStart} setVulpePeriodEnd={setVulpePeriodEnd} vulpeScan={vulpeScan} setVulpeScan={setVulpeScan} vulpeDirection={vulpeDirection} setVulpeDirection={setVulpeDirection} vulpeSearching={vulpeSearching} collectorStatuses={collectorStatuses} setCollectorStatuses={setCollectorStatuses} collectorMonitorError={collectorMonitorError} setCollectorMonitorError={setCollectorMonitorError} collectorCommandBusy={collectorCommandBusy} onCollectorCommand={sendCollectorCommand} setMessage={setMessage} onPrepareSource={prepareVulpeDevImport} />
-        </details> : null}
+        {vulpeDevAvailable ? <>
+          {/* Busca sempre a vista; o monitor dos coletores fica recolhido, com o estado no titulo. */}
+          <div className="xml-source-panel xml-source-panel--search"><NotesSearchPanel part="search" available={vulpeDevAvailable} vulpeDevSources={vulpeDevSources} vulpePeriodStart={vulpePeriodStart} vulpePeriodEnd={vulpePeriodEnd} setVulpePeriodStart={setVulpePeriodStart} setVulpePeriodEnd={setVulpePeriodEnd} vulpeScan={vulpeScan} setVulpeScan={setVulpeScan} vulpeDirection={vulpeDirection} setVulpeDirection={setVulpeDirection} vulpeSearching={vulpeSearching} collectorStatuses={collectorStatuses} setCollectorStatuses={setCollectorStatuses} collectorMonitorError={collectorMonitorError} setCollectorMonitorError={setCollectorMonitorError} collectorCommandBusy={collectorCommandBusy} onCollectorCommand={sendCollectorCommand} setMessage={setMessage} onPrepareSource={prepareVulpeDevImport} /></div>
+          <details className="xml-preview-disclosure xml-source-panel" open={!isWeb}>
+            <summary>Coletores {(() => { const health = collectorHealth(collectorStatuses, collectorMonitorError); return <span className={`collector-monitor__badge collector-monitor__badge--${health.tone} collector-health`}>{health.label}</span>; })()}</summary>
+            <NotesSearchPanel part="monitor" available={vulpeDevAvailable} vulpeDevSources={vulpeDevSources} vulpePeriodStart={vulpePeriodStart} vulpePeriodEnd={vulpePeriodEnd} setVulpePeriodStart={setVulpePeriodStart} setVulpePeriodEnd={setVulpePeriodEnd} vulpeScan={vulpeScan} setVulpeScan={setVulpeScan} vulpeDirection={vulpeDirection} setVulpeDirection={setVulpeDirection} vulpeSearching={vulpeSearching} collectorStatuses={collectorStatuses} setCollectorStatuses={setCollectorStatuses} collectorMonitorError={collectorMonitorError} setCollectorMonitorError={setCollectorMonitorError} collectorCommandBusy={collectorCommandBusy} onCollectorCommand={sendCollectorCommand} setMessage={setMessage} onPrepareSource={prepareVulpeDevImport} />
+          </details>
+        </> : null}
         <div className="xml-stepper-top">
           <Stepper activeId={xmlImportSteps.find((step) => step.status === "current")?.id ?? "save"} steps={xmlImportSteps} />
           {xmlActivity ? <p className="xml-activity" role="status">{{ reading: "Lendo os arquivos XML…", validating: "Validando os arquivos do lote…", saving: "Salvando a importação…" }[xmlActivity]}</p> : null}

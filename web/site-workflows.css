@@ -271,6 +271,8 @@ html.site .xml-workbench { padding: 0; margin-inline: 0; border: 0; min-inline-s
 html.site .web-operations-page .xml-workbench[data-has-files="false"] { grid-template-columns: minmax(0, 1fr) !important; }
 html.site .xml-workbench[data-has-files="false"] > :is(.xml-file-preview, .xml-file-classification) { display: none; }
 html.site .xml-source-panel > div { margin: 0 10px 10px; }
+html.site .xml-source-panel--search > div { margin: 0 0 12px; }
+html.site .xml-source-panel > .collector-monitor { margin: 0 10px 10px; }
 html.site .xml-activity {
   margin: 8px 0 0;
   padding: 8px 12px;

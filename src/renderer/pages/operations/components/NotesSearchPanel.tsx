@@ -8,7 +8,8 @@ type VulpeSource = { source: "VILLA_MG" | "VILLA_ES" | "VILLA_SP" | "GRAO_MG" | 
 
 // Busca de notas no coletor: monitor do coletor, periodo, fontes e resultado da ultima varredura.
 // Estado e acoes continuam na pagina; aqui so se desenha.
-export function NotesSearchPanel({ available, vulpeDevSources, vulpePeriodStart, vulpePeriodEnd, setVulpePeriodStart, setVulpePeriodEnd, vulpeScan, setVulpeScan, vulpeDirection, setVulpeDirection, vulpeSearching, collectorStatuses, setCollectorStatuses, collectorMonitorError, setCollectorMonitorError, collectorCommandBusy, onCollectorCommand, setMessage, onPrepareSource }: {
+export function NotesSearchPanel({ part, available, vulpeDevSources, vulpePeriodStart, vulpePeriodEnd, setVulpePeriodStart, setVulpePeriodEnd, vulpeScan, setVulpeScan, vulpeDirection, setVulpeDirection, vulpeSearching, collectorStatuses, setCollectorStatuses, collectorMonitorError, setCollectorMonitorError, collectorCommandBusy, onCollectorCommand, setMessage, onPrepareSource }: {
+  part: "search" | "monitor";
   available: boolean;
   vulpeDevSources: VulpeSource[];
   vulpePeriodStart: string;
@@ -30,11 +31,7 @@ export function NotesSearchPanel({ available, vulpeDevSources, vulpePeriodStart,
   onPrepareSource: (source: VulpeSource["source"]) => unknown;
 }): JSX.Element | null {
   if (!available) return null;
-  return (
-    <>
-          <div className="operation-warning-card operation-warning-card--neutral">
-            <strong>Buscar notas emitidas e recebidas</strong>
-            <span>Escolha se quer as notas emitidas ou as notas de entrada e qual empresa propria deve ser consultada. O sistema remove as chaves ja cadastradas e nao lanca nada antes da sua confirmacao.</span>
+  if (part === "monitor") return (
             <section className="collector-monitor" aria-label="Monitor do coletor remoto">
               <div className="collector-monitor__heading">
                 <div>
@@ -64,6 +61,12 @@ export function NotesSearchPanel({ available, vulpeDevSources, vulpePeriodStart,
                 </div>
               )}
             </section>
+  );
+  return (
+    <>
+          <div className="operation-warning-card operation-warning-card--neutral">
+            <strong>Buscar notas emitidas e recebidas</strong>
+            <span>Escolha se quer as notas emitidas ou as notas de entrada e qual empresa propria deve ser consultada. O sistema remove as chaves ja cadastradas e nao lanca nada antes da sua confirmacao.</span>
             <FormGrid>
               <DateInput
                 label="Data inicial"
@@ -108,4 +111,17 @@ export function NotesSearchPanel({ available, vulpeDevSources, vulpePeriodStart,
           </div>
     </>
   );
+}
+
+// Resumo dos coletores para a barra recolhida: "Funcionando" ou quantos estao com erro.
+export function collectorHealth(collectors: CollectorMonitorStatus[], monitorError: string | null): { tone: "success" | "warning" | "danger" | "neutral"; label: string } {
+  if (!collectors.length) return monitorError ? { tone: "danger", label: "Monitor indisponível" } : { tone: "neutral", label: "Sem sinal do monitor" };
+  const failing = collectors.filter((collector) => !collector.online || collector.status === "ERROR");
+  if (failing.length) {
+    const names = [...new Set(failing.map((collector) => collector.sourceLabel))].join(", ");
+    return { tone: "danger", label: `Erro em ${failing.length} coletor${failing.length > 1 ? "es" : ""} (${names})` };
+  }
+  const pending = collectors.filter((collector) => collector.status === "PENDING_RETRY").length;
+  if (pending) return { tone: "warning", label: `Envio pendente em ${pending} coletor${pending > 1 ? "es" : ""}` };
+  return { tone: "success", label: "Funcionando" };
 }
