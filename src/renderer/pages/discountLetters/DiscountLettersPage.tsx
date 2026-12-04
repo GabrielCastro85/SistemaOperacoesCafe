@@ -120,7 +120,8 @@ function toDraft(form: Form): Draft {
   return {
     notes: form.notes.map((note) => ({ id: note.id,
       coveredMilliSacks: note.quantity ? scaled(note.quantity, 3) : undefined,
-      allocatedCents: note.allocation ? scaled(note.allocation, 2) : undefined })),
+      // Rateio manual so faz sentido com mais de uma nota; com uma, a nota leva o desagio inteiro.
+      allocatedCents: note.allocation && form.notes.length > 1 ? scaled(note.allocation, 2) : undefined })),
     grantorCnpj: form.grantorCnpj, issuePlace: form.issuePlace || undefined,
     externalReferences: form.externalReferences.split(/[\n;,]+/).map((reference) => reference.trim()).filter(Boolean),
     confirmationIds: form.confirmationIds, amount: form.mode === "TOTAL" ? { mode: "TOTAL", totalCents: amount } : { mode: "PER_SACK", centsPerSack: amount },
@@ -183,6 +184,11 @@ export function DiscountLettersPage({ initialNote }: { initialNote: string | nul
   const [preview, setPreview] = useState<Uint8Array | null>(null);
   const [previewUrl, setPreviewUrl] = useState("");
   const previewRef = useRef<HTMLElement>(null);
+  // O aviso de erro aparece perto de onde a pessoa esta (dentro do formulario
+  // quando ele esta aberto) e rola ate ficar visivel: antes ficava no topo e o
+  // botao parecia nao fazer nada.
+  const errorRef = useRef<HTMLParagraphElement>(null);
+  useEffect(() => { if (error) errorRef.current?.scrollIntoView({ block: "center", behavior: "smooth" }); }, [error]);
   useEffect(() => { if (previewUrl) previewRef.current?.scrollIntoView({ block: "start" }); }, [previewUrl]);
 
   useEffect(() => {
@@ -261,7 +267,7 @@ export function DiscountLettersPage({ initialNote }: { initialNote: string | nul
         setDetail(null); setForm(empty); setPreview(null); setCancelReason(null);
         setNotes(await queryDiscountLetters({ action: "notes" }));
       })}>Nova carta</button>} />
-    {error && <p role="alert" className="discount-error">{error}</p>}
+    {error && !form && <p ref={errorRef} role="alert" className="discount-error">{error}</p>}
     <section className="panel discount-panel" aria-label="Cartas cadastradas">
       <div className="discount-fields">
         <label>Pesquisar cartas<input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Número, empresa, nota ou fechamento" /></label>
@@ -321,7 +327,7 @@ export function DiscountLettersPage({ initialNote }: { initialNote: string | nul
               {(note.issueDate || note.products?.length || note.netWeightKg) && <small>{[discountDateBr(note.issueDate), note.products?.join(", "), note.netWeightKg && `${note.netWeightKg} kg`].filter(Boolean).join(" · ")}</small>}
               {entry && <div className="discount-fields">
                 <label>Sacas abrangidas<input inputMode="decimal" placeholder={String(note.milliSacks / 1000)} value={entry.quantity} onChange={(event) => update({ notes: form.notes.map((line) => line.id === note.id ? { ...line, quantity: event.target.value } : line) })} /></label>
-                <label>Rateio manual em R$<input inputMode="decimal" placeholder="Proporcional" value={entry.allocation} onChange={(event) => update({ notes: form.notes.map((line) => line.id === note.id ? { ...line, allocation: event.target.value } : line) })} /></label>
+                {form.notes.length > 1 && <label>Rateio desta nota em R$ (opcional)<input inputMode="decimal" placeholder="Proporcional" value={entry.allocation} onChange={(event) => update({ notes: form.notes.map((line) => line.id === note.id ? { ...line, allocation: event.target.value } : line) })} /></label>}
               </div>}
             </div>;
           })}
@@ -376,6 +382,7 @@ export function DiscountLettersPage({ initialNote }: { initialNote: string | nul
           ? [...form.confirmationIds, confirmation.id] : form.confirmationIds.filter((id) => id !== confirmation.id) })} /> {confirmation.number}</label>)}
         {form.confirmationIds.length > 0 && <p>{form.confirmationIds.length} confirmação(ões) selecionada(s)</p>}
       </details>
+      {error && <p ref={errorRef} role="alert" className="discount-error">{error}</p>}
       <div className="discount-actions">
         <button disabled={busy} type="submit">Salvar rascunho</button>
         <button disabled={busy} type="button" onClick={() => void execute(async () => setPreview(await queryDiscountLetters({ action: "preview", id: detail?.id, draft: toDraft(form) })))}>Visualizar PDF</button>
