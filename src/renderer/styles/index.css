@@ -3567,6 +3567,54 @@ table tbody tr:hover {
   background: color-mix(in srgb, var(--color-accent) 10%, white);
 }
 
+/* Fechamento sem nota: varios produtos (ex.: arabica + conilon, cada um com seu preco). */
+.manual-deal-items {
+  display: grid;
+  gap: 12px;
+  margin-top: 12px;
+  padding: 16px;
+  border: 1px solid #e0dbcf;
+  border-radius: var(--radius-lg);
+  background: #fffdf8;
+}
+
+.manual-deal-items__row {
+  display: grid;
+  grid-template-columns: minmax(200px, 2fr) minmax(110px, 1fr) minmax(130px, 1fr) minmax(130px, auto) minmax(90px, auto);
+  gap: 12px;
+  align-items: end;
+}
+
+.manual-deal-items__row > * {
+  min-width: 0;
+}
+
+.manual-deal-items__total {
+  display: flex;
+  align-items: center;
+  min-height: 40px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.manual-deal-items__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+@media (max-width: 760px) {
+  .manual-deal-items__row {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .manual-deal-items__row > :first-child {
+    grid-column: 1 / -1;
+  }
+}
+
 .confirmation-company-selected span {
   color: var(--color-muted);
   font-size: 12px;

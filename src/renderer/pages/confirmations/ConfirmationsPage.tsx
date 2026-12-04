@@ -27,6 +27,8 @@ interface SourceDocumentRow {
 }
 
 const MAX_NOTES_PER_CONFIRMATION = 6;
+// Mesmo limite do PDF de uma pagina (dealConfirmationFiles: ate 6 itens negociados).
+const MAX_MANUAL_ITEMS = 6;
 const CONFIRMATIONS_PAGE_SIZE = 50;
 
 function todayDate(): string {
@@ -124,6 +126,11 @@ export function ConfirmationsPage({ data }: { data: BootstrapData }): JSX.Elemen
   const [buyerId, setBuyerId] = useState("");
   const [manualDealDirection, setManualDealDirection] = useState<ConfirmationDealDirection>("SALE");
   const [manualCounterpartyLegalEntityId, setManualCounterpartyLegalEntityId] = useState("");
+  // Fechamento sem nota: um ou mais produtos, cada um com sacas e preco proprios
+  // (ex.: 2000 sc de arabica e 1000 sc de conilon). O PDF compacto aceita ate 6 itens.
+  const [manualItems, setManualItems] = useState<Array<{ key: string; productId: string; quantity: string; price: string }>>(
+    () => [{ key: crypto.randomUUID(), productId: "", quantity: "", price: "" }]
+  );
   const [sourceDealDirection, setSourceDealDirection] = useState<ConfirmationDealDirectionChoice>("AUTO");
   const [productId, setProductId] = useState("");
   const [quantity, setQuantity] = useState("685");
@@ -329,8 +336,14 @@ export function ConfirmationsPage({ data }: { data: BootstrapData }): JSX.Elemen
 
   async function createManual(): Promise<void> {
     const counterparty = partnerTargetFromLegalEntityId(manualCounterpartyLegalEntityId);
-    const normalizedQuantity = quantity.trim().replace(",", ".");
-    const normalizedPrice = price.trim().replace(",", ".");
+    // "1.234,56" ou "1234.56" -> "1234.56"
+    const normalizeDecimal = (value: string) => {
+      const trimmed = value.trim();
+      return trimmed.includes(",") ? trimmed.replace(/\./g, "").replace(",", ".") : trimmed;
+    };
+    const lines = manualItems
+      .map((item) => ({ productId: item.productId, quantity: normalizeDecimal(item.quantity), price: normalizeDecimal(item.price) }))
+      .filter((item) => item.productId || item.quantity || item.price);
     if (!ownLegalEntityId) {
       setMessage("Erro: selecione a empresa própria que participa do fechamento.");
       return;
@@ -339,17 +352,28 @@ export function ConfirmationsPage({ data }: { data: BootstrapData }): JSX.Elemen
       setMessage(`Erro: selecione a empresa ${manualDealDirection === "PURCHASE" ? "vendedora" : "compradora"} na base de dados.`);
       return;
     }
-    if (!productId) {
+    if (lines.length === 0) {
       setMessage("Erro: selecione o produto do fechamento.");
       return;
     }
-    if (!Number.isFinite(Number(normalizedQuantity)) || Number(normalizedQuantity) <= 0) {
-      setMessage("Erro: informe uma quantidade de sacas maior que zero.");
+    if (lines.length > MAX_MANUAL_ITEMS) {
+      setMessage(`Erro: o fechamento aceita no máximo ${MAX_MANUAL_ITEMS} produtos.`);
       return;
     }
-    if (!Number.isFinite(Number(normalizedPrice)) || Number(normalizedPrice) <= 0) {
-      setMessage("Erro: informe um preço por saca maior que zero.");
-      return;
+    for (const [index, line] of lines.entries()) {
+      const label = lines.length > 1 ? ` (produto ${index + 1})` : "";
+      if (!line.productId) {
+        setMessage(`Erro: selecione o produto${label}.`);
+        return;
+      }
+      if (!Number.isFinite(Number(line.quantity)) || Number(line.quantity) <= 0) {
+        setMessage(`Erro: informe uma quantidade de sacas maior que zero${label}.`);
+        return;
+      }
+      if (!Number.isFinite(Number(line.price)) || Number(line.price) <= 0) {
+        setMessage(`Erro: informe um preço por saca maior que zero${label}.`);
+        return;
+      }
     }
     try {
       const draft = await window.operationsCafe.createDealConfirmationDraft({
@@ -366,25 +390,51 @@ export function ConfirmationsPage({ data }: { data: BootstrapData }): JSX.Elemen
       });
       await addPartiesItemsAndSigners(
         draft.confirmation.id,
-        false,
+        true,
         draft.confirmation.ownLegalEntityId,
         counterparty,
         counterparty,
-        manualDealDirection,
-        normalizedQuantity,
-        normalizedPrice
+        manualDealDirection
       );
+      for (const [index, line] of lines.entries()) {
+        await window.operationsCafe.addDealConfirmationItem(manualItemInput(draft.confirmation.id, index, line.productId, line.quantity, line.price));
+      }
       const refreshed = await window.operationsCafe.getDealConfirmation(draft.confirmation.id);
       setDetail(refreshed);
       loadBankFieldsFromDetail(refreshed);
       setPreviewBase64(null);
       setView("detail");
+      setManualItems([{ key: crypto.randomUUID(), productId: "", quantity: "", price: "" }]);
       setMessage("Fechamento manual criado.");
       await load();
       scrollTo(detailRef);
     } catch (errorValue) {
       setMessage(`Erro: ${errorValue instanceof Error ? errorValue.message : "falha ao criar fechamento."}`);
     }
+  }
+
+  function manualItemInput(confirmationId: string, sortOrder: number, itemProductId: string, itemQuantity: string, itemPrice: string) {
+    return {
+      dealConfirmationId: confirmationId,
+      sortOrder,
+      productId: itemProductId,
+      productNameSnapshot: products.find((item) => item.id === itemProductId)?.name ?? "Cafe",
+      productDescriptionSnapshot: null,
+      cropSnapshot: null,
+      qualitySnapshot: "Bebida dura",
+      packagingSnapshot: "Sacas",
+      originSnapshot: null,
+      destinationSnapshot: null,
+      quantitySacksDecimal: itemQuantity,
+      sackWeightKgDecimal: "60",
+      unitPriceDecimal: itemPrice,
+      totalAmountCents: null,
+      totalOverrideReason: null,
+      deliveryStartDate: null,
+      deliveryEndDate: null,
+      deliveryLocationSnapshot: null,
+      notes: null
+    };
   }
 
   async function addPartiesItemsAndSigners(
@@ -406,27 +456,7 @@ export function ConfirmationsPage({ data }: { data: BootstrapData }): JSX.Elemen
     } else if (confirmationDeliveryRecipient) {
       await window.operationsCafe.addDealConfirmationParty({ dealConfirmationId: confirmationId, partyRole: "DELIVERY_RECIPIENT", businessPartnerId: confirmationDeliveryRecipient.businessPartnerId, partnerLegalEntityId: confirmationDeliveryRecipient.partnerLegalEntityId, ownLegalEntityId: null, manualName: confirmationDeliveryRecipient.manualName, representativeName: null, sortOrder: 3 });
     }
-    if (!skipItem && productId) await window.operationsCafe.addDealConfirmationItem({
-      dealConfirmationId: confirmationId,
-      sortOrder: 0,
-      productId,
-      productNameSnapshot: products.find((item) => item.id === productId)?.name ?? "Cafe",
-      productDescriptionSnapshot: null,
-      cropSnapshot: null,
-      qualitySnapshot: "Bebida dura",
-      packagingSnapshot: "Sacas",
-      originSnapshot: null,
-      destinationSnapshot: null,
-      quantitySacksDecimal: itemQuantity,
-      sackWeightKgDecimal: "60",
-      unitPriceDecimal: itemPrice,
-      totalAmountCents: null,
-      totalOverrideReason: null,
-      deliveryStartDate: null,
-      deliveryEndDate: null,
-      deliveryLocationSnapshot: null,
-      notes: null
-    });
+    if (!skipItem && productId) await window.operationsCafe.addDealConfirmationItem(manualItemInput(confirmationId, 0, productId, itemQuantity, itemPrice));
     const ownSignerName = data.legalEntities.find((item) => item.id === confirmationOwnLegalEntityId)?.legalName ?? (dealDirection === "PURCHASE" ? "Comprador" : "Vendedor");
     const counterpartySignerName = confirmationBuyer?.displayName ?? (dealDirection === "PURCHASE" ? "Vendedor" : "Comprador");
     await window.operationsCafe.addDealSigner({ dealConfirmationId: confirmationId, partyRole: "SELLER", name: dealDirection === "PURCHASE" ? counterpartySignerName : ownSignerName, documentNumber: null, positionTitle: null, email: null, phone: null, signatureOrder: 1, signatureStatus: "PENDING", signedAt: null, notes: null });
@@ -1111,11 +1141,33 @@ export function ConfirmationsPage({ data }: { data: BootstrapData }): JSX.Elemen
                   legalEntities={partnerLegalEntities}
                   placeholder="Digite o nome, fantasia ou CNPJ da empresa"
                 />
-                <SelectField label="Produto" value={productId} onChange={setProductId} options={products.map((item) => [item.id, item.name])} />
-                <TextField label="Sacas" value={quantity} onChange={setQuantity} />
-                <TextField label="Preco por saca" value={price} onChange={setPrice} />
-                <button className="primary" onClick={() => void createManual()}>Continuar para o fechamento</button>
               </FormGrid>
+              <div className="manual-deal-items">
+                <strong>Produtos do fechamento</strong>
+                {manualItems.map((item, index) => {
+                  const updateItem = (patch: Partial<typeof item>) => setManualItems((current) => current.map((row) => row.key === item.key ? { ...row, ...patch } : row));
+                  const sacks = Number(item.quantity.trim().includes(",") ? item.quantity.trim().replace(/\./g, "").replace(",", ".") : item.quantity.trim());
+                  const unit = Number(item.price.trim().includes(",") ? item.price.trim().replace(/\./g, "").replace(",", ".") : item.price.trim());
+                  const lineTotal = Number.isFinite(sacks) && Number.isFinite(unit) && sacks > 0 && unit > 0 ? sacks * unit : null;
+                  return (
+                    <div className="manual-deal-items__row" key={item.key}>
+                      <SelectField label={manualItems.length > 1 ? `Produto ${index + 1}` : "Produto"} value={item.productId} onChange={(value) => updateItem({ productId: value })} options={products.map((product) => [product.id, product.name])} />
+                      <TextField label="Sacas" value={item.quantity} onChange={(value) => updateItem({ quantity: value })} />
+                      <TextField label="Preço por saca" value={item.price} onChange={(value) => updateItem({ price: value })} />
+                      <span className="manual-deal-items__total">{lineTotal !== null ? lineTotal.toLocaleString("pt-BR", { style: "currency", currency: "BRL" }) : "—"}</span>
+                      {manualItems.length > 1 ? (
+                        <button type="button" className="manual-deal-items__remove" aria-label={`Remover produto ${index + 1}`} onClick={() => setManualItems((current) => current.filter((row) => row.key !== item.key))}>Remover</button>
+                      ) : <span />}
+                    </div>
+                  );
+                })}
+                <div className="manual-deal-items__actions">
+                  {manualItems.length < MAX_MANUAL_ITEMS ? (
+                    <button type="button" onClick={() => setManualItems((current) => [...current, { key: crypto.randomUUID(), productId: "", quantity: "", price: "" }])}>+ Adicionar produto</button>
+                  ) : <span className="muted">Máximo de {MAX_MANUAL_ITEMS} produtos por fechamento.</span>}
+                  <button className="primary" onClick={() => void createManual()}>Continuar para o fechamento</button>
+                </div>
+              </div>
             </AdminBlock>
           )}
         </>
