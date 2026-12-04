@@ -34,7 +34,8 @@ export const navigationGroups: NavigationGroup[] = [
       { id: "partners", label: "Clientes e empresas", legacyMenu: "Clientes", path: "/partners", icon: "◉" },
       { id: "products", label: "Produtos", legacyMenu: "Produtos", path: "/products", icon: "□" },
       { id: "rates", label: "Regras por saca", legacyMenu: "Regras por saca", path: "/billing/rates", icon: "◇" },
-      { id: "confirmations", label: "Fechamentos", legacyMenu: "Confirmacoes", path: "/confirmations", icon: "✓" }
+      { id: "confirmations", label: "Fechamentos", legacyMenu: "Confirmacoes", path: "/confirmations", icon: "✓" },
+      { id: "discountLetters", label: "Cartas de Deságio", legacyMenu: "Cartas de Deságio", path: "/discount-letters", icon: "▤" }
     ]
   },
   {

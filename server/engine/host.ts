@@ -10,6 +10,7 @@ import { ensureAppDirectories, resolveAppDirectories } from "../../electron/main
 import { AuthError, AuthService } from "../../electron/main/services/security.js";
 import { IPC_CHANNELS } from "../../src/shared/ipc/channels.js";
 import { NeedsUploadError, requestContext, type EngineRequestContext } from "./requestContext.js";
+import type { DiscountActor } from "../src/discountLetters.js";
 import {
   ADMIN_NOTICE_USERNAMES, brazilDate, buildAdminNotices, completeNotice, dailyGrowthBytes, recordSample, snoozeNotice,
   type DatabaseUsage, type NoticeDismissals, type StorageSample, type VolumeUsage
@@ -60,7 +61,14 @@ export function decodeFromJson(value: unknown): unknown {
   return value;
 }
 
-export function createEngine(options: { dataDir: string; version: string; centralStorage?: () => Promise<DatabaseUsage> }) {
+// Trabalho que nao usa o SQLite do motor (ex.: Cartas de Desagio no PostgreSQL
+// central). O handler confere sessao e permissao dentro da fila e devolve isto;
+// o restante roda fora da fila, sem travar os outros usuarios.
+class OutsideQueue {
+  constructor(readonly work: () => Promise<unknown>) {}
+}
+
+export function createEngine(options: { dataDir: string; version: string; centralStorage?: () => Promise<DatabaseUsage>; discountLetters?: (actor: DiscountActor, payload: unknown) => Promise<unknown> }) {
   const directories = resolveAppDirectories(options.dataDir);
   ensureAppDirectories(directories);
   const uploadsDir = join(options.dataDir, "web-uploads");
@@ -141,6 +149,43 @@ export function createEngine(options: { dataDir: string; version: string; centra
   // No servidor nao existe "criar o primeiro administrador": quem entra e do
   // servidor central e o login do app provisiona o usuario local.
   handlers.set(IPC_CHANNELS.authNeedsBootstrap, () => false);
+  if (options.discountLetters) {
+    const discountLetters = options.discountLetters;
+    handlers.set("discountLetters:invoke", (_event, payload) => {
+      const session = auth.requireSession();
+      const active = readScope();
+      if (!active?.organizationId || !active.legalEntityId) {
+        throw new AuthError("Selecione a empresa emissora.", "ACCESS_DENIED");
+      }
+      const allowed = db.prepare(`
+        SELECT 1 FROM user_role_assignments a
+        JOIN roles r ON r.id = a.role_id AND r.is_active = 1
+        JOIN role_permissions rp ON rp.role_id = r.id
+        JOIN permissions p ON p.id = rp.permission_id AND p.is_active = 1
+        WHERE a.user_id = ? AND a.is_active = 1
+          AND (a.expires_at IS NULL OR a.expires_at > ?)
+          AND (a.organization_id IS NULL OR a.organization_id = ?)
+          AND (a.legal_entity_id IS NULL OR a.legal_entity_id = ?)
+          AND p.code = confirmations.manage
+          AND (
+            (r.id = role-system-admin AND a.organization_id IS NULL AND a.legal_entity_id IS NULL)
+            OR EXISTS (SELECT 1 FROM user_role_legal_entity_access e
+              WHERE e.user_id = a.user_id AND e.organization_id = ?
+                AND (e.legal_entity_id = ? OR (e.legal_entity_id IS NULL AND e.access_mode = ALL)))
+            OR (a.organization_id IS NOT NULL AND NOT EXISTS (
+              SELECT 1 FROM user_role_legal_entity_access e WHERE e.user_id = a.user_id))
+          )
+      `).get(session.user.id, new Date().toISOString(), active.organizationId, active.legalEntityId, active.organizationId, active.legalEntityId);
+      if (!allowed) throw new AuthError("Seu perfil não permite gerenciar cartas nesta empresa.", "ACCESS_DENIED");
+      const actor: DiscountActor = {
+        organizationId: active.organizationId,
+        legalEntityId: active.legalEntityId,
+        normalizedUsername: session.user.normalizedUsername,
+        settingsDir: directories.settingsDir
+      };
+      return new OutsideQueue(() => discountLetters(actor, payload));
+    });
+  }
   // O servidor nao e um computador para autorizar: cada usuario entra com a propria senha do central.
   handlers.set(IPC_CHANNELS.authCentralConnectionStatus, () => ({ configured: true }));
 
@@ -262,7 +307,7 @@ export function createEngine(options: { dataDir: string; version: string; centra
     return value;
   };
 
-  const run = async (webSessionId: string, channel: string, payload: unknown, uploadIds: string[] | null): Promise<EngineResult> => {
+  const run = async (webSessionId: string, channel: string, payload: unknown, uploadIds: string[] | null): Promise<EngineResult | OutsideQueue> => {
     const handler = channel === "engine:slowCalls"
       ? async () => {
         if (!auth.getCurrentSession()) throw new AuthError("Entre no sistema para ver as chamadas lentas.", "SESSION_REQUIRED");
@@ -286,6 +331,7 @@ export function createEngine(options: { dataDir: string; version: string; centra
       if (!handler || BLOCKED_CHANNELS.has(channel)) throw new AuthError("Esta funcao nao esta disponivel no site.", "NOT_AVAILABLE");
       const safePayload = sanitizePaths(payload);
       const result = await requestContext.run(context, () => handler({ sender: null }, decodeFromJson(safePayload)));
+      if (result instanceof OutsideQueue) return result;
       for (const path of context.savedPaths) {
         if (existsSync(path) && !context.downloads.some((item) => item.path === path)) context.downloads.push({ name: basename(path), path });
       }
@@ -332,7 +378,19 @@ export function createEngine(options: { dataDir: string; version: string; centra
         }
       });
       queue = next.catch(() => undefined);
-      return next;
+      return next.then(async (outcome) => {
+        if (!(outcome instanceof OutsideQueue)) return outcome;
+        const startedAt = Date.now();
+        try {
+          return { ok: true, result: encodeForJson(await outcome.work()), downloads: [], prints: [], clipboardText: null, clipboardImagePng: null };
+        } catch (error) {
+          const message = error instanceof Error ? error.message : String(error);
+          const code = error instanceof AuthError ? error.code : undefined;
+          return { ok: false, error: { message, code }, downloads: [], prints: [], clipboardText: null, clipboardImagePng: null };
+        } finally {
+          recordSlow(`${channel} (fora da fila)`, 0, Date.now() - startedAt);
+        }
+      });
     },
     saveUpload(name: string, content: Buffer): { id: string; path: string; name: string } {
       const id = randomUUID();

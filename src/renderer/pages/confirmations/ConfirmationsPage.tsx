@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { LinkedDiscountLetters } from "../discountLetters/LinkedDiscountLetters";
 import type { BootstrapData, BusinessPartner, BusinessPartnerLegalEntity, DealClauseTemplate, DealConfirmation, DealConfirmationDetail, DealConfirmationSummary, DealConfirmationTemplate, FiscalDocument, Product } from "../../../shared/types/domain";
 import { formatCurrencyFromCents, formatDateBr, formatSacks, onlyDigits } from "../../../shared/utils/format";
 import { sumDecimalTexts } from "../../../shared/utils/decimal";
@@ -1247,6 +1248,7 @@ export function ConfirmationsPage({ data }: { data: BootstrapData }): JSX.Elemen
                   <article><span>Versoes</span><strong>{detail.documents.length}</strong></article>
                   <article><span>Pendencias</span><strong>{detail.pendingIssues.length}</strong></article>
                 </div>
+                <LinkedDiscountLetters key={detail.confirmation.id} confirmationId={detail.confirmation.id} originalCents={detail.confirmation.totalCommercialAmountCents} />
                 <div className="confirmation-issue-review">
                   <div className="section-title-row">
                     <div>

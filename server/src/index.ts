@@ -22,6 +22,7 @@ import { registerConfirmationManagementRoutes } from "./confirmationManagement.j
 import { registerChargeManagementRoutes } from "./chargeManagement.js";
 import { registerSettlementManagementRoutes } from "./settlementManagement.js";
 import { registerAppEngineRoutes, type Engine } from "./appEngineRoutes.js";
+import { createDiscountLetterService, type DiscountActor } from "./discountLetters.js";
 
 const config = loadConfig();
 const pool = createPool(config);
@@ -82,7 +83,7 @@ const loadEngine = (): Promise<Engine> => {
     process.env.ENGINE_DATA_DIR = dataDir;
     const modulePath = new URL("../../../dist-engine/host.mjs", import.meta.url).href;
     type CentralStorage = { bytes: number; largestTables: Array<{ name: string; bytes: number }> };
-    const { createEngine } = await import(modulePath) as { createEngine(options: { dataDir: string; version: string; centralStorage?: () => Promise<CentralStorage> }): Engine };
+    const { createEngine } = await import(modulePath) as { createEngine(options: { dataDir: string; version: string; centralStorage?: () => Promise<CentralStorage>; discountLetters?: (actor: DiscountActor, payload: unknown) => Promise<unknown> }): Engine };
     app.log.info({ dataDir }, "Motor do app carregado para o site");
     // Tamanho do banco central (Neon) para o aviso de armazenamento do dono.
     const centralStorage = async (): Promise<CentralStorage> => {
@@ -92,7 +93,7 @@ const loadEngine = (): Promise<Engine> => {
       );
       return { bytes: Number(size.rows[0]?.bytes ?? 0), largestTables: tables.rows.map((row) => ({ name: row.name, bytes: Number(row.bytes) })) };
     };
-    return createEngine({ dataDir, version: process.env.RAILWAY_GIT_COMMIT_SHA?.slice(0, 7) ?? "web", centralStorage });
+    return createEngine({ dataDir, version: process.env.RAILWAY_GIT_COMMIT_SHA?.slice(0, 7) ?? "web", centralStorage, discountLetters: createDiscountLetterService(pool) });
   })().catch((error: unknown) => { enginePromise = null; throw error; });
   return enginePromise;
 };

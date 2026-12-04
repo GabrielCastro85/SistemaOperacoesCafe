@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { LinkedDiscountLetters } from "../discountLetters/LinkedDiscountLetters";
 import type { BootstrapData, BusinessPartner, BusinessPartnerLegalEntity, FiscalDocument, FiscalDocumentDetail, Product, SheetPreview, SpreadsheetImportJob, SpreadsheetImportRow, WorkbookInspection, XmlFileInspection, XmlImportFile, XmlImportJob } from "../../../shared/types/domain";
 import { formatCurrencyFromCents, formatDateBr, formatDateOnlyBr, onlyDigits, parseCurrencyToCents } from "../../../shared/utils/format";
 import { EmptyState, ListStepsIcon, PageHeader, StatusBadge, Stepper, Tabs } from "../../design-system";
@@ -1423,6 +1424,7 @@ export function OperationsPage({ data }: { data: BootstrapData }): JSX.Element {
       </AdminBlock>
       {detail ? <div ref={manualDetailRef}>
         <FiscalDocumentDetailPanel detail={detail} state={detailState} message={message} operationType={operationType} setMessage={setMessage} setDetail={setDetail} products={products} partners={partners} secondaryPartners={secondaryPartners} partnerLegalEntities={partnerLegalEntities} partnerName={partnerName} onReload={load} onAddItem={addItemAndOperation} onCompleteTriangulation={completeDetailTriangulation} onDelete={deleteCurrentDocument} onLinkCompany={linkCompanyToDocument} onOverrideFirstOperation={overrideFirstOperation} onSavePackagingUnitValue={savePackagingUnitValue} />
+        <LinkedDiscountLetters key={detail.document.id} noteId={detail.document.id} originalCents={detail.document.totalAmountCents} />
       </div> : null}
       </>}
       {pageTab === "spreadsheets" && <>

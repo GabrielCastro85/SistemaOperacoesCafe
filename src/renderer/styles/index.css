@@ -7581,3 +7581,47 @@ html.site .content-section .cards.cards--six,
 .app-statusbar__pending-notes:focus-visible {
   text-decoration-style: solid;
 }
+
+/* Cartas de Desagio */
+.discount-letters { display: grid; align-content: start; gap: 1rem; min-width: 0; padding: clamp(.75rem, 2vw, 2rem); }
+.discount-heading, .discount-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem; }
+.discount-heading { justify-content: space-between; }
+.discount-heading h1, .discount-heading h2 { margin: 0; }
+.discount-panel {
+  display: grid;
+  align-content: start;
+  gap: .85rem;
+  min-width: 0;
+  padding: clamp(.75rem, 1.7vw, 1.35rem);
+  border: 1px solid var(--site-line, color-mix(in srgb, currentColor 18%, transparent));
+  border-radius: var(--site-radius, .65rem);
+  background: var(--site-surface, transparent);
+}
+.discount-panel :is(h2, h3, p, dl) { margin-block: 0; }
+.discount-preview-panel { scroll-margin-top: 7rem; }
+.discount-panel fieldset { display: grid; gap: .7rem; min-width: 0; border: 0; padding: 0; margin: 0; }
+.discount-panel legend { font-weight: 650; margin: 0 0 .65rem; padding: 0; }
+.discount-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: .65rem; align-items: end; }
+.discount-fields label, .discount-panel form label:has(textarea) { display: grid; gap: .3rem; min-width: 0; }
+.discount-panel :is(input, select, textarea):not([type="checkbox"]) { width: 100%; min-width: 0; }
+.discount-panel input[type="checkbox"] { width: auto; min-width: 0; margin-inline-end: .35rem; }
+.discount-list { padding: 0; margin: 0; list-style: none; display: grid; gap: .55rem; }
+.discount-list li { display: grid; grid-template-columns: minmax(7rem, auto) minmax(0, 1fr) auto minmax(8rem, auto); gap: .75rem; align-items: start; padding-block: .55rem; border-block-start: 1px solid currentColor; border-color: color-mix(in srgb, currentColor 18%, transparent); }
+.discount-list small, .discount-fields small { display: block; overflow-wrap: anywhere; }
+.discount-note-list { max-height: 17rem; overflow: auto; }
+.discount-note { padding: .5rem .25rem; overflow-wrap: anywhere; }
+.discount-reasons { display: flex; flex-wrap: wrap; gap: .55rem 1rem; }
+.discount-error { padding: .7rem; border: 1px solid currentColor; border-radius: .35rem; }
+.discount-preview { min-height: 65vh; width: 100%; border: 0; }
+@media (max-width: 650px) {
+  .discount-list li { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .discount-list li > span:nth-child(2) { grid-column: 1 / -1; grid-row: 2; }
+  .discount-actions > button { flex: 1 1 10rem; }
+}
+
+.discount-totals { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); gap: .6rem; margin: 0; }
+.discount-totals div { padding: .7rem; border: 1px solid color-mix(in srgb, currentColor 18%, transparent); border-radius: .35rem; }
+.discount-totals dd { margin: .25rem 0 0; font-weight: 650; }
+.discount-note small { display: block; margin-inline-start: 1.3rem; }
+.discount-note + .discount-note { border-block-start: 1px solid var(--site-line, color-mix(in srgb, currentColor 18%, transparent)); }
+.discount-upload { display: grid; gap: .3rem; font-weight: 600; }

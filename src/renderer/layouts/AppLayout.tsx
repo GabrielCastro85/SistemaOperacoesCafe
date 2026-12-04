@@ -231,7 +231,7 @@ export function AppLayout({
           {navigationGroups.filter((group) => group.title !== "Administração" || showAdvanced || group.items.some((item) => item.id === activeRoute)).map((group) => (
             <section key={group.title}>
               <span className="nav-group-title">{group.title}</span>
-              {group.items.filter((item) => !(isWebSite() && isDesktopOnlyPath(item.path))).map((item) => (
+              {group.items.filter((item) => !(isWebSite() && isDesktopOnlyPath(item.path)) && (item.id !== "discountLetters" || (isWebSite() && session.permissions.includes("confirmations.manage")))).map((item) => (
                 <button
                   key={item.id}
                   className={activeRoute === item.id ? "active" : ""}

@@ -320,6 +320,9 @@ async function invoke(channel: string, payload?: unknown): Promise<unknown> {
   throw new EngineError("Nao foi possivel concluir o envio do arquivo.");
 }
 
+// Cartas de Desagio: um canal so, com a acao no payload (servico no banco central).
+Object.assign(window, { graobaseDiscountLetters: (payload: unknown) => invoke("discountLetters:invoke", payload) });
+
 export const ipcRenderer = {
   invoke: (channel: string, payload?: unknown) => invoke(channel, payload),
   on: () => ipcRenderer,
