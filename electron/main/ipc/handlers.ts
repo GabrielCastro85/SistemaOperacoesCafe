@@ -1111,15 +1111,16 @@ export function registerIpcHandlers(ipcMain: IpcMain, context: AppContext, repos
   });
   // Aviso discreto no rodape: quantas notas que os coletores ja mandaram ao
   // servidor ainda nao foram lancadas (emitidas pelas empresas proprias e de
-  // entrada). So olha a chave de acesso (sem baixar os XMLs), do mes anterior
-  // ate hoje; a busca completa continua em Notas e operacoes.
+  // entrada). So olha a chave de acesso (sem baixar os XMLs) e so notas
+  // emitidas no mes atual (decisao do Gabriel, 04/12/2026: pendencias de meses
+  // anteriores continuam na busca completa de Notas e operacoes).
   handle(IPC_CHANNELS.getPendingCollectorNotes, async () => {
     if (!centralSync.hasSession()) return null;
     if (pendingNotesCache && Date.now() - pendingNotesCache.at < 2 * 60_000) return pendingNotesCache.value;
     const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
-    const [year, month] = today.split("-").map(Number);
-    const previous = month === 1 ? { year: year - 1, month: 12 } : { year, month: month - 1 };
-    const periodStart = `${previous.year}-${String(previous.month).padStart(2, "0")}-01`;
+    const periodStart = `${today.slice(0, 7)}-01`;
+    // A chave traz o AAMM da emissao: o servidor ja filtra por ele, e aqui se confere de novo.
+    const currentYearMonth = today.slice(2, 4) + today.slice(5, 7);
     const sourceCodes = [...new Set([
       ...Object.values(vulpeDevSources).map((config) => config.collectorSourceCode),
       ...Object.values(remoteCollectorSources).map((config) => config.sourceCode)
@@ -1141,6 +1142,7 @@ export function registerIpcHandlers(ipcMain: IpcMain, context: AppContext, repos
     for (const file of files) {
       const accessKey = String(file.accessKey ?? "");
       if (file.xmlType !== "NFE" || !/^\d{44}$/.test(accessKey) || accessKey.slice(20, 22) !== "55") continue;
+      if (accessKey.slice(2, 6) !== currentYearMonth) continue;
       if (emitted.has(accessKey) || inbound.has(accessKey)) continue;
       if (isKnown.get(accessKey, accessKey, accessKey, accessKey)) continue;
       // O coletor so envia nota em que uma empresa propria e emitente ou destinataria.

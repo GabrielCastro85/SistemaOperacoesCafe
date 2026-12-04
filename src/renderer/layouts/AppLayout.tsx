@@ -327,7 +327,7 @@ export function AppLayout({
             <button
               type="button"
               className="app-statusbar__pending-notes"
-              title="Notas que os coletores já trouxeram (mês passado e este mês) e ainda não foram lançadas. Clique para abrir Notas e operações e usar Buscar notas."
+              title="Notas deste mês que os coletores já trouxeram e ainda não foram lançadas. Meses anteriores: use Buscar notas com o período desejado. Clique para abrir Notas e operações."
               onClick={() => onNavigate("Notas e operacoes")}
             >
               {pendingNotesLabel}
