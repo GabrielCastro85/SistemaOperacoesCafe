@@ -77,7 +77,7 @@ function getChargeControlRows(repository: AppRepository, chargeIds: string[]) {
 export function isLikelyDataMutation(channel: string): boolean {
   if (/^(auth|backups|restore|integrity|app|updates|files|dialogs):/.test(channel)) return false;
   const action = channel.slice(channel.indexOf(":") + 1);
-  return !/^(list|get|preview|select|inspect|validate|calculate|find|export|print|open|bytes|reveal|lookup|ask|compare|history|progress|verify|suggest|alerts|indicators|monthlyTotals|summary|copyImage|vulpeDev|collectorCommand)|Summary$/.test(action);
+  return !/^(list|get|preview|select|inspect|validate|calculate|find|export|print|open|bytes|reveal|lookup|ask|compare|history|progress|verify|suggest|alerts|indicators|monthlyTotals|summary|copyImage|vulpeDev|collectorCommand|pendingCollectorNotes|companyPeriodNotes)|Summary$/.test(action);
 }
 
 export function createDiagnostics(context: AppContext, repository: AppRepository, centralSync?: CentralSyncService): Diagnostics {

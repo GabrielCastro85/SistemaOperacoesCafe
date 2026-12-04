@@ -81,8 +81,8 @@ export function createEngine(options: { dataDir: string; version: string; centra
   // momentos em que o servidor ficou ocupado sem responder. Fica so' na memoria
   // (ultimos 300) e sai no log; consulta pelo canal engine:slowCalls (logado).
   const slowCalls: Array<{ at: string; channel: string; waitMs: number; runMs: number }> = [];
-  const recordSlow = (channel: string, waitMs: number, runMs: number): void => {
-    if (waitMs + runMs < 800) return;
+  const recordSlow = (channel: string, waitMs: number, runMs: number, minimumMs = 800): void => {
+    if (waitMs + runMs < minimumMs) return;
     const entry = { at: new Date().toISOString(), channel, waitMs, runMs };
     slowCalls.push(entry);
     if (slowCalls.length > 300) slowCalls.splice(0, slowCalls.length - 300);
@@ -96,6 +96,7 @@ export function createEngine(options: { dataDir: string; version: string; centra
     if (blocked >= 300) recordSlow("servidor-ocupado", 0, blocked);
   }, 1000);
   loopTimer.unref?.();
+  centralSync.onTiming = (phase, ms, detail) => recordSlow(`${phase} (${detail.slice(0, 300)})`, 0, ms, 300);
   const rawSynchronize = centralSync.synchronize.bind(centralSync);
   const synchronizeAndWait = async (): Promise<void> => {
     const startedAt = Date.now();

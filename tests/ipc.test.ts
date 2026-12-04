@@ -61,7 +61,7 @@ describe("aviso de alteracao para a sincronizacao central", () => {
     for (const channel of [
       "fiscalDocuments:list", "fiscalDocuments:get", "xmlImports:progress", "xmlFiles:vulpeDevScan",
       "operations:monthlyTotals", "operations:partnerPeriodSackSummary", "clientCharges:exportPeriodReport",
-      "dealConfirmationTemplates:preview", "auth:login", "backups:create", "updates:check"
+      "dealConfirmationTemplates:preview", "xmlFiles:pendingCollectorNotes", "operations:companyPeriodNotes", "auth:login", "backups:create", "updates:check"
     ]) expect(isLikelyDataMutation(channel), channel).toBe(false);
   });
 });

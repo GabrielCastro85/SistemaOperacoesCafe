@@ -175,6 +175,9 @@ export class CentralSyncService {
   private readonly tableColumns = new Map<string, Set<string>>();
   private readonly primaryKeys = new Map<string, string[]>();
 
+  // Medicao opcional das etapas lentas (o servidor do site registra em engine:slowCalls).
+  onTiming: ((phase: string, ms: number, detail: string) => void) | null = null;
+
   constructor(private readonly db: Database.Database, private readonly appVersion: string) {}
 
   getStatus(): { status: "ONLINE" | "OFFLINE" | "ERROR"; revision: number; lastSuccessAt: string | null; error: string | null } {
@@ -434,12 +437,19 @@ export class CentralSyncService {
     // Uma revisao pode ocupar varias paginas. Validar as chaves estrangeiras
     // por pagina rejeita temporariamente filhos cujo pai chega na pagina
     // seguinte, deixando computadores diferentes presos em revisoes distintas.
-    if (changes.length) this.applyRemoteChanges(changes);
+    if (changes.length) {
+      const startedAt = Date.now();
+      this.applyRemoteChanges(changes);
+      const tables = [...new Set(changes.map((change) => change.table))].join(",");
+      this.onTiming?.("aplicar-alteracoes-do-central", Date.now() - startedAt, `${changes.length} alteracao(oes): ${tables}`);
+    }
     this.setServerRevision(currentRevision);
   }
 
   private async pushLocalChanges(): Promise<void> {
+    const scanStartedAt = Date.now();
     const local = this.scanLocalRows();
+    this.onTiming?.("varredura-local-para-envio", Date.now() - scanStartedAt, `${local.size} linhas`);
     const baselineRows = this.db.prepare("SELECT table_name AS tableName, row_key AS rowKey, row_sha256 AS sha256 FROM central_sync_baseline").all() as Array<{ tableName: string; rowKey: string; sha256: string }>;
     // Versoes anteriores sincronizavam o historico local de importacao de XML,
     // incluindo caminhos de arquivo especificos do computador. Ignore qualquer
@@ -491,14 +501,16 @@ export class CentralSyncService {
     // exemplo, a observacao digitada antes de gerar uma confirmacao). Compara
     // o estado local com o ultimo baseline conhecido e preserva linhas sujas;
     // o push seguinte as envia usando a revisao central recem-atualizada.
-    const localRows = this.scanLocalRows();
-    const baselineRows = this.db.prepare("SELECT table_name AS tableName, row_key AS rowKey, row_sha256 AS sha256 FROM central_sync_baseline").all() as Array<{ tableName: string; rowKey: string; sha256: string }>;
-    const baseline = new Map(baselineRows.map((row) => [`${row.tableName}\u0000${row.rowKey}`, row.sha256]));
+    // So as linhas que chegaram precisam ser conferidas. Varrer e recalcular o
+    // hash de todas as tabelas a cada alteracao remota travava o servidor do
+    // site por 2-3 segundos a cada sincronizacao.
+    const localRows = this.localRowsForChanges(changes);
+    const baselineStatement = this.db.prepare("SELECT row_sha256 AS sha256 FROM central_sync_baseline WHERE table_name = ? AND row_key = ?");
     const locallyDirty = new Set<string>();
     for (const change of changes) {
       const identity = `${change.table}\u0000${change.key}`;
       const local = localRows.get(identity);
-      const baselineHash = baseline.get(identity);
+      const baselineHash = (baselineStatement.get(change.table, change.key) as { sha256: string } | undefined)?.sha256;
       if ((local && local.sha256 !== baselineHash) || (!local && baselineHash !== undefined)) locallyDirty.add(identity);
     }
 
@@ -570,9 +582,35 @@ export class CentralSyncService {
       .run(...primaryKeys.map((column) => match[column]));
   }
 
-  private scanLocalRows(): Map<string, LocalRow> {
+  private localRowsForChanges(changes: CentralChange[]): Map<string, LocalRow> {
+    const result = new Map<string, LocalRow>();
+    const tablesToScan = new Set<string>();
+    for (const change of changes) {
+      if (!centralSyncedTableSet.has(change.table) || !this.tableExists(change.table)) continue;
+      if (!this.columnsFor(change.table).has("id")) {
+        tablesToScan.add(change.table);
+        continue;
+      }
+      const raw = this.db.prepare(`SELECT * FROM ${quoteIdentifier(change.table)} WHERE id = ?`).get(change.key) as JsonRecord | undefined;
+      if (!raw) continue;
+      const data = centralDataForTable(change.table, raw);
+      const key = rowKey(data);
+      if (key !== change.key) {
+        tablesToScan.add(change.table);
+        continue;
+      }
+      result.set(`${change.table}\u0000${key}`, { table: change.table, key, data, sha256: hashRow(data) });
+    }
+    if (tablesToScan.size) {
+      for (const [identity, row] of this.scanLocalRows(tablesToScan)) result.set(identity, row);
+    }
+    return result;
+  }
+
+  private scanLocalRows(only?: Set<string>): Map<string, LocalRow> {
     const result = new Map<string, LocalRow>();
     for (const table of CENTRAL_SYNCED_TABLES) {
+      if (only && !only.has(table)) continue;
       if (!this.tableExists(table)) continue;
       for (const raw of this.db.prepare(`SELECT * FROM ${quoteIdentifier(table)}`).all() as JsonRecord[]) {
         const data = centralDataForTable(table, raw);
