@@ -1446,7 +1446,10 @@ const READ_ONLY_METHOD = /^(list|get|find|preview|calculate|suggest|search|looku
 // Consultas periodicas atualizam indicadores em segundo plano. Inclui-las no
 // contador global cobre a janela com o overlay a cada ciclo e impede o uso do
 // Dashboard enquanto o banco responde.
-const nonBlockingLoadingMethods = new Set(["getDiagnostics", "getBillingSummary", "getVulpeDevStatus", "getPendingCollectorNotes"]);
+// authCurrentSession: conferencia de login a cada minuto no site. Esperando na
+// fila do servidor, ligava o "Processando..." sem ninguem ter clicado (medido:
+// 7,7 s de tela travada).
+const nonBlockingLoadingMethods = new Set(["getDiagnostics", "getBillingSummary", "getVulpeDevStatus", "getPendingCollectorNotes", "authCurrentSession"]);
 
 function notifyLoadingListeners(): void {
   for (const listener of loadingListeners) listener(pendingCallCount);

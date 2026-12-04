@@ -77,7 +77,30 @@ export function createEngine(options: { dataDir: string; version: string; centra
   // dentro da fila unica de chamadas, travando o site de todos. Com uma
   // sincronizacao bem-sucedida ha menos de 2 min, responde na hora com o que ja
   // tem e sincroniza em segundo plano; sem isso (motor recem-iniciado), espera.
-  const synchronizeAndWait = centralSync.synchronize.bind(centralSync);
+  // Chamadas lentas do site (espera na fila + execucao), sincronizacoes e
+  // momentos em que o servidor ficou ocupado sem responder. Fica so' na memoria
+  // (ultimos 300) e sai no log; consulta pelo canal engine:slowCalls (logado).
+  const slowCalls: Array<{ at: string; channel: string; waitMs: number; runMs: number }> = [];
+  const recordSlow = (channel: string, waitMs: number, runMs: number): void => {
+    if (waitMs + runMs < 800) return;
+    const entry = { at: new Date().toISOString(), channel, waitMs, runMs };
+    slowCalls.push(entry);
+    if (slowCalls.length > 300) slowCalls.splice(0, slowCalls.length - 300);
+    console.log(`[lento] ${JSON.stringify(entry)}`);
+  };
+  let loopLast = Date.now();
+  const loopTimer = setInterval(() => {
+    const now = Date.now();
+    const blocked = now - loopLast - 1000;
+    loopLast = now;
+    if (blocked >= 300) recordSlow("servidor-ocupado", 0, blocked);
+  }, 1000);
+  loopTimer.unref?.();
+  const rawSynchronize = centralSync.synchronize.bind(centralSync);
+  const synchronizeAndWait = async (): Promise<void> => {
+    const startedAt = Date.now();
+    try { await rawSynchronize(); } finally { recordSlow("sincronizacao-central", 0, Date.now() - startedAt); }
+  };
   let backgroundSync: Promise<void> | null = null;
   centralSync.synchronize = async (): Promise<void> => {
     const row = db.prepare("SELECT last_success_at AS at FROM central_sync_state WHERE singleton = 1").get() as { at: string | null } | undefined;
@@ -239,7 +262,12 @@ export function createEngine(options: { dataDir: string; version: string; centra
   };
 
   const run = async (webSessionId: string, channel: string, payload: unknown, uploadIds: string[] | null): Promise<EngineResult> => {
-    const handler = handlers.get(channel);
+    const handler = channel === "engine:slowCalls"
+      ? async () => {
+        if (!auth.getCurrentSession()) throw new AuthError("Entre no sistema para ver as chamadas lentas.", "SESSION_REQUIRED");
+        return slowCalls.slice();
+      }
+      : handlers.get(channel);
     const context: EngineRequestContext = {
       downloads: [], savedPaths: [], prints: [], clipboardText: null, clipboardImagePng: null,
       uploadedPaths: uploadIds === null ? null : uploadIds.map((id) => uploadPath(id)),
@@ -293,7 +321,15 @@ export function createEngine(options: { dataDir: string; version: string; centra
     directories,
     // Uma chamada por vez: o motor do app foi feito para um usuario por vez.
     invoke(webSessionId: string, channel: string, payload: unknown, uploadIds: string[] | null = null): Promise<EngineResult> {
-      const next = queue.then(() => run(webSessionId, channel, payload, uploadIds));
+      const queuedAt = Date.now();
+      const next = queue.then(async () => {
+        const startedAt = Date.now();
+        try {
+          return await run(webSessionId, channel, payload, uploadIds);
+        } finally {
+          recordSlow(channel, startedAt - queuedAt, Date.now() - startedAt);
+        }
+      });
       queue = next.catch(() => undefined);
       return next;
     },
