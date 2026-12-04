@@ -38,10 +38,12 @@ let pendingNotesCache: { at: number; value: { emitted: number; inbound: number; 
 const payableAttachmentTokens = new Map<string, string>();
 const signedDealPdfTokens = new Map<string, string>();
 // Villa MG/ES: o computador principal le as pastas da Vulpe direto. Onde elas
-// nao existem (site, outros computadores), as notas vem do coletor VILLA_MG_ES.
+// nao existem (site, outros computadores), as notas vem dos coletores listados.
 const vulpeDevSources = {
-  VILLA_MG: { label: "Villa MG", root: "C:\\Vulpe\\NFe\\VILLA_COFFEE_MG\\EMITIDO", cnpj: "44963370000523", collectorSourceCode: "VILLA_MG_ES" },
-  VILLA_ES: { label: "Villa ES", root: "C:\\Vulpe\\NFe\\VILLA_COFFEE\\EMITIDO", cnpj: "44963370000280", collectorSourceCode: "VILLA_MG_ES" }
+  // Desde 24/11/2026 as notas da Villa MG vem do coletor do PC do Grao (GRAO_GRAO);
+  // o VILLA_MG_ES continua na lista por causa das notas antigas que ainda estao na fila.
+  VILLA_MG: { label: "Villa MG", root: "C:\\Vulpe\\NFe\\VILLA_COFFEE_MG\\EMITIDO", cnpj: "44963370000523", collectorSourceCodes: ["VILLA_MG_ES", "GRAO_GRAO"] },
+  VILLA_ES: { label: "Villa ES", root: "C:\\Vulpe\\NFe\\VILLA_COFFEE\\EMITIDO", cnpj: "44963370000280", collectorSourceCodes: ["VILLA_MG_ES"] }
 } as const;
 const remoteCollectorSources = {
   GRAO_MG: { label: "Grao & Grao MG", cnpj: "16594876000224", sourceCode: "GRAO_GRAO" },
@@ -1031,7 +1033,7 @@ export function registerIpcHandlers(ipcMain: IpcMain, context: AppContext, repos
     for (const localSource of selectedLocalSources) {
       const config = vulpeDevSources[localSource];
       if (!existsSync(config.root)) {
-        if (centralSync.hasSession()) { fallbackCollectorCodes.add(config.collectorSourceCode); continue; }
+        if (centralSync.hasSession()) { config.collectorSourceCodes.forEach((code) => fallbackCollectorCodes.add(code)); continue; }
         if (source !== "ALL") throw new Error(`Pasta da ${config.label} nao encontrada neste computador.`);
         continue;
       }
@@ -1122,7 +1124,7 @@ export function registerIpcHandlers(ipcMain: IpcMain, context: AppContext, repos
     // A chave traz o AAMM da emissao: o servidor ja filtra por ele, e aqui se confere de novo.
     const currentYearMonth = today.slice(2, 4) + today.slice(5, 7);
     const sourceCodes = [...new Set([
-      ...Object.values(vulpeDevSources).map((config) => config.collectorSourceCode),
+      ...Object.values(vulpeDevSources).flatMap((config) => config.collectorSourceCodes),
       ...Object.values(remoteCollectorSources).map((config) => config.sourceCode)
     ])];
     const ownCnpjs = new Set<string>([

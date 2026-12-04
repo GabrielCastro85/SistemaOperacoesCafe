@@ -190,7 +190,11 @@ function repairScheduledTaskSettings() {
 // sem precisar mexer no PC. Hoje: a Villa MG passou a ser coletada pelo PC do Grao (GRAO_GRAO).
 const CONFIG_EXTRA_EMITTER_CNPJS = { GRAO_GRAO: ["44963370000523"] };
 // Pastas extras da Vulpe que um perfil ja instalado passa a ler (Villa MG, no PC do Grao).
-const CONFIG_EXTRA_XML_ROOTS = { GRAO_GRAO: ["C:\\Vulpe\\Vulpe\\vila mg\\VILLA_COFFEE_MG nfe"] };
+// 1.1.77: o PC do Grao passa a ler o C:\Vulpe inteiro (como o PC da Villa). So' a pasta
+// "VILLA_COFFEE_MG nfe" deixava de fora as notas de ENTRADA da Villa MG (a Vulpe grava
+// em pasta irma, ex.: "VILLA_COFFEE_MG xml 3º\AAAAMM\Down") e as de fornecedor do Grao.
+// O filtro por CNPJ (emitente ou destinatario configurado) continua decidindo o envio.
+const CONFIG_EXTRA_XML_ROOTS = { GRAO_GRAO: ["C:\\Vulpe\\Vulpe\\vila mg\\VILLA_COFFEE_MG nfe", "C:\\Vulpe"] };
 
 // Roda uma vez por inicializacao: acrescenta os CNPJs e as pastas que faltam e grava o arquivo.
 // Nao remove nada e nao mexe em outros campos (credencial, pastas, intervalos).
@@ -297,7 +301,12 @@ function listCandidates(root) {
   const pending = [root];
   while (pending.length) {
     const current = pending.pop();
-    for (const entry of readdirSync(current, { withFileTypes: true })) {
+    let entries;
+    // Subpasta sem permissao ou apagada no meio da leitura nao derruba a varredura toda
+    // (a raiz continua obrigatoria: se ela falhar, o erro aparece no monitor).
+    try { entries = readdirSync(current, { withFileTypes: true }); }
+    catch (error) { if (current === root) throw error; continue; }
+    for (const entry of entries) {
       const fullPath = join(current, entry.name);
       if (entry.isDirectory()) pending.push(fullPath);
       else if (isCandidateFileName(entry.name)) files.push(fullPath);
