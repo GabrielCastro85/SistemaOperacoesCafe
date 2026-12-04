@@ -252,6 +252,7 @@ export const IPC_CHANNELS = {
   listLedgerEntries: "clientLedger:listEntries",
   createLedgerEntry: "clientLedger:createEntry",
   cancelLedgerEntry: "clientLedger:cancelEntry",
+  rescheduleLedgerEntry: "clientLedger:rescheduleEntry",
   createAdvance: "clientLedger:createAdvance",
   createCredit: "clientLedger:createCredit",
   getAvailableCredits: "clientLedger:getAvailableCredits",

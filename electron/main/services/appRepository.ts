@@ -3760,6 +3760,35 @@ export class AppRepository {
     return this.getLedgerEntry(id);
   }
 
+  // Adianta (ou adia) um lancamento programado, ex.: a parcela do dia 6 que o
+  // cliente pagou hoje. So' muda a data -- a cobranca pega pelo periodo da data.
+  rescheduleLedgerEntry(id: string, newDate: string): ClientLedgerEntry {
+    const parsedDate = /^\d{4}-\d{2}-\d{2}$/.test(newDate) ? new Date(`${newDate}T00:00:00Z`) : null;
+    if (!parsedDate || Number.isNaN(parsedDate.getTime()) || parsedDate.toISOString().slice(0, 10) !== newDate) {
+      throw new Error("Informe uma data válida.");
+    }
+    const entry = this.getLedgerEntry(id);
+    this.assertOrganizationWritable(entry.organizationId);
+    if (entry.status === "CANCELLED") throw new Error("Este lançamento está cancelado.");
+    if (["SERVICE_CHARGE", "PAYMENT_RECEIVED", "REVERSAL"].includes(entry.entryType)) {
+      throw new Error("A data deste lançamento segue a cobrança ou o pagamento de origem.");
+    }
+    if (entry.entryDate === newDate) return entry;
+    const activeAllocation = this.db.prepare(`SELECT 1 FROM client_credit_allocations
+      WHERE ledger_entry_id = ? AND cancelled_at IS NULL LIMIT 1`).get(id);
+    const activeAdjustment = this.db.prepare(`SELECT 1 FROM client_charge_adjustments
+      WHERE ledger_entry_id = ? LIMIT 1`).get(id);
+    if (activeAllocation || activeAdjustment || entry.clientChargeId) {
+      throw new Error("Este lançamento já foi usado em uma cobrança e não pode mudar de data.");
+    }
+    const [year, month, day] = entry.entryDate.split("-");
+    const note = `Data alterada de ${day}/${month}/${year}`;
+    const notes = [entry.notes?.trim() || null, note].filter(Boolean).join(" | ");
+    this.db.prepare("UPDATE client_ledger_entries SET entry_date = ?, notes = ?, updated_at = ? WHERE id = ?")
+      .run(newDate, notes, new Date().toISOString(), id);
+    return this.getLedgerEntry(id);
+  }
+
   createAdvance(input: unknown): ClientLedgerEntry {
     const base = clientLedgerEntryInputSchema.parse(input);
     return this.createLedgerEntry({ ...base, entryType: "ADVANCE_RECEIVED", effect: "REDUCE_RECEIVABLE", availableAmountCents: base.amountCents });

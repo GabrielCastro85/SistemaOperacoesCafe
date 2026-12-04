@@ -554,6 +554,28 @@ describe("client charges and ledger", () => {
     } finally { db.close(); }
   });
 
+  it("adianta um lancamento programado para outra data e bloqueia o que ja foi usado em cobranca", async () => {
+    const { repo, db, partnerId, productId } = await setup();
+    try {
+      const scheduled = repo.createAdvance({ organizationId: villaId, ownLegalEntityId, clientPartnerId: partnerId, clientChargeId: null, entryType: "ADVANCE_RECEIVED", effect: "REDUCE_RECEIVABLE", amountCents: 2500000, entryDate: "2026-08-06", description: "Adiantamento recebido", referenceNumber: "REPETE-ABC12345", notes: null, attachmentPath: null, availableAmountCents: 2500000 });
+      const moved = repo.rescheduleLedgerEntry(scheduled.id, "2026-07-20");
+      expect(moved).toMatchObject({ entryDate: "2026-07-20", status: "CONFIRMED", amountCents: 2500000, referenceNumber: "REPETE-ABC12345", notes: "Data alterada de 06/08/2026" });
+      const july = repo.listLedgerEntries({ organizationId: villaId, ownLegalEntityId, clientPartnerId: partnerId, periodStart: "2026-07-01", periodEnd: "2026-07-31" });
+      expect(july.map((entry) => entry.id)).toContain(scheduled.id);
+      expect(() => repo.rescheduleLedgerEntry(scheduled.id, "2026-02-30")).toThrow("data válida");
+
+      createConfirmedOperation(repo, partnerId, productId, "RESCHEDULE-USED", "10");
+      const operation = repo.findEligibleOperations({ organizationId: villaId, ownLegalEntityId, clientPartnerId: partnerId, periodStart: "2026-07-01", periodEnd: "2026-07-31" })[0];
+      const draft = repo.createClientChargeDraft({ organizationId: villaId, ownLegalEntityId, clientPartnerId: partnerId, billingProfileId: null, periodicity: "MONTHLY", periodStart: "2026-07-01", periodEnd: "2026-07-31", dueDate: null, notes: null, internalNotes: null, operationIds: [operation.id] });
+      repo.applyCredit({ ledgerEntryId: scheduled.id, clientChargeId: draft.charge.id, amountCents: 1000 });
+      expect(() => repo.rescheduleLedgerEntry(scheduled.id, "2026-07-25")).toThrow("já foi usado em uma cobrança");
+
+      const cancelled = repo.createAdvance({ organizationId: villaId, ownLegalEntityId, clientPartnerId: partnerId, clientChargeId: null, entryType: "ADVANCE_RECEIVED", effect: "REDUCE_RECEIVABLE", amountCents: 1000, entryDate: "2026-09-06", description: "Adiantamento recebido", referenceNumber: null, notes: null, attachmentPath: null, availableAmountCents: 1000 });
+      repo.cancelLedgerEntry(cancelled.id, "Valor mudou");
+      expect(() => repo.rescheduleLedgerEntry(cancelled.id, "2026-07-25")).toThrow("cancelado");
+    } finally { db.close(); }
+  });
+
   it("summarizes internal/external sacks and value per client, zeroing clients without operations in the period", async () => {
     const { repo, db, partnerId, productId } = await setup();
     const otherPartner = await repo.createBusinessPartner({ organizationId: villaId, displayName: "Cliente Sem Operacao", notes: null, roles: ["CLIENT"], isActive: true });

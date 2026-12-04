@@ -34,6 +34,19 @@ export function recurringDates(firstDate: string, frequency: "MONTHLY" | "WEEKLY
 
 const RECURRING_PREFIX = "REPETE-";
 
+// "06/12/2026" ou "2026-12-06" -> "2026-12-06"; null se a data nao existir.
+export function parseTypedDate(value: string): string | null {
+  const text = value.trim();
+  const br = text.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  const iso = text.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  const parts = br ? [br[3], br[2], br[1]] : iso ? [iso[1], iso[2], iso[3]] : null;
+  if (!parts) return null;
+  const [year, month, day] = parts.map(Number);
+  const candidate = new Date(year, month - 1, day);
+  if (candidate.getFullYear() !== year || candidate.getMonth() !== month - 1 || candidate.getDate() !== day) return null;
+  return localDateInputValue(candidate);
+}
+
 function currentMonthToDateRange(): { periodStart: string; periodEnd: string } {
   const today = new Date();
   const start = new Date(today.getFullYear(), today.getMonth(), 1);
@@ -180,6 +193,29 @@ export function ClientLedgerPage({ data }: { data: BootstrapData }): JSX.Element
     }
   }
 
+  // Adianta (ou adia) um lancamento programado -- ex.: a parcela do dia 6 que
+  // o cliente pagou hoje. Sugere a data de hoje; aceita dd/mm/aaaa.
+  async function rescheduleEntry(entry: ClientLedgerEntry): Promise<void> {
+    const typed = await requestTextInput({
+      title: "Adiantar / mudar data",
+      label: `Lançamento de ${formatCurrencyFromCents(entry.amountCents)} previsto para ${formatDateBr(entry.entryDate)}. Nova data (dd/mm/aaaa):`,
+      initialValue: formatDateBr(localDateInputValue(new Date()))
+    });
+    if (!typed?.trim()) return;
+    const newDate = parseTypedDate(typed);
+    if (!newDate) {
+      setMessage("Erro: data inválida. Use o formato dd/mm/aaaa.");
+      return;
+    }
+    try {
+      await window.operationsCafe.rescheduleLedgerEntry(entry.id, newDate);
+      setMessage(`Lançamento de ${formatCurrencyFromCents(entry.amountCents)} passou de ${formatDateBr(entry.entryDate)} para ${formatDateBr(newDate)}. Na cobrança, ele entra no período da nova data.`);
+      await load();
+    } catch (errorValue) {
+      setMessage(`Erro: ${errorValue instanceof Error ? errorValue.message : "falha ao mudar a data do lançamento."}`);
+    }
+  }
+
   const client = partners.find((item) => item.id === clientId) ?? null;
   const primaryLegalEntity = clientLegalEntities.find((item) => item.isPrimary) ?? clientLegalEntities[0] ?? null;
 
@@ -296,6 +332,7 @@ export function ClientLedgerPage({ data }: { data: BootstrapData }): JSX.Element
         {entries.length ? <ClientLedgerTable
           entries={entries}
           onMarkLoanCollected={async (id) => { await window.operationsCafe.markLoanCollected(id); await load(); }}
+          onReschedule={rescheduleEntry}
           onCancelSeries={async (entry) => {
             const series = [...entries, ...upcomingEntries].filter((item, index, all) => all.findIndex((other) => other.id === item.id) === index && item.referenceNumber === entry.referenceNumber && item.status !== "CANCELLED" && item.entryDate >= entry.entryDate && (item.availableAmountCents ?? 0) === item.amountCents);
             const reason = await requestTextInput({ title: "Cancelar esta e as próximas", label: `Serão cancelados ${series.length} lançamento(s) ainda não cobrados desta repetição (a partir de ${formatDateBr(entry.entryDate)}). Motivo:`, initialValue: "Valor mudou" });
@@ -324,9 +361,10 @@ export function ClientLedgerPage({ data }: { data: BootstrapData }): JSX.Element
       </AdminBlock>
       {upcomingEntries.length ? (
         <AdminBlock title="Proximos lancamentos programados">
-          <p className="muted">Lancamentos com data depois do periodo acima (repeticoes ja criadas). Cada um entra na cobranca do periodo da sua data.</p>
+          <p className="muted">Lancamentos com data depois do periodo acima (repeticoes ja criadas). Cada um entra na cobranca do periodo da sua data. Se o cliente pagar antes, use "Adiantar / mudar data".</p>
           <ClientLedgerTable
             entries={[...upcomingEntries].sort((left, right) => left.entryDate.localeCompare(right.entryDate))}
+            onReschedule={rescheduleEntry}
             onCancelSeries={async (entry) => {
               const series = [...entries, ...upcomingEntries].filter((item, index, all) => all.findIndex((other) => other.id === item.id) === index && item.referenceNumber === entry.referenceNumber && item.status !== "CANCELLED" && item.entryDate >= entry.entryDate && (item.availableAmountCents ?? 0) === item.amountCents);
               const reason = await requestTextInput({ title: "Cancelar esta e as próximas", label: `Serão cancelados ${series.length} lançamento(s) ainda não cobrados desta repetição (a partir de ${formatDateBr(entry.entryDate)}). Motivo:`, initialValue: "Valor mudou" });
