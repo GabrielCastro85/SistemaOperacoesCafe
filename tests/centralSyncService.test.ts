@@ -425,6 +425,61 @@ describe("CentralSyncService", () => {
     }
   });
 
+  it("envia so as linhas alteradas localmente, inclusive exclusoes, sem varrer as tabelas", async () => {
+    const db = createDatabase();
+    let revision = 1;
+    const pushed: Array<{ table: string; key: string; operation: string; data?: { display_name?: string } }> = [];
+    vi.stubGlobal("fetch", vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+      const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url);
+      if (url.pathname === "/v1/session/login") return jsonResponse({ token: "token" });
+      if (url.pathname === "/v1/sync/status") return jsonResponse({ revision: 1, sourceInstallationId: "install-source", recordCount: 1 });
+      if (url.pathname === "/v1/sync/bootstrap") {
+        return jsonResponse({
+          revision: 1,
+          records: [{ table: "organizations", key: "org-1", data: { display_name: "Grao & Grao", id: "org-1" }, sha256: "32f79fb1e77c40a2f14cfd4114f48587ce66be99194a393489860014ee4e6b5c", revision: 1 }],
+          nextCursor: null
+        });
+      }
+      if (url.pathname === "/v1/sync/changes") return jsonResponse({ currentRevision: revision, changes: [], next: null });
+      if (url.pathname === "/v1/sync/push") {
+        pushed.push(...(JSON.parse(String(init?.body)) as { changes: typeof pushed }).changes);
+        revision += 1;
+        return jsonResponse({ revision, reused: false });
+      }
+      throw new Error(`Rota inesperada: ${url.pathname}`);
+    }));
+
+    const prepare = vi.spyOn(db, "prepare");
+    const service = new CentralSyncService(db, "test");
+    try {
+      await service.login("Gabriel", "senha-teste");
+      expect(pushed).toEqual([]);
+
+      db.prepare("INSERT INTO organizations VALUES ('org-2', 'Nova')").run();
+      db.prepare("UPDATE organizations SET display_name = 'Grao editado' WHERE id = 'org-1'").run();
+      prepare.mockClear();
+      await service.synchronize();
+
+      const fullTableScans = prepare.mock.calls.filter(([sql]) => String(sql).startsWith("SELECT * FROM \"") && !String(sql).includes("WHERE"));
+      expect(fullTableScans).toEqual([]);
+      expect(pushed.map((change) => `${change.operation} ${change.key} ${change.data?.display_name ?? ""}`).sort())
+        .toEqual(["UPSERT org-1 Grao editado", "UPSERT org-2 Nova"]);
+      expect(db.prepare("SELECT COUNT(*) AS total FROM central_sync_dirty_rows").get()).toEqual({ total: 0 });
+
+      pushed.length = 0;
+      db.prepare("DELETE FROM organizations WHERE id = 'org-2'").run();
+      await service.synchronize();
+      expect(pushed.map((change) => `${change.operation} ${change.key}`)).toEqual(["DELETE org-2"]);
+
+      pushed.length = 0;
+      await service.synchronize();
+      expect(pushed).toEqual([]);
+    } finally {
+      service.stop();
+      db.close();
+    }
+  });
+
   it("preserva uma edicao local pendente quando o pull traz a versao anterior da mesma linha", async () => {
     const db = createDatabase();
     db.exec(`

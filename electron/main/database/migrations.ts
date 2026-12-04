@@ -3867,6 +3867,15 @@ export const migrations: Migration[] = [
       for (const sql of indexes) db.exec(sql);
       db.exec("PRAGMA foreign_keys = ON;");
     }
+  },
+  {
+    name: "071_fiscal_documents_entity_number_index",
+    up: (db) => {
+      // Saber se uma nota e' propria procura outra nota com chave do mesmo CNPJ e
+      // numero. Sem este indice a busca lia todas as notas do CNPJ para cada nota
+      // e os totais do mes em Notas e operacoes levavam segundos, travando o site.
+      db.exec("CREATE INDEX IF NOT EXISTS idx_fiscal_documents_entity_number_keyed ON fiscal_documents(own_legal_entity_id, document_number) WHERE access_key IS NOT NULL");
+    }
   }
 ];
 

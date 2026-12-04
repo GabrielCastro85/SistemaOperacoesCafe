@@ -3553,12 +3553,13 @@ export class AppRepository {
     }).filter((operation) => !operation.rateWasManuallyOverridden && operation.status !== "CANCELED" && operation.operationType !== "PURCHASE");
     const now = new Date().toISOString();
     for (const operation of operations) {
+      // Consultas preservam o preco; salvar uma regra solicita o recalculo das notas abertas.
+      // (Conferido antes da cobranca: e' barato e descarta a maioria das operacoes.)
+      if ((!filters.repriceExisting && operation.serviceRateRuleId !== null) || operation.rateWasManuallyOverridden) continue;
       if (operation.clientChargeId) {
         const charge = this.getClientCharge(operation.clientChargeId).charge;
         if (["PAID", "CANCELLED", "REPLACED"].includes(charge.status)) continue;
       } else if (operation.billingStatus !== "UNBILLED") continue;
-      // Consultas preservam o preco; salvar uma regra solicita o recalculo das notas abertas.
-      if ((!filters.repriceExisting && operation.serviceRateRuleId !== null) || operation.rateWasManuallyOverridden) continue;
       const resolved = this.resolveServiceRateRule({
         organizationId: operation.organizationId,
         businessPartnerId: operation.responsiblePartnerId,

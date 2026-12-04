@@ -8,10 +8,9 @@ const SYNC_INTERVAL_MS = 30_000;
 const MUTATION_SYNC_DELAY_MS = 750;
 // A sincronizacao incremental consulta o servidor a cada 30 segundos, mas
 // varrer todas as tabelas locais e recalcular seus hashes e' caro e bloqueia
-// o processo principal do Electron. As mutacoes IPC solicitam a varredura
-// imediatamente; este intervalo maior fica apenas como rede de seguranca para
-// alteracoes feitas por caminhos que nao passam pelos handlers.
-const LOCAL_SAFETY_SCAN_INTERVAL_MS = 10 * 60_000;
+// o processo principal. Gatilhos no SQLite anotam as linhas alteradas e o envio
+// confere so elas; a varredura completa fica como rede de seguranca a cada hora.
+const LOCAL_SAFETY_SCAN_INTERVAL_MS = 60 * 60_000;
 const MAX_SYNC_BACKOFF_MS = 5 * 60_000;
 // Cada nota fiscal carrega muitos campos. Migracoes que acrescentam colunas
 // podem tornar milhares de notas "alteradas" de uma vez; lotes menores evitam
@@ -172,6 +171,7 @@ export class CentralSyncService {
   private nextAllowedSyncAt = 0;
   private localScanPending = true;
   private lastLocalScanAt = 0;
+  private dirtyTrackingReady = false;
   private readonly tableColumns = new Map<string, Set<string>>();
   private readonly primaryKeys = new Map<string, string[]>();
 
@@ -363,14 +363,19 @@ export class CentralSyncService {
     try {
       if (!this.initialized) await this.initializeFromServer();
       await this.pullRemoteChanges();
-      const shouldScanLocal = this.localScanPending || Date.now() - this.lastLocalScanAt >= LOCAL_SAFETY_SCAN_INTERVAL_MS;
+      this.ensureDirtyTracking();
+      // Com os gatilhos de linhas alteradas, o envio confere so o que mudou. A
+      // varredura completa fica para a primeira vez, para quando os gatilhos
+      // nao puderam ser criados e como rede de seguranca a cada hora.
+      const fullScanDue = !this.dirtyTrackingReady || Date.now() - this.lastLocalScanAt >= LOCAL_SAFETY_SCAN_INTERVAL_MS;
+      const shouldScanLocal = fullScanDue || (this.dirtyTrackingReady ? this.hasDirtyRows() : this.localScanPending);
       if (shouldScanLocal) {
         // Limpa antes do envio: se outra mutacao acontecer enquanto a rede esta
         // ocupada, scheduleSynchronization marca novamente e pede outro ciclo.
         this.localScanPending = false;
         try {
-          await this.pushLocalChanges();
-          this.lastLocalScanAt = Date.now();
+          await this.pushLocalChanges(fullScanDue);
+          if (fullScanDue) this.lastLocalScanAt = Date.now();
         } catch (error) {
           this.localScanPending = true;
           throw error;
@@ -446,27 +451,116 @@ export class CentralSyncService {
     this.setServerRevision(currentRevision);
   }
 
-  private async pushLocalChanges(): Promise<void> {
-    const scanStartedAt = Date.now();
-    const local = this.scanLocalRows();
-    this.onTiming?.("varredura-local-para-envio", Date.now() - scanStartedAt, `${local.size} linhas`);
-    const baselineRows = this.db.prepare("SELECT table_name AS tableName, row_key AS rowKey, row_sha256 AS sha256 FROM central_sync_baseline").all() as Array<{ tableName: string; rowKey: string; sha256: string }>;
-    // Versoes anteriores sincronizavam o historico local de importacao de XML,
-    // incluindo caminhos de arquivo especificos do computador. Ignore qualquer
-    // baseline legado dessas tabelas para nao transforma-lo em DELETE remoto.
-    const baseline = new Map(baselineRows
-      .filter((row) => centralSyncedTableSet.has(row.tableName))
-      .map((row) => [`${row.tableName}\u0000${row.rowKey}`, row.sha256]));
+  // Gatilhos do SQLite anotam cada linha inserida, alterada ou apagada nas
+  // tabelas sincronizadas. Sao recriados a cada inicio porque uma migracao que
+  // reconstroi a tabela apaga os gatilhos dela.
+  private ensureDirtyTracking(): void {
+    if (this.dirtyTrackingReady) return;
+    try {
+      this.db.exec(`CREATE TABLE IF NOT EXISTS central_sync_dirty_rows (
+        seq INTEGER PRIMARY KEY AUTOINCREMENT, table_name TEXT NOT NULL, row_id TEXT NOT NULL
+      )`);
+      const create = this.db.transaction(() => {
+        for (const table of CENTRAL_SYNCED_TABLES) {
+          if (!this.tableExists(table)) continue;
+          const hasId = this.columnsFor(table).has("id");
+          const name = (suffix: string) => quoteIdentifier(`csd_${table}_${suffix}`.slice(0, 63));
+          const target = quoteIdentifier(table);
+          const mark = (ref: "NEW" | "OLD") => `INSERT INTO central_sync_dirty_rows(table_name, row_id) VALUES ('${table}', ${hasId ? `COALESCE(CAST(${ref}.id AS TEXT), '*')` : "'*'"});`;
+          this.db.exec(`CREATE TRIGGER IF NOT EXISTS ${name("i")} AFTER INSERT ON ${target} BEGIN ${mark("NEW")} END`);
+          this.db.exec(`CREATE TRIGGER IF NOT EXISTS ${name("u")} AFTER UPDATE ON ${target} BEGIN ${mark("OLD")} ${mark("NEW")} END`);
+          this.db.exec(`CREATE TRIGGER IF NOT EXISTS ${name("d")} AFTER DELETE ON ${target} BEGIN ${mark("OLD")} END`);
+        }
+      });
+      create();
+      this.dirtyTrackingReady = true;
+    } catch (error) {
+      log.warn("Central sync dirty tracking unavailable", error instanceof Error ? error.message : String(error));
+    }
+  }
+
+  private hasDirtyRows(): boolean {
+    return Boolean(this.db.prepare("SELECT 1 FROM central_sync_dirty_rows LIMIT 1").get());
+  }
+
+  private dirtyMaxSeq(): number {
+    return Number((this.db.prepare("SELECT COALESCE(MAX(seq), 0) AS seq FROM central_sync_dirty_rows").get() as { seq: number }).seq);
+  }
+
+  private dirtyRowsSnapshot(): { maxSeq: number; rows: Array<{ table: string; rowId: string }> } {
+    const maxSeq = this.dirtyMaxSeq();
+    const rows = this.db.prepare("SELECT DISTINCT table_name AS \"table\", row_id AS rowId FROM central_sync_dirty_rows WHERE seq <= ?").all(maxSeq) as Array<{ table: string; rowId: string }>;
+    return { maxSeq, rows };
+  }
+
+  private localChangesSinceBaseline(full: boolean): Array<{ table: string; key: string; operation: "UPSERT" | "DELETE"; data?: JsonRecord }> {
     const changes: Array<{ table: string; key: string; operation: "UPSERT" | "DELETE"; data?: JsonRecord }> = [];
-    for (const row of local.values()) {
-      const identity = `${row.table}\u0000${row.key}`;
-      if (baseline.get(identity) !== row.sha256) changes.push({ table: row.table, key: row.key, operation: "UPSERT", data: row.data });
-      baseline.delete(identity);
+    const compareTables = (tables?: Set<string>) => {
+      const local = this.scanLocalRows(tables);
+      const baselineRows = this.db.prepare("SELECT table_name AS tableName, row_key AS rowKey, row_sha256 AS sha256 FROM central_sync_baseline").all() as Array<{ tableName: string; rowKey: string; sha256: string }>;
+      // Versoes anteriores sincronizavam o historico local de importacao de XML,
+      // incluindo caminhos de arquivo especificos do computador. Ignore qualquer
+      // baseline legado dessas tabelas para nao transforma-lo em DELETE remoto.
+      const baseline = new Map(baselineRows
+        .filter((row) => centralSyncedTableSet.has(row.tableName) && (!tables || tables.has(row.tableName)))
+        .map((row) => [`${row.tableName}\u0000${row.rowKey}`, row.sha256]));
+      for (const row of local.values()) {
+        const identity = `${row.table}\u0000${row.key}`;
+        if (baseline.get(identity) !== row.sha256) changes.push({ table: row.table, key: row.key, operation: "UPSERT", data: row.data });
+        baseline.delete(identity);
+      }
+      for (const identity of baseline.keys()) {
+        const separator = identity.indexOf("\u0000");
+        changes.push({ table: identity.slice(0, separator), key: identity.slice(separator + 1), operation: "DELETE" });
+      }
+      return local.size;
+    };
+    if (full) {
+      const startedAt = Date.now();
+      const size = compareTables();
+      this.onTiming?.("varredura-local-para-envio", Date.now() - startedAt, `${size} linhas`);
+      return changes;
     }
-    for (const identity of baseline.keys()) {
-      const separator = identity.indexOf("\u0000");
-      changes.push({ table: identity.slice(0, separator), key: identity.slice(separator + 1), operation: "DELETE" });
+
+    const startedAt = Date.now();
+    const { rows } = this.dirtyRowsSnapshot();
+    const tablesToScan = new Set<string>();
+    const baselineStatement = this.db.prepare("SELECT row_sha256 AS sha256 FROM central_sync_baseline WHERE table_name = ? AND row_key = ?");
+    const seen = new Set<string>();
+    for (const { table, rowId } of rows) {
+      if (!centralSyncedTableSet.has(table) || !this.tableExists(table)) continue;
+      if (rowId === "*" || !this.columnsFor(table).has("id")) {
+        tablesToScan.add(table);
+        continue;
+      }
+      if (tablesToScan.has(table) || seen.has(`${table}\u0000${rowId}`)) continue;
+      seen.add(`${table}\u0000${rowId}`);
+      const raw = this.db.prepare(`SELECT * FROM ${quoteIdentifier(table)} WHERE id = ?`).get(rowId) as JsonRecord | undefined;
+      const baselineHash = (baselineStatement.get(table, rowId) as { sha256: string } | undefined)?.sha256;
+      if (!raw) {
+        if (baselineHash !== undefined) changes.push({ table, key: rowId, operation: "DELETE" });
+        continue;
+      }
+      const data = centralDataForTable(table, raw);
+      if (rowKey(data) !== rowId) {
+        tablesToScan.add(table);
+        continue;
+      }
+      const sha256 = hashRow(data);
+      if (baselineHash !== sha256) changes.push({ table, key: rowId, operation: "UPSERT", data });
     }
+    if (tablesToScan.size) {
+      // Mudancas de linha ja anotadas destas tabelas saem da comparacao completa.
+      for (let index = changes.length - 1; index >= 0; index -= 1) if (tablesToScan.has(changes[index].table)) changes.splice(index, 1);
+      compareTables(tablesToScan);
+    }
+    this.onTiming?.("conferencia-de-linhas-alteradas", Date.now() - startedAt, `${rows.length} anotacao(oes), ${changes.length} para enviar${tablesToScan.size ? `, tabelas varridas: ${[...tablesToScan].join(",")}` : ""}`);
+    return changes;
+  }
+
+  private async pushLocalChanges(full = true): Promise<void> {
+    const trackedUpTo = this.dirtyTrackingReady ? this.dirtyMaxSeq() : 0;
+    const changes = this.localChangesSinceBaseline(full || !this.dirtyTrackingReady);
 
     for (let index = 0; index < changes.length; index += MAX_PUSH_CHANGES_PER_BATCH) {
       const batch = changes.slice(index, index + MAX_PUSH_CHANGES_PER_BATCH);
@@ -481,6 +575,9 @@ export class CentralSyncService {
       }
       this.updateBaselineForLocalBatch(batch);
     }
+    // So apaga as anotacoes ja conferidas; o que foi alterado durante o envio
+    // fica para o proximo ciclo.
+    if (this.dirtyTrackingReady) this.db.prepare("DELETE FROM central_sync_dirty_rows WHERE seq <= ?").run(trackedUpTo);
   }
 
   private replaceLocalBusinessData(records: CentralRecord[]): void {
