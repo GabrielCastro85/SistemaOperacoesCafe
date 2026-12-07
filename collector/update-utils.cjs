@@ -51,4 +51,17 @@ function updateErrorForHeartbeat(lastError, failures) {
   return `Falha na atualizacao automatica: ${lastError}`;
 }
 
-module.exports = { compareVersions, powershellLiteral, sha256File, updateErrorForHeartbeat, updateRetryDelayMs, UPDATE_FAILURES_BEFORE_ERROR };
+// Entre os nomes de arquivo da pasta do coletor, o executavel da versao mais
+// alta ("ColetorGraoBase-1.1.78-portable.exe"). Downloads incompletos
+// (".download") e outros arquivos ficam de fora. null se nao houver nenhum.
+function newestCollectorExecutableName(fileNames) {
+  let best = null;
+  for (const name of fileNames || []) {
+    const match = /^ColetorGraoBase-(\d+(?:\.\d+)*)-portable\.exe$/i.exec(String(name));
+    if (!match) continue;
+    if (!best || compareVersions(match[1], best.version) > 0) best = { name: String(name), version: match[1] };
+  }
+  return best ? best.name : null;
+}
+
+module.exports = { compareVersions, newestCollectorExecutableName, powershellLiteral, sha256File, updateErrorForHeartbeat, updateRetryDelayMs, UPDATE_FAILURES_BEFORE_ERROR };

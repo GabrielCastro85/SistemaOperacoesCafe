@@ -6,7 +6,7 @@ const { spawn, spawnSync } = require("node:child_process");
 const { Readable } = require("node:stream");
 const { pipeline } = require("node:stream/promises");
 const { XMLParser } = require("fast-xml-parser");
-const { compareVersions, powershellLiteral, sha256File, updateErrorForHeartbeat, updateRetryDelayMs } = require("./update-utils.cjs");
+const { compareVersions, newestCollectorExecutableName, powershellLiteral, sha256File, updateErrorForHeartbeat, updateRetryDelayMs } = require("./update-utils.cjs");
 
 const parser = new XMLParser({ ignoreAttributes: false, attributeNamePrefix: "@_", removeNSPrefix: true, parseTagValue: false, trimValues: true });
 const once = process.argv.includes("--once");
@@ -96,6 +96,23 @@ function startRecoveryWatchdog() {
   }
 }
 
+// Executavel da versao mais alta na pasta do coletor atual; se nao achar, o atual.
+function newestCollectorExecutable(currentExecutable) {
+  try {
+    const directory = dirname(currentExecutable);
+    const name = newestCollectorExecutableName(readdirSync(directory));
+    if (name) {
+      const candidate = join(directory, name);
+      const current = /-(\d+(?:\.\d+)*)-portable\.exe$/i.exec(basename(currentExecutable));
+      const newest = /-(\d+(?:\.\d+)*)-portable\.exe$/i.exec(name);
+      if (!current || (newest && compareVersions(newest[1], current[1]) >= 0)) return candidate;
+    }
+  } catch (error) {
+    log("Falha ao procurar a versao mais nova do coletor", { error: error instanceof Error ? error.message : String(error) });
+  }
+  return currentExecutable;
+}
+
 function runRecoveryWatchdog() {
   const parentPid = Number(watchdogParentArgument?.slice("--watchdog-parent=".length));
   const target = watchdogTargetArgument?.slice("--watchdog-target=".length);
@@ -128,9 +145,14 @@ function runRecoveryWatchdog() {
     clearInterval(timer);
     // Da tempo para uma atualizacao ou reinicio intencional abrir primeiro. Se
     // ja houver outra instancia, o bloqueio de instancia unica encerra esta.
+    // 1.1.78: reabre a versao MAIS NOVA da pasta, nao a que estava rodando. Na
+    // atualizacao automatica o script que abre a versao nova nao chegava a rodar
+    // (o coletor sai e o Windows encerra o script junto); a vigilancia reabria o
+    // exe antigo e o PC ficava preso na versao velha (Villa na 1.1.75 e Grao na
+    // 1.1.74 com a 1.1.76/1.1.77 ja baixadas na pasta, dez/2026).
     setTimeout(() => {
       try {
-        const child = spawn(target, [`--config=${configPath}`], { detached: true, stdio: "ignore", windowsHide: true });
+        const child = spawn(newestCollectorExecutable(target), [`--config=${configPath}`], { detached: true, stdio: "ignore", windowsHide: true });
         child.unref();
       } finally {
         app.quit();

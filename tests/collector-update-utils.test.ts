@@ -6,7 +6,8 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 const requireFromTest = createRequire(import.meta.url);
-const { compareVersions, powershellLiteral, sha256File, updateErrorForHeartbeat, updateRetryDelayMs } = requireFromTest("../collector/update-utils.cjs") as {
+const { compareVersions, newestCollectorExecutableName, powershellLiteral, sha256File, updateErrorForHeartbeat, updateRetryDelayMs } = requireFromTest("../collector/update-utils.cjs") as {
+  newestCollectorExecutableName: (fileNames: string[]) => string | null;
   compareVersions: (left: string, right: string) => number;
   updateErrorForHeartbeat: (lastError: string | null, failures: number) => string | null;
   updateRetryDelayMs: (failures: number, normalIntervalMs: number) => number;
@@ -49,5 +50,16 @@ describe("atualizacao do coletor", () => {
     expect(updateErrorForHeartbeat("fetch failed", 2)).toBeNull();
     expect(updateErrorForHeartbeat("fetch failed", 3)).toBe("Falha na atualizacao automatica: fetch failed");
     expect(updateErrorForHeartbeat(null, 5)).toBeNull();
+  });
+  it("vigilancia reabre a versao mais alta da pasta, ignorando downloads incompletos", () => {
+    expect(newestCollectorExecutableName([
+      "ColetorGraoBase-1.1.9-portable.exe",
+      "ColetorGraoBase-1.1.77-portable.exe",
+      "ColetorGraoBase-1.1.75-portable.exe",
+      "ColetorGraoBase-1.1.78-portable.exe.download",
+      "coletor.log"
+    ])).toBe("ColetorGraoBase-1.1.77-portable.exe");
+    expect(newestCollectorExecutableName(["ColetorGraoBase-1.1.10-portable.exe", "ColetorGraoBase-1.1.9-portable.exe"])).toBe("ColetorGraoBase-1.1.10-portable.exe");
+    expect(newestCollectorExecutableName(["coletor-config.json"])).toBeNull();
   });
 });
