@@ -1646,7 +1646,7 @@ html.site .charge-history-table {
 }
 
 html.site .charge-history-table > :is(.table-head, .table-row).charge-grid {
-  grid-template-columns: minmax(90px, 0.85fr) minmax(124px, 1.35fr) minmax(120px, 1.2fr) repeat(3, minmax(88px, 0.85fr)) minmax(94px, 1fr) 110px;
+  grid-template-columns: minmax(90px, 0.85fr) minmax(124px, 1.35fr) minmax(120px, 1.2fr) repeat(3, minmax(88px, 0.85fr)) minmax(94px, 1fr) 196px;
   gap: 8px;
 }
 

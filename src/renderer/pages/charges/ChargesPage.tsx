@@ -20,6 +20,7 @@ import { chargeCompanyClass } from "../../../shared/utils/chargeCompanyClass";
 import { isPackagingChargeLine, packagingUnits } from "../../../shared/utils/packagingBilling";
 import { CHARGE_BANK_FIELD_LABELS, chargeBankFormValues } from "../../../shared/utils/chargeBankDetails";
 import { ChargePartnerVersionModal } from "./ChargePartnerVersionModal";
+import { canSettleCharge, ChargeSettlementModal } from "./ChargeSettlementModal";
 
 // Sacaria (big bag vazio) entra por unidade e nao soma sacas.
 function chargeQuantityLabel(quantitySacks: string, rateCents: number, amountCents: number): string {
@@ -134,6 +135,7 @@ export function ChargesPage({ data }: { data: BootstrapData }): JSX.Element {
   const [printingChargeControl, setPrintingChargeControl] = useState(false);
   const [controlIncludeAllOpen, setControlIncludeAllOpen] = useState(false);
   const [bankEditor, setBankEditor] = useState<LegalEntity | null>(null);
+  const [settleCharge, setSettleCharge] = useState<ClientCharge | null>(null);
   const [savingBank, setSavingBank] = useState(false);
   useEffect(() => { setBankEditor(null); }, [ownLegalEntityId]);
   async function saveBankDetails(): Promise<void> {
@@ -1885,6 +1887,7 @@ export function ChargesPage({ data }: { data: BootstrapData }): JSX.Element {
       <div ref={historyRef} className="charge-history"><AdminBlock title="Histórico de cobranças">
         <FilterBar activeCount={historyFilterCount} onClear={clearHistoryFilters}>
           {historyChargeId && <button type="button" onClick={() => setHistoryChargeId("")}>Mostrar todas as cobranças</button>}
+          <button type="button" className={`charge-open-only${historyStatus === "open" ? " is-active" : ""}`} aria-pressed={historyStatus === "open"} onClick={() => setHistoryStatus(historyStatus === "open" ? "all" : "open")}>Só em aberto</button>
           <Input label="Pesquisar" type="search" value={historySearch} placeholder="Cliente, número ou referência" onChange={(event) => setHistorySearch(event.target.value)} />
           <Select label="Situação" value={historyStatus} onChange={(event) => setHistoryStatus(event.target.value)}>
             <option value="all">Todas</option>
@@ -1935,7 +1938,10 @@ export function ChargesPage({ data }: { data: BootstrapData }): JSX.Element {
                 <span data-label="Aberto">{formatCurrencyFromCents(charge.openAmountCents)}</span>
                 <span data-label="Situação">{charge.finalAmountCents < 0 ? "Saldo a favor do cliente" : formatStatusLabel(charge.status)}{isLikelyDuplicateCharge(charge, filteredHistoryCharges) ? <small className="charge-dup-tag">Possível duplicada</small> : null}</span>
                 <span className="row-actions">
-                  <button onClick={() => void openCharge(charge)}>Abrir</button>
+                  <span className="charge-row-main">
+                    <button onClick={() => void openCharge(charge)}>Abrir</button>
+                    {canSettleCharge(charge) && charge.finalAmountCents > 0 ? <button className="charge-settle-button" onClick={() => setSettleCharge(charge)}>Dar baixa</button> : null}
+                  </span>
                   <span className="disabled-action-tip" tabIndex={deleteBlockedReason ? 0 : -1}>
                     <button className="danger-action" disabled={Boolean(deleteBlockedReason)} onClick={() => void deleteCharge(charge)}>Excluir</button>
                     {deleteBlockedReason ? <span className="disabled-action-tip__card" role="tooltip">{deleteBlockedReason}</span> : null}
@@ -1958,6 +1964,20 @@ export function ChargesPage({ data }: { data: BootstrapData }): JSX.Element {
       </AdminBlock>
       </div>
       )}
+      {settleCharge ? (
+        <ChargeSettlementModal
+          charge={settleCharge}
+          clientName={partners.find((item) => item.id === settleCharge.clientPartnerId)?.displayName ?? "Cliente"}
+          onClose={() => setSettleCharge(null)}
+          onSettled={async (result) => {
+            setCharges((current) => current.map((item) => item.id === result.detail.charge.id ? result.detail.charge : item));
+            if (detail?.charge.id === result.detail.charge.id) setDetail(result.detail);
+            if (result.receipt) setLastReceipt(result.receipt);
+            setMessage(`Pagamento de ${formatCurrencyFromCents(result.amountCents)} registrado${result.discountCents > 0 ? ` com desconto de ${formatCurrencyFromCents(result.discountCents)}` : ""}.${result.receipt ? " O recibo em PDF e imagem esta pronto." : ""}`);
+            await load().catch(() => undefined);
+          }}
+        />
+      ) : null}
       <Feedback message={message} />
     </section>
   );
