@@ -207,6 +207,21 @@ integration("Cartas de Deságio no PostgreSQL", () => {
     });
   }, 60_000);
 
+  it("acha nota emitida pelo CNPJ ativo mesmo lançada em outra organização (Prime lançada na Villa)", async () => {
+    const primeNote = "10000000-0000-4000-8000-000000000009";
+    await insert("fiscal_documents", primeNote, { organization_id: "org-a", own_legal_entity_id: "20000000-0000-4000-8000-000000000003", status: "CONFIRMED",
+      issue_date: "2026-12-05", document_number: "990", total_amount_cents: 80_000,
+      fiscal_snapshot_json: JSON.stringify({ issuer: { legalName: "Prime", cnpjCpf: "99888777000155" }, recipient: { legalName: "Cliente", cnpjCpf: "11222333000144" } }) });
+    await insert("fiscal_document_items", primeNote, { fiscal_document_id: primeNote, sacks_quantity_decimal: "300" });
+    const otherNotes = await service(other, { action: "notes" }) as { id: string }[];
+    expect(otherNotes.map(({ id }) => id)).toEqual([primeNote]);
+    const ownNotes = await service(grantor, { action: "notes" }) as { id: string }[];
+    expect(ownNotes.some(({ id }) => id === primeNote)).toBe(false);
+    const letter = await service(other, { action: "save", draft: { ...draft([{ id: primeNote }], { mode: "TOTAL", totalCents: 10_000 }), grantorCnpj: "99888777000155" } }) as { id: string };
+    expect(await service(other, { action: "detail", id: letter.id })).toMatchObject({ status: "DRAFT" });
+    await expect(service(grantor, { action: "save", draft: draft([{ id: primeNote }], { mode: "TOTAL", totalCents: 10_000 }) })).rejects.toThrow();
+  }, 60_000);
+
   it("revalida o valor reservado antes de emitir dois rascunhos sobre a mesma nota", async () => {
     const data = draft([{ id: purchaseNote }], { mode: "TOTAL", totalCents: 75_000 });
     const first = await save(data);

@@ -88,8 +88,13 @@ export function createDiscountLetterService(pool: pg.Pool) {
       async function fiscal(ids: string[] | null, lock: boolean): Promise<DiscountFiscalSource[]> {
         const notes = await client.query<{ row_data: Row; row_key: string }>(`
           SELECT row_key, row_data FROM central_records
-          WHERE table_name = 'fiscal_documents' AND NOT deleted AND row_data->>'organization_id' = $1
+          -- Nota emitida pelo CNPJ ativo, mesmo lancada em outra organizacao (ex.: nota
+          -- da Prime lancada na Villa para o cliente dela): a carta e' da empresa
+          -- emissora. O EXISTS garante que o CNPJ ativo e' desta organizacao.
+          WHERE table_name = 'fiscal_documents' AND NOT deleted
             AND row_data->>'own_legal_entity_id' = $2 AND row_data->>'status' = 'CONFIRMED'
+            AND EXISTS (SELECT 1 FROM central_records own WHERE own.table_name = 'legal_entities' AND NOT own.deleted
+              AND own.row_key = $2 AND own.row_data->>'organization_id' = $1)
             AND ($3::text[] IS NULL OR row_key = ANY($3::text[]))
             AND ($4 = '' OR concat_ws(' ', row_data->>'document_number', row_data->>'access_key',
               row_data->>'fiscal_snapshot_json') ILIKE '%' || $4 || '%'
