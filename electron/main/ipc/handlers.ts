@@ -1520,6 +1520,13 @@ export function registerIpcHandlers(ipcMain: IpcMain, context: AppContext, repos
     const data = z.object({ id: z.string().uuid(), entryDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) }).parse(payload);
     return repository.rescheduleLedgerEntry(data.id, data.entryDate);
   });
+  handle(IPC_CHANNELS.updateLedgerEntry, async (_event, payload: unknown) => {
+    const data = z.object({
+      id: z.string().uuid(), description: z.string().trim().min(1).max(300), notes: z.string().trim().max(2000).nullable(),
+      amountCents: z.number().int().positive(), applyToFollowing: z.boolean().optional()
+    }).parse(payload);
+    return repository.updateLedgerEntry(data);
+  });
   handle(IPC_CHANNELS.createAdvance, async (_event, payload: unknown) => {
     const result = repository.createAdvance(payload);
     return result;

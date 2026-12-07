@@ -267,7 +267,7 @@ function openRowMenu(cell: HTMLElement, anchor: HTMLButtonElement): void {
     item.type = "button";
     item.setAttribute("role", "menuitem");
     item.className = isDangerButton(original) ? "site-row-popover__item is-danger" : "site-row-popover__item";
-    item.textContent = (original.textContent ?? "").replace(/s+/g, " ").trim();
+    item.textContent = (original.textContent ?? "").replace(/\s+/g, " ").trim();
     item.disabled = original.disabled;
     const reason = original.parentElement?.querySelector<HTMLElement>(".disabled-action-tip__card")?.textContent?.trim();
     if (original.disabled && reason) {

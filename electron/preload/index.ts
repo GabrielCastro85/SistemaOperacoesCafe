@@ -348,6 +348,7 @@ const IPC_CHANNELS = {
   createLedgerEntry: "clientLedger:createEntry",
   cancelLedgerEntry: "clientLedger:cancelEntry",
   rescheduleLedgerEntry: "clientLedger:rescheduleEntry",
+  updateLedgerEntry: "clientLedger:updateEntry",
   createAdvance: "clientLedger:createAdvance",
   createCredit: "clientLedger:createCredit",
   getAvailableCredits: "clientLedger:getAvailableCredits",
@@ -819,6 +820,7 @@ export interface OperationsCafeApi {
   createLedgerEntry: (input: unknown) => Promise<ClientLedgerEntry>;
   cancelLedgerEntry: (id: string, reason: string) => Promise<ClientLedgerEntry>;
   rescheduleLedgerEntry: (id: string, entryDate: string) => Promise<ClientLedgerEntry>;
+  updateLedgerEntry: (input: { id: string; description: string; notes: string | null; amountCents: number; applyToFollowing?: boolean }) => Promise<{ updated: ClientLedgerEntry[]; skipped: number }>;
   createAdvance: (input: unknown) => Promise<ClientLedgerEntry>;
   createCredit: (input: unknown) => Promise<ClientLedgerEntry>;
   getAvailableCredits: (organizationId: string, ownLegalEntityId: string, clientPartnerId: string) => Promise<ClientLedgerEntry[]>;
@@ -1273,6 +1275,7 @@ const api: OperationsCafeApi = {
   createLedgerEntry: (input) => ipcRenderer.invoke(IPC_CHANNELS.createLedgerEntry, input) as Promise<ClientLedgerEntry>,
   cancelLedgerEntry: (id, reason) => ipcRenderer.invoke(IPC_CHANNELS.cancelLedgerEntry, { id, reason }) as Promise<ClientLedgerEntry>,
   rescheduleLedgerEntry: (id, entryDate) => ipcRenderer.invoke(IPC_CHANNELS.rescheduleLedgerEntry, { id, entryDate }) as Promise<ClientLedgerEntry>,
+  updateLedgerEntry: (input) => ipcRenderer.invoke(IPC_CHANNELS.updateLedgerEntry, input) as Promise<{ updated: ClientLedgerEntry[]; skipped: number }>,
   createAdvance: (input) => ipcRenderer.invoke(IPC_CHANNELS.createAdvance, input) as Promise<ClientLedgerEntry>,
   createCredit: (input) => ipcRenderer.invoke(IPC_CHANNELS.createCredit, input) as Promise<ClientLedgerEntry>,
   getAvailableCredits: (organizationId, ownLegalEntityId, clientPartnerId) => ipcRenderer.invoke(IPC_CHANNELS.getAvailableCredits, { organizationId, ownLegalEntityId, clientPartnerId }) as Promise<ClientLedgerEntry[]>,

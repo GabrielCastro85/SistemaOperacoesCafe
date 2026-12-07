@@ -17,7 +17,7 @@ const ENTRY_TYPE_LABELS: Record<LedgerEntryType, string> = {
   OTHER: "Outro"
 };
 
-export function ClientLedgerTable({ entries, onMarkLoanCollected, onCancel, onCancelSeries, onReschedule }: { entries: ClientLedgerEntry[]; onMarkLoanCollected?: (id: string) => void | Promise<void>; onCancel?: (id: string) => void | Promise<void>; onCancelSeries?: (entry: ClientLedgerEntry) => void | Promise<void>; onReschedule?: (entry: ClientLedgerEntry) => void | Promise<void> }): JSX.Element {
+export function ClientLedgerTable({ entries, onMarkLoanCollected, onCancel, onCancelSeries, onReschedule, onEdit }: { entries: ClientLedgerEntry[]; onMarkLoanCollected?: (id: string) => void | Promise<void>; onCancel?: (id: string) => void | Promise<void>; onCancelSeries?: (entry: ClientLedgerEntry) => void | Promise<void>; onReschedule?: (entry: ClientLedgerEntry) => void | Promise<void>; onEdit?: (entry: ClientLedgerEntry) => void }): JSX.Element {
   return (
     <DataTable
       rows={entries}
@@ -73,6 +73,7 @@ export function ClientLedgerTable({ entries, onMarkLoanCollected, onCancel, onCa
             const canReschedule = Boolean(onReschedule) && !row.clientChargeId && (row.effect !== "REDUCE_RECEIVABLE" || (row.availableAmountCents ?? 0) === row.amountCents);
             return (
               <span className="row-actions">
+                {canReschedule && onEdit ? <button onClick={() => onEdit(row)}>Editar</button> : null}
                 {canReschedule ? <button onClick={() => void onReschedule?.(row)}>Adiantar / mudar data</button> : null}
                 <button className="danger" onClick={() => void onCancel(row.id)}>Cancelar lançamento</button>
                 {isSeries ? <button className="danger" onClick={() => void onCancelSeries?.(row)}>Cancelar esta e as próximas</button> : null}

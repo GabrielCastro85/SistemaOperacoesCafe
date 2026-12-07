@@ -576,6 +576,32 @@ describe("client charges and ledger", () => {
     } finally { db.close(); }
   });
 
+  it("edita descricao, observacao e valor de um lancamento extra e, se pedido, das proximas parcelas ainda nao cobradas", async () => {
+    const { repo, db, partnerId } = await setup();
+    try {
+      const base = { organizationId: villaId, ownLegalEntityId, clientPartnerId: partnerId, clientChargeId: null, entryType: "SURCHARGE" as const, effect: "INCREASE_RECEIVABLE" as const, amountCents: 2250000, description: "Acrescimo", referenceNumber: "REPETE-EDIT0001", notes: "PARCELA AMAROL", attachmentPath: null, status: "CONFIRMED" as const, availableAmountCents: 2250000, collectionDueDate: null };
+      const first = repo.createLedgerEntry({ ...base, entryDate: "2026-12-07" });
+      const second = repo.createLedgerEntry({ ...base, entryDate: "2027-01-07" });
+      const third = repo.createLedgerEntry({ ...base, entryDate: "2027-02-07" });
+      const other = repo.createLedgerEntry({ ...base, entryDate: "2027-01-07", referenceNumber: "REPETE-OTHER001" });
+
+      const single = repo.updateLedgerEntry({ id: first.id, description: "Acrescimo", notes: "PARCELA AMARAL", amountCents: 2250000 });
+      expect(single.updated.map((entry) => entry.id)).toEqual([first.id]);
+      expect(repo.listLedgerEntries({ organizationId: villaId, ownLegalEntityId, clientPartnerId: partnerId, periodStart: "2027-01-01", periodEnd: "2027-01-31" }).find((entry) => entry.id === second.id)?.notes).toBe("PARCELA AMAROL");
+
+      const series = repo.updateLedgerEntry({ id: second.id, description: "Parcela", notes: "PARCELA AMARAL", amountCents: 2000000, applyToFollowing: true });
+      expect(series.updated.map((entry) => entry.id).sort()).toEqual([second.id, third.id].sort());
+      expect(series.updated[0]).toMatchObject({ description: "Parcela", notes: "PARCELA AMARAL", amountCents: 2000000, availableAmountCents: 2000000, entryDate: "2027-01-07" });
+      const all = repo.listLedgerEntries({ organizationId: villaId, ownLegalEntityId, clientPartnerId: partnerId, periodStart: "2026-12-01", periodEnd: "2027-03-31" });
+      expect(all.find((entry) => entry.id === first.id)?.amountCents).toBe(2250000);
+      expect(all.find((entry) => entry.id === other.id)).toMatchObject({ amountCents: 2250000, notes: "PARCELA AMAROL" });
+
+      expect(() => repo.updateLedgerEntry({ id: first.id, description: "Acrescimo", notes: "", amountCents: 100 })).toThrow("obrigatória");
+      repo.cancelLedgerEntry(third.id, "Teste");
+      expect(() => repo.updateLedgerEntry({ id: third.id, description: "x", notes: "y", amountCents: 100 })).toThrow("cancelado");
+    } finally { db.close(); }
+  });
+
   it("summarizes internal/external sacks and value per client, zeroing clients without operations in the period", async () => {
     const { repo, db, partnerId, productId } = await setup();
     const otherPartner = await repo.createBusinessPartner({ organizationId: villaId, displayName: "Cliente Sem Operacao", notes: null, roles: ["CLIENT"], isActive: true });

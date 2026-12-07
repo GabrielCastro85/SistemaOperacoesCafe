@@ -3790,6 +3790,45 @@ export class AppRepository {
     return this.getLedgerEntry(id);
   }
 
+  // Corrige descricao, observacao e valor de um lancamento extra ainda nao
+  // usado em cobranca. Com "following", vale tambem para as proximas parcelas
+  // da mesma repeticao (as ja usadas em cobranca ficam como estao).
+  updateLedgerEntry(input: { id: string; description: string; notes: string | null; amountCents: number; applyToFollowing?: boolean }): { updated: ClientLedgerEntry[]; skipped: number } {
+    const description = input.description.trim();
+    const notes = input.notes?.trim() || null;
+    if (!description) throw new Error("Informe a descrição.");
+    if (!Number.isInteger(input.amountCents) || input.amountCents <= 0) throw new Error("Informe um valor maior que zero.");
+    const entry = this.getLedgerEntry(input.id);
+    this.assertOrganizationWritable(entry.organizationId);
+    if (entry.status === "CANCELLED") throw new Error("Este lançamento está cancelado.");
+    if (["SERVICE_CHARGE", "PAYMENT_RECEIVED", "REVERSAL"].includes(entry.entryType)) {
+      throw new Error("Este lançamento segue a cobrança ou o pagamento de origem e não pode ser editado por aqui.");
+    }
+    if (["SURCHARGE", "LOAN"].includes(entry.entryType) && !notes) throw new Error("A observação é obrigatória para acréscimos e empréstimos.");
+    const isUsed = (item: ClientLedgerEntry) => Boolean(item.clientChargeId)
+      || Boolean(this.db.prepare("SELECT 1 FROM client_credit_allocations WHERE ledger_entry_id = ? AND cancelled_at IS NULL LIMIT 1").get(item.id))
+      || Boolean(this.db.prepare("SELECT 1 FROM client_charge_adjustments WHERE ledger_entry_id = ? LIMIT 1").get(item.id))
+      || (item.availableAmountCents !== null && item.availableAmountCents !== item.amountCents);
+    if (isUsed(entry)) throw new Error("Este lançamento já foi usado em uma cobrança e não pode ser editado.");
+    let targets = [entry];
+    if (input.applyToFollowing && entry.referenceNumber?.startsWith("REPETE-")) {
+      const series = (this.db.prepare(`SELECT id FROM client_ledger_entries
+        WHERE organization_id = ? AND client_partner_id = ? AND reference_number = ? AND status <> 'CANCELLED' AND entry_date >= ? AND id <> ?
+        ORDER BY entry_date`).all(entry.organizationId, entry.clientPartnerId, entry.referenceNumber, entry.entryDate, entry.id) as { id: string }[])
+        .map(({ id }) => this.getLedgerEntry(id));
+      targets = [entry, ...series];
+    }
+    const editable = targets.filter((item) => item === entry || !isUsed(item));
+    const now = new Date().toISOString();
+    const update = this.db.prepare(`UPDATE client_ledger_entries
+      SET description = ?, notes = ?, amount_cents = ?, available_amount_cents = CASE WHEN available_amount_cents IS NULL THEN NULL ELSE ? END, updated_at = ?
+      WHERE id = ?`);
+    this.db.transaction(() => {
+      for (const item of editable) update.run(description, notes, input.amountCents, input.amountCents, now, item.id);
+    })();
+    return { updated: editable.map((item) => this.getLedgerEntry(item.id)), skipped: targets.length - editable.length };
+  }
+
   createAdvance(input: unknown): ClientLedgerEntry {
     const base = clientLedgerEntryInputSchema.parse(input);
     return this.createLedgerEntry({ ...base, entryType: "ADVANCE_RECEIVED", effect: "REDUCE_RECEIVABLE", availableAmountCents: base.amountCents });

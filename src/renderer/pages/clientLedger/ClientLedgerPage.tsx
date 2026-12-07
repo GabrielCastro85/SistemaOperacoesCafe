@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import type { BootstrapData, BusinessPartner, BusinessPartnerLegalEntity, ClientLedgerEntry, Operation } from "../../../shared/types/domain";
 import { formatCnpj, formatCurrencyFromCents, formatDateBr, parseCurrencyToCents } from "../../../shared/utils/format";
-import { BuildingIcon, DateInput, EmptyState, FilterBar, PageHeader } from "../../design-system";
+import { BuildingIcon, ConfirmationDialog, DateInput, EmptyState, FilterBar, PageHeader } from "../../design-system";
 import { Feedback } from "../../components/feedback/Feedback";
 import { SelectField, TextField } from "../../components/forms/LegacyFields";
 import { PartnerQuickSearch } from "../../components/forms/PartnerQuickSearch";
@@ -193,6 +193,38 @@ export function ClientLedgerPage({ data }: { data: BootstrapData }): JSX.Element
     }
   }
 
+  // Editar lancamento extra (descricao, observacao e valor). Nas repeticoes da'
+  // para levar a mesma correcao para as proximas parcelas ainda nao cobradas.
+  const [editing, setEditing] = useState<{ entry: ClientLedgerEntry; description: string; notes: string; amount: string; following: boolean } | null>(null);
+  const [savingEdit, setSavingEdit] = useState(false);
+
+  function startEdit(entry: ClientLedgerEntry): void {
+    setEditing({ entry, description: entry.description, notes: entry.notes ?? "", amount: (entry.amountCents / 100).toFixed(2).replace(".", ","), following: false });
+  }
+
+  const followingCount = editing?.entry.referenceNumber?.startsWith(RECURRING_PREFIX)
+    ? [...entries, ...upcomingEntries].filter((item, index, all) => all.findIndex((other) => other.id === item.id) === index && item.id !== editing.entry.id && item.referenceNumber === editing.entry.referenceNumber && item.status !== "CANCELLED" && item.entryDate >= editing.entry.entryDate).length
+    : 0;
+
+  async function saveEdit(): Promise<void> {
+    if (!editing || savingEdit) return;
+    const amountCents = parseCurrencyToCents(editing.amount);
+    if (!amountCents || amountCents <= 0) { setMessage("Erro: informe um valor maior que zero."); return; }
+    if (!editing.description.trim()) { setMessage("Erro: informe a descrição."); return; }
+    setSavingEdit(true);
+    try {
+      const result = await window.operationsCafe.updateLedgerEntry({ id: editing.entry.id, description: editing.description.trim(), notes: editing.notes.trim() || null, amountCents, applyToFollowing: editing.following });
+      const count = result.updated.length;
+      setMessage(`${count === 1 ? "Lançamento atualizado." : `${count} lançamentos atualizados (este e as próximas parcelas).`}${result.skipped ? ` ${result.skipped} parcela(s) já usada(s) em cobrança ficaram como estavam.` : ""}`);
+      setEditing(null);
+      await load();
+    } catch (errorValue) {
+      setMessage(`Erro: ${errorValue instanceof Error ? errorValue.message : "falha ao editar o lançamento."}`);
+    } finally {
+      setSavingEdit(false);
+    }
+  }
+
   // Adianta (ou adia) um lancamento programado -- ex.: a parcela do dia 6 que
   // o cliente pagou hoje. Sugere a data de hoje; aceita dd/mm/aaaa.
   async function rescheduleEntry(entry: ClientLedgerEntry): Promise<void> {
@@ -333,6 +365,7 @@ export function ClientLedgerPage({ data }: { data: BootstrapData }): JSX.Element
           entries={entries}
           onMarkLoanCollected={async (id) => { await window.operationsCafe.markLoanCollected(id); await load(); }}
           onReschedule={rescheduleEntry}
+          onEdit={startEdit}
           onCancelSeries={async (entry) => {
             const series = [...entries, ...upcomingEntries].filter((item, index, all) => all.findIndex((other) => other.id === item.id) === index && item.referenceNumber === entry.referenceNumber && item.status !== "CANCELLED" && item.entryDate >= entry.entryDate && (item.availableAmountCents ?? 0) === item.amountCents);
             const reason = await requestTextInput({ title: "Cancelar esta e as próximas", label: `Serão cancelados ${series.length} lançamento(s) ainda não cobrados desta repetição (a partir de ${formatDateBr(entry.entryDate)}). Motivo:`, initialValue: "Valor mudou" });
@@ -365,6 +398,7 @@ export function ClientLedgerPage({ data }: { data: BootstrapData }): JSX.Element
           <ClientLedgerTable
             entries={[...upcomingEntries].sort((left, right) => left.entryDate.localeCompare(right.entryDate))}
             onReschedule={rescheduleEntry}
+            onEdit={startEdit}
             onCancelSeries={async (entry) => {
               const series = [...entries, ...upcomingEntries].filter((item, index, all) => all.findIndex((other) => other.id === item.id) === index && item.referenceNumber === entry.referenceNumber && item.status !== "CANCELLED" && item.entryDate >= entry.entryDate && (item.availableAmountCents ?? 0) === item.amountCents);
               const reason = await requestTextInput({ title: "Cancelar esta e as próximas", label: `Serão cancelados ${series.length} lançamento(s) ainda não cobrados desta repetição (a partir de ${formatDateBr(entry.entryDate)}). Motivo:`, initialValue: "Valor mudou" });
@@ -393,6 +427,28 @@ export function ClientLedgerPage({ data }: { data: BootstrapData }): JSX.Element
       ) : null}
       </> : <EmptyState title="Escolha um cliente" description="Digite o nome, CNPJ ou cidade acima para ver o saldo, os lançamentos e o histórico da conta-corrente." />}
       <Feedback message={message} />
+      <ConfirmationDialog
+        open={Boolean(editing)}
+        title="Editar lançamento"
+        confirmLabel={savingEdit ? "Salvando…" : editing?.following && followingCount ? `Salvar este e as próximas (${followingCount + 1})` : "Salvar"}
+        onCancel={() => { if (!savingEdit) setEditing(null); }}
+        onConfirm={() => void saveEdit()}
+      >
+        {editing ? (
+          <div className="ledger-edit">
+            <p className="muted">{formatDateBr(editing.entry.entryDate)} · para mudar a data, use "Adiantar / mudar data".</p>
+            <TextField label="Descrição" value={editing.description} onChange={(value) => setEditing({ ...editing, description: value })} />
+            <TextField label={["SURCHARGE", "LOAN"].includes(editing.entry.entryType) ? "Observação" : "Observação (opcional)"} value={editing.notes} onChange={(value) => setEditing({ ...editing, notes: value })} />
+            <TextField label="Valor (R$)" value={editing.amount} onChange={(value) => setEditing({ ...editing, amount: value })} />
+            {followingCount ? (
+              <label className="checkbox">
+                <input type="checkbox" checked={editing.following} onChange={(event) => setEditing({ ...editing, following: event.target.checked })} /> Aplicar também às próximas {followingCount} parcela(s) desta repetição
+              </label>
+            ) : null}
+            {editing.following ? <p className="muted">As parcelas que já entraram em cobrança não mudam.</p> : null}
+          </div>
+        ) : null}
+      </ConfirmationDialog>
     </section>
   );
 }
