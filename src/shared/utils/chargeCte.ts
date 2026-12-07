@@ -41,3 +41,10 @@ export function readChargeCte(adjustment: { description: string; reason: string 
     return null;
   }
 }
+
+// Observacao da cobranca gerada a partir da planilha PHT (CT-e).
+export const CTE_RECEIVABLE_CHARGE_NOTE = "PHT (CT-e)";
+
+export function isCteReceivableCharge(charge: { notes: string | null }): boolean {
+  return charge.notes === CTE_RECEIVABLE_CHARGE_NOTE;
+}

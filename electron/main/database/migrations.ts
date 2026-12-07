@@ -3876,6 +3876,19 @@ export const migrations: Migration[] = [
       // e os totais do mes em Notas e operacoes levavam segundos, travando o site.
       db.exec("CREATE INDEX IF NOT EXISTS idx_fiscal_documents_entity_number_keyed ON fiscal_documents(own_legal_entity_id, document_number) WHERE access_key IS NOT NULL");
     }
+  },
+  {
+    // A planilha PHT (CT-e) vira uma cobranca propria, em aberto, para dar baixa
+    // quando o cliente pagar. Aqui fica qual cobranca foi gerada para ela.
+    name: "072_cte_sheet_receivable_charge",
+    up: (db) => {
+      const columns = (db.prepare("PRAGMA table_info(cte_sheets)").all() as Array<{ name: string }>).map((column) => column.name);
+      if (!columns.includes("receivable_charge_id")) {
+        db.exec("ALTER TABLE cte_sheets ADD COLUMN receivable_charge_id TEXT;");
+        rebaselineAddedNullColumns(db, "cte_sheets", ["receivable_charge_id"]);
+      }
+      db.exec("CREATE INDEX IF NOT EXISTS idx_cte_sheets_receivable_charge ON cte_sheets(receivable_charge_id);");
+    }
   }
 ];
 

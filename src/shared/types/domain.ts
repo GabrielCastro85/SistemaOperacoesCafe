@@ -1232,6 +1232,16 @@ export interface ChargeDocumentVersion {
   createdAt: string;
 }
 
+export interface ChargeCteSheetInfo {
+  sourceChargeId: string;
+  receivableChargeId: string | null;
+  receivableStatus: ClientChargeStatus | null;
+  receivableOpenAmountCents: number | null;
+  sacks: string;
+  unitValueCents: number;
+  amountCents: number;
+}
+
 export interface ClientChargeDetail {
   canceledInvoices?: Array<{ documentId: string; documentNumber: string; amountCents: number }>;
   charge: ClientCharge;
@@ -1240,6 +1250,8 @@ export interface ClientChargeDetail {
   creditAllocations: ClientCreditAllocation[];
   payments: ClientPaymentAllocation[];
   documents: ChargeDocumentVersion[];
+  /** Planilha PHT (CT-e) ligada a esta cobranca: a de origem (ABC) ou a cobranca PHT gerada dela. */
+  cteSheet?: ChargeCteSheetInfo | null;
 }
 
 export interface BillingSummary {

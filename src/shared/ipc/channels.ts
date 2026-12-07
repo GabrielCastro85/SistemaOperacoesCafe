@@ -247,6 +247,7 @@ export const IPC_CHANNELS = {
   regenerateChargeDocuments: "clientCharges:regenerateDocuments",
   exportChargePartnerVersion: "clientCharges:exportPartnerVersion",
   exportChargeCteSheet: "clientCharges:exportCteSheet",
+  createChargeCteReceivable: "clientCharges:createCteReceivable",
   removeDuplicateFiscalDocumentItems: "fiscalDocuments:removeDuplicateItems",
   openChargeDocument: "clientCharges:openDocument",
   listLedgerEntries: "clientLedger:listEntries",

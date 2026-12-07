@@ -240,7 +240,8 @@ import { generateFinancialReportFile, storePayableAttachment } from "./financial
 import { generateDealConfirmationPdf, generateDealConfirmationReportFile, storeSignedDealConfirmationPdf } from "./dealConfirmationFiles.js";
 import { certificateStampLines, getCertificate, listCertificates, loadCertificateSigner, removeCertificate, saveCertificate, signPdfWithCertificate, type CertificateInfo } from "./certificateSigning.js";
 import { countExistingSignatures, signPdfIncrementally } from "./incrementalPdfSigning.js";
-import type { AppDirectories, DealConfirmationSequenceStatus } from "../../../src/shared/types/domain.js";
+import type { AppDirectories, ChargeCteSheetInfo, DealConfirmationSequenceStatus } from "../../../src/shared/types/domain.js";
+import { CTE_RECEIVABLE_CHARGE_NOTE } from "../../../src/shared/utils/chargeCte.js";
 
 const LEGAL_ENTITY_CHARGE_BANK_COLUMNS = CHARGE_BANK_FIELD_LABELS.map(([field]) => [field, field.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`)] as const);
 
@@ -3878,10 +3879,102 @@ export class AppRepository {
       // emitir, recalcule novamente para que saldo zero resulte em PAID, em vez
       // de deixar a cobranca integralmente paga marcada como ISSUED/parcial.
       this.recalculateClientCharge(id);
+      // A planilha PHT (CT-e) desta cobranca vira uma cobranca propria, em aberto.
+      if (this.activeCteSheetForCharge(id)) this.createCteSheetReceivableChargeInTransaction(id);
     });
     trx();
     const generated = await this.regenerateChargeDocuments(id);
     return generated;
+  }
+
+  private activeCteSheetForCharge(chargeId: string): DbRecord | undefined {
+    return this.db.prepare("SELECT * FROM cte_sheets WHERE client_charge_id = ? AND status = 'ACTIVE' ORDER BY created_at DESC LIMIT 1").get(chargeId) as DbRecord | undefined;
+  }
+
+  // Planilha PHT desta cobranca: a da propria cobranca (ABC) ou a que gerou esta
+  // cobranca (a cobranca PHT em aberto).
+  private cteSheetForChargeOrReceivable(chargeId: string): DbRecord | undefined {
+    return this.activeCteSheetForCharge(chargeId)
+      ?? this.db.prepare("SELECT * FROM cte_sheets WHERE receivable_charge_id = ? AND status = 'ACTIVE' ORDER BY created_at DESC LIMIT 1").get(chargeId) as DbRecord | undefined;
+  }
+
+  private cteSheetTotals(sheet: DbRecord): { sacks: string; unitValueCents: number; amountCents: number } {
+    const notes = this.db.prepare("SELECT sacks_decimal FROM cte_sheet_notes WHERE cte_sheet_id = ?").all(String(sheet.id)) as Array<{ sacks_decimal: string }>;
+    const sacks = sumDecimalTexts(notes.map((note) => String(note.sacks_decimal)));
+    const unitValueCents = Number(sheet.unit_value_cents);
+    return { sacks, unitValueCents, amountCents: multiplyDecimalByCents(sacks, unitValueCents) };
+  }
+
+  private chargeCteSheetInfo(chargeId: string): ChargeCteSheetInfo | null {
+    const sheet = this.cteSheetForChargeOrReceivable(chargeId);
+    if (!sheet) return null;
+    const totals = this.cteSheetTotals(sheet);
+    const receivableId = sheet.receivable_charge_id ? String(sheet.receivable_charge_id) : null;
+    const receivable = receivableId
+      ? this.db.prepare("SELECT status, open_amount_cents FROM client_charges WHERE id = ?").get(receivableId) as { status: string; open_amount_cents: number } | undefined
+      : undefined;
+    return {
+      sourceChargeId: String(sheet.client_charge_id),
+      receivableChargeId: receivable ? receivableId : null,
+      receivableStatus: receivable ? receivable.status as ClientCharge["status"] : null,
+      receivableOpenAmountCents: receivable ? Number(receivable.open_amount_cents) : null,
+      ...totals
+    };
+  }
+
+  // Gera a cobranca da planilha PHT (CT-e): mesma empresa, cliente e periodo da
+  // cobranca de origem, ja emitida, com um acrescimo de sacas x valor por saca.
+  // Fica em "em aberto" para dar baixa quando pagarem. Chamar de novo devolve a
+  // mesma cobranca.
+  createCteSheetReceivableCharge(sourceChargeId: string): ClientChargeDetail {
+    const source = this.getClientCharge(sourceChargeId).charge;
+    if (["DRAFT", "PENDING_REVIEW"].includes(source.status)) throw new Error("Emita a cobranca antes de gerar a cobranca PHT.");
+    if (["CANCELLED", "REPLACED"].includes(source.status)) throw new Error("Cobranca cancelada ou substituida nao gera cobranca PHT.");
+    let receivableId = "";
+    this.db.transaction(() => { receivableId = this.createCteSheetReceivableChargeInTransaction(sourceChargeId); })();
+    return this.getClientCharge(receivableId);
+  }
+
+  private createCteSheetReceivableChargeInTransaction(sourceChargeId: string): string {
+    const sheet = this.activeCteSheetForCharge(sourceChargeId);
+    if (!sheet) throw new Error(CTE_SHEET_EMPTY_MESSAGE);
+    if (sheet.receivable_charge_id) {
+      const existing = this.db.prepare("SELECT id FROM client_charges WHERE id = ? AND status NOT IN ('CANCELLED', 'REPLACED')").get(String(sheet.receivable_charge_id)) as { id: string } | undefined;
+      if (existing) return existing.id;
+    }
+    const source = this.getClientCharge(sourceChargeId, false).charge;
+    const { sacks, unitValueCents, amountCents } = this.cteSheetTotals(sheet);
+    if (amountCents <= 0) throw new Error("A planilha PHT nao tem valor a cobrar.");
+    const id = randomUUID();
+    const now = new Date().toISOString();
+    const today = now.slice(0, 10);
+    const sacksLabel = sacks.replace(".", ",");
+    const period = chargePeriodLabel(source);
+    this.db.prepare(`INSERT INTO client_charges (
+      id, organization_id, own_legal_entity_id, client_partner_id, billing_profile_id, charge_number, periodicity,
+      period_start, period_end, due_date, issue_date, issued_at, status, notes, internal_notes, created_at, updated_at
+    ) VALUES (?, ?, ?, ?, NULL, NULL, ?, ?, ?, ?, ?, ?, 'ISSUED', ?, ?, ?, ?)`)
+      .run(id, source.organizationId, source.ownLegalEntityId, source.clientPartnerId, source.periodicity, source.periodStart, source.periodEnd, source.dueDate, today, now,
+        CTE_RECEIVABLE_CHARGE_NOTE, `Planilha PHT (CT-e) da cobranca ${period}.`, now, now);
+    this.db.prepare("INSERT INTO client_charge_adjustments (id, client_charge_id, ledger_entry_id, adjustment_type, effect, description, reason, amount_cents, sort_order, created_at, updated_at) VALUES (?, ?, NULL, 'SURCHARGE', 'INCREASE_RECEIVABLE', ?, ?, ?, 0, ?, ?)")
+      .run(randomUUID(), id, `PHT - CT-e (${sacksLabel} sacas x ${formatCurrencyFromCents(unitValueCents)})`, `Planilha PHT da cobranca ${period}.`, amountCents, now, now);
+    this.db.prepare("INSERT INTO client_ledger_entries (id, organization_id, own_legal_entity_id, client_partner_id, client_charge_id, entry_type, effect, amount_cents, entry_date, description, status, available_amount_cents, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 'SERVICE_CHARGE', 'INCREASE_RECEIVABLE', ?, ?, ?, 'CONFIRMED', NULL, ?, ?)")
+      .run(randomUUID(), source.organizationId, source.ownLegalEntityId, source.clientPartnerId, id, amountCents, today, `Cobranca PHT (CT-e) ${period}`, now, now);
+    this.recordChargeStatus(id, null, "ISSUED", "Cobranca PHT (CT-e) gerada da planilha");
+    this.db.prepare("UPDATE cte_sheets SET receivable_charge_id = ?, updated_at = ? WHERE id = ?").run(id, now, String(sheet.id));
+    this.recalculateClientCharge(id);
+    return id;
+  }
+
+  // Cancelar ou excluir a cobranca de origem leva junto a cobranca PHT dela,
+  // se ainda nao recebeu nada.
+  private assertCteReceivableUnpaid(sourceChargeId: string): string | null {
+    const row = this.db.prepare("SELECT receivable_charge_id FROM cte_sheets WHERE client_charge_id = ? AND receivable_charge_id IS NOT NULL AND status = 'ACTIVE'").get(sourceChargeId) as { receivable_charge_id: string } | undefined;
+    if (!row) return null;
+    const receivable = this.db.prepare("SELECT id, status, paid_amount_cents FROM client_charges WHERE id = ?").get(row.receivable_charge_id) as { id: string; status: string; paid_amount_cents: number } | undefined;
+    if (!receivable || ["CANCELLED", "REPLACED"].includes(receivable.status)) return null;
+    if (Number(receivable.paid_amount_cents) > 0) throw new Error("A cobranca PHT (CT-e) desta cobranca ja tem pagamento. Estorne o pagamento da PHT antes.");
+    return receivable.id;
   }
 
   // Versao para o parceiro (ex.: Neto): mesma cobranca, sem as notas e ajustes
@@ -3890,7 +3983,7 @@ export class AppRepository {
   // PHT: notas do CT-e da cobranca em PDF ou planilha, no mesmo padrao das cobrancas.
   async buildChargeCteDocument(chargeId: string, format: "pdf" | "xlsx"): Promise<{ bytes: Uint8Array; detail: ClientChargeDetail }> {
     const detail = this.getClientCharge(chargeId);
-    const sheet = this.db.prepare("SELECT * FROM cte_sheets WHERE client_charge_id = ? AND status = 'ACTIVE' ORDER BY created_at DESC LIMIT 1").get(chargeId) as DbRecord | undefined;
+    const sheet = this.cteSheetForChargeOrReceivable(chargeId);
     if (!sheet) throw new Error(CTE_SHEET_EMPTY_MESSAGE);
     const notes = this.db.prepare("SELECT * FROM cte_sheet_notes WHERE cte_sheet_id = ?").all(String(sheet.id)) as DbRecord[];
     const cteData: ChargeCteData = {
@@ -3978,6 +4071,7 @@ export class AppRepository {
         AND open_amount_cents > 0
         AND period_start >= ?
         AND period_end <= ?
+        AND COALESCE(notes, '') <> '${CTE_RECEIVABLE_CHARGE_NOTE}'
       ORDER BY period_start, charge_number, created_at
     `).all(charge.id, charge.clientPartnerId, charge.periodStart, charge.periodEnd) as DbRecord[];
     return rows.map((row) => this.getClientCharge(String(row.id)));
@@ -3994,6 +4088,7 @@ export class AppRepository {
         AND paid_amount_cents >= final_amount_cents
         AND period_start >= ?
         AND period_end <= ?
+        AND COALESCE(notes, '') <> '${CTE_RECEIVABLE_CHARGE_NOTE}'
       ORDER BY period_start, charge_number, created_at
     `).all(charge.id, charge.clientPartnerId, charge.periodStart, charge.periodEnd) as DbRecord[];
     return rows.map((row) => this.getClientCharge(String(row.id)));
@@ -4172,9 +4267,13 @@ export class AppRepository {
     const hasPayments = detail.charge.paidAmountCents > 0 || detail.payments.some((allocation) => !allocation.cancelledAt && allocation.amountCents > 0);
     if (hasPayments) throw new Error("Cobranca com pagamento registrado nao pode ser excluida.");
     this.assertCarryoverCreditUnused(id);
+    const cteReceivableId = this.assertCteReceivableUnpaid(id);
     const documentPaths = detail.documents.flatMap((document) => [document.pdfFilePath, document.excelFilePath, document.imageFilePath]).filter((path): path is string => Boolean(path));
     const now = new Date().toISOString();
     const trx = this.db.transaction(() => {
+      if (cteReceivableId) this.deleteClientCharge(cteReceivableId);
+      // Excluir a cobranca PHT libera a planilha para gerar outra.
+      this.db.prepare("UPDATE cte_sheets SET receivable_charge_id = NULL, updated_at = ? WHERE receivable_charge_id = ?").run(now, id);
       this.db.prepare("UPDATE operations SET billing_status = 'UNBILLED', client_charge_id = NULL, updated_at = ? WHERE client_charge_id = ?").run(now, id);
       detail.creditAllocations.forEach((allocation) => this.db.prepare("UPDATE client_ledger_entries SET available_amount_cents = available_amount_cents + ?, updated_at = ? WHERE id = ?").run(allocation.amountCents, now, allocation.ledgerEntryId));
       this.db.prepare("UPDATE client_charges SET replaced_by_charge_id = NULL, updated_at = ? WHERE replaced_by_charge_id = ?").run(now, id);
@@ -4210,8 +4309,12 @@ export class AppRepository {
     const detail = this.getClientCharge(id);
     if (detail.charge.paidAmountCents > 0 || (detail.charge.status === "PAID" && detail.charge.finalAmountCents > 0)) throw new Error("Cobranca com pagamento nao pode ser cancelada diretamente.");
     this.assertCarryoverCreditUnused(id);
+    const cteReceivableId = this.assertCteReceivableUnpaid(id);
     const now = new Date().toISOString();
     const trx = this.db.transaction(() => {
+      if (cteReceivableId) this.cancelClientCharge(cteReceivableId, reason);
+      // Cancelar a cobranca PHT libera a planilha para gerar outra.
+      this.db.prepare("UPDATE cte_sheets SET receivable_charge_id = NULL, updated_at = ? WHERE receivable_charge_id = ?").run(now, id);
       this.db.prepare("UPDATE cte_sheets SET status = 'CANCELED', updated_at = ? WHERE client_charge_id = ?").run(now, id);
       this.db.prepare("UPDATE client_charges SET status = 'CANCELLED', cancelled_at = ?, cancellation_reason = ?, updated_at = ? WHERE id = ?").run(now, reason, now, id);
       this.db.prepare("UPDATE operations SET billing_status = 'UNBILLED', client_charge_id = NULL, updated_at = ? WHERE client_charge_id = ?").run(now, id);
@@ -4298,7 +4401,8 @@ export class AppRepository {
       payments: (this.db.prepare(`SELECT a.*, p.payment_date AS payment_date FROM client_payment_allocations a
         LEFT JOIN client_payments p ON p.id = a.client_payment_id
         WHERE a.client_charge_id = ? AND a.cancelled_at IS NULL`).all(id) as DbRecord[]).map((row) => ({ ...mapClientPaymentAllocation(row), paymentDate: row.payment_date ? String(row.payment_date) : null })),
-      documents: (this.db.prepare("SELECT * FROM charge_document_versions WHERE client_charge_id = ? ORDER BY version").all(id) as DbRecord[]).map(mapChargeDocumentVersion)
+      documents: (this.db.prepare("SELECT * FROM charge_document_versions WHERE client_charge_id = ? ORDER BY version").all(id) as DbRecord[]).map(mapChargeDocumentVersion),
+      cteSheet: this.chargeCteSheetInfo(id)
     };
   }
 

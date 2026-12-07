@@ -15,7 +15,7 @@ import { fiscalDocumentCounterpartyNameFromSnapshot, fiscalDocumentIssuerNameFro
 import { formatCombinedStatusLabel, formatStatusLabel } from "../../../shared/utils/statusLabels";
 import { sumDecimalTexts } from "../../../shared/utils/decimal";
 import { adjustedChargeTotal } from "../../../shared/utils/chargePeriodTotal";
-import { calculateChargeCte, defaultsToCte, type ChargeCteNote } from "../../../shared/utils/chargeCte";
+import { calculateChargeCte, defaultsToCte, isCteReceivableCharge, type ChargeCteNote } from "../../../shared/utils/chargeCte";
 import { chargeCompanyClass } from "../../../shared/utils/chargeCompanyClass";
 import { isPackagingChargeLine, packagingUnits } from "../../../shared/utils/packagingBilling";
 import { CHARGE_BANK_FIELD_LABELS, chargeBankFormValues } from "../../../shared/utils/chargeBankDetails";
@@ -426,6 +426,34 @@ export function ChargesPage({ data }: { data: BootstrapData }): JSX.Element {
     }
   }
 
+  // Planilha PHT (CT-e) vira uma cobranca separada, em aberto, para dar baixa.
+  async function generateCteReceivable(): Promise<void> {
+    if (!detail?.cteSheet) return;
+    const amount = formatCurrencyFromCents(detail.cteSheet.amountCents);
+    const confirmed = await requestDecision({
+      title: "Gerar cobrança PHT (CT-e)",
+      message: `Gerar uma cobrança separada de ${amount} (${decimalTextBr(detail.cteSheet.sacks)} sacas x ${formatCurrencyFromCents(detail.cteSheet.unitValueCents)}) para este cliente e período? Ela fica em aberto até dar baixa.`
+    });
+    if (!confirmed) return;
+    try {
+      const created = await window.operationsCafe.createChargeCteReceivable(detail.charge.id);
+      await load();
+      await openCharge(created.charge);
+      setMessage(`Cobrança PHT (CT-e) gerada: ${formatCurrencyFromCents(created.charge.openAmountCents)} em aberto. Para dar baixa, registre o recebimento nela.`);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Nao foi possivel gerar a cobranca PHT.");
+    }
+  }
+
+  async function openChargeById(chargeId: string): Promise<void> {
+    try {
+      const target = await window.operationsCafe.getClientCharge(chargeId);
+      await openCharge(target.charge);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Nao foi possivel abrir a cobranca.");
+    }
+  }
+
   async function findOperationsForRange(nextPeriodStart: string, nextPeriodEnd: string, selectedClientId = clientId): Promise<void> {
     const request = ++periodRequestRef.current;
     setDetail(null);
@@ -522,7 +550,7 @@ export function ChargesPage({ data }: { data: BootstrapData }): JSX.Element {
 
   function visibleChargeLabel(charge: ClientCharge): string {
     const clientName = partners.find((item) => item.id === charge.clientPartnerId)?.displayName ?? "Cliente";
-    return `${clientName} - ${chargePeriodLabel(charge)}`;
+    return `${clientName} - ${chargePeriodLabel(charge)}${isCteReceivableCharge(charge) ? " · PHT (CT-e)" : ""}`;
   }
 
   function operationBillingReason(operation: Operation): string {
@@ -825,7 +853,9 @@ export function ChargesPage({ data }: { data: BootstrapData }): JSX.Element {
       }
 
       setMessage(
-        "Cobranca emitida. Agora escolha PDF ou Imagem para salvar onde preferir."
+        issued.cteSheet?.receivableChargeId
+          ? `Cobranca emitida. A planilha PHT (CT-e) virou uma cobranca separada de ${formatCurrencyFromCents(issued.cteSheet.amountCents)}, em aberto. Agora escolha PDF ou Imagem para salvar onde preferir.`
+          : "Cobranca emitida. Agora escolha PDF ou Imagem para salvar onde preferir."
       );
 
       await load();
@@ -1681,6 +1711,22 @@ export function ChargesPage({ data }: { data: BootstrapData }): JSX.Element {
               )}
               {detail ? <button type="button" className="charge-partner-open" onClick={() => void exportCteSheet("xlsx")} title="Planilha PHT: so as notas do CT-e, no padrao do site">Planilha PHT (CT-e)</button> : null}
               {detail ? <button type="button" className="charge-partner-open" onClick={() => void exportCteSheet("pdf")} title="PDF PHT: notas do CT-e para enviar ao cliente">PDF PHT (CT-e)</button> : null}
+              {detail?.cteSheet ? (() => {
+                const sheet = detail.cteSheet;
+                const amount = formatCurrencyFromCents(sheet.amountCents);
+                if (detail.charge.id !== sheet.sourceChargeId) {
+                  return <><small className="charge-cte-receivable">Cobrança da planilha PHT (CT-e): {decimalTextBr(sheet.sacks)} sacas x {formatCurrencyFromCents(sheet.unitValueCents)} = {amount}.</small><button type="button" className="charge-partner-open" onClick={() => void openChargeById(sheet.sourceChargeId)}>Abrir cobrança de origem</button></>;
+                }
+                if (sheet.receivableChargeId) {
+                  const situation = sheet.receivableStatus === "PAID" ? "paga" : `${formatCurrencyFromCents(sheet.receivableOpenAmountCents ?? 0)} em aberto`;
+                  return <><small className="charge-cte-receivable">Cobrança PHT (CT-e) de {amount}: {situation}.</small><button type="button" className="charge-partner-open" onClick={() => void openChargeById(sheet.receivableChargeId!)}>Abrir cobrança PHT</button></>;
+                }
+                if (["DRAFT", "PENDING_REVIEW"].includes(detail.charge.status)) {
+                  return <small className="charge-cte-receivable">Ao gerar esta cobrança, a planilha PHT (CT-e) de {amount} vira uma cobrança separada, em aberto.</small>;
+                }
+                if (["CANCELLED", "REPLACED"].includes(detail.charge.status)) return null;
+                return <button type="button" className="charge-partner-open" onClick={() => void generateCteReceivable()} title="Cria a cobrança da planilha PHT (CT-e), em aberto, para dar baixa quando pagarem">Gerar cobrança PHT ({amount})</button>;
+              })() : null}
               {detail ? <button type="button" className="charge-partner-open" onClick={() => setPartnerVersionOpen(true)} title="PDF ou planilha com os preços do parceiro, sem mudar esta cobrança">Versão para o parceiro</button> : null}
               {detail && partnerVersionOpen ? <ChargePartnerVersionModal detail={detail} onClose={() => setPartnerVersionOpen(false)} /> : null}
             </div>

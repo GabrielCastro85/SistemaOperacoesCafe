@@ -1342,6 +1342,7 @@ export function registerIpcHandlers(ipcMain: IpcMain, context: AppContext, repos
     const result = await repository.issueClientCharge(z.string().uuid().parse(payload));
     return result;
   });
+  handle(IPC_CHANNELS.createChargeCteReceivable, (_event, payload: unknown) => repository.createCteSheetReceivableCharge(z.string().uuid().parse(payload)));
   handle(IPC_CHANNELS.cancelClientCharge, async (_event, payload: unknown) => {
     const data = z.object({ id: z.string().uuid(), reason: z.string().min(1) }).parse(payload);
     const result = repository.cancelClientCharge(data.id, data.reason);
