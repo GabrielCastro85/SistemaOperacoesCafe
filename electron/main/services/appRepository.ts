@@ -4044,7 +4044,7 @@ export class AppRepository {
     return { bytes, detail };
   }
 
-  async buildChargePartnerVersion(input: { chargeId: string; excludedOperationIds: string[]; excludedAdjustmentIds: string[]; internalRateCents: number | null; externalRateCents: number | null; companyRates?: Array<{ company: string; rateCents: number }>; format: "pdf" | "xlsx" }): Promise<{ bytes: Uint8Array; detail: ClientChargeDetail }> {
+  async buildChargePartnerVersion(input: { chargeId: string; excludedOperationIds: string[]; excludedAdjustmentIds: string[]; internalRateCents: number | null; externalRateCents: number | null; companyRates?: Array<{ company: string; rateCents: number }>; clientName?: string | null; format: "pdf" | "xlsx" }): Promise<{ bytes: Uint8Array; detail: ClientChargeDetail; clientName: string }> {
     const original = this.getClientCharge(input.chargeId);
     // Preco especifico por empresa (ex.: GAP COFFEE a R$ 3) vale antes do interno/externo.
     const companyKey = (value: string | null | undefined) => (value ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toUpperCase();
@@ -4070,11 +4070,15 @@ export class AppRepository {
     };
     const organization = this.getOrganization(detail.charge.organizationId);
     const ownLegalEntity = this.getLegalEntity(detail.charge.ownLegalEntityId);
-    const client = this.getBusinessPartner(detail.charge.clientPartnerId);
+    const registeredClient = this.getBusinessPartner(detail.charge.clientPartnerId);
+    // Nome do cliente so' no arquivo gerado (pedido do Gabriel, 07/12/2026): o
+    // cadastro e a cobranca original continuam com o nome de sempre.
+    const clientName = input.clientName?.trim() || registeredClient.displayName;
+    const client = { ...registeredClient, displayName: clientName };
     const clientLegalEntity = this.listPartnerLegalEntities(client.id).find((entity) => entity.isPrimary && entity.isActive) ?? this.listPartnerLegalEntities(client.id).find((entity) => entity.isActive) ?? null;
     const documentsInput = { directories: this.directories!, organization, ownLegalEntity, client, clientLegalEntity, detail, relatedOpenChargeDetails: [], relatedPaidChargeDetails: [] };
     const bytes = input.format === "pdf" ? await buildChargePdf(documentsInput) : new Uint8Array(await buildChargeWorkbook(documentsInput));
-    return { bytes, detail };
+    return { bytes, detail, clientName };
   }
 
   async regenerateChargeDocuments(id: string): Promise<ClientChargeDetail> {

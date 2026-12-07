@@ -1730,7 +1730,7 @@ export function ChargesPage({ data }: { data: BootstrapData }): JSX.Element {
                 return <button type="button" className="charge-partner-open" onClick={() => void generateCteReceivable()} title="Cria a cobrança da planilha PHT (CT-e), em aberto, para dar baixa quando pagarem">Gerar cobrança PHT ({amount})</button>;
               })() : null}
               {detail ? <button type="button" className="charge-partner-open" onClick={() => setPartnerVersionOpen(true)} title="PDF ou planilha com os preços do parceiro, sem mudar esta cobrança">Versão para o parceiro</button> : null}
-              {detail && partnerVersionOpen ? <ChargePartnerVersionModal detail={detail} onClose={() => setPartnerVersionOpen(false)} /> : null}
+              {detail && partnerVersionOpen ? <ChargePartnerVersionModal detail={detail} registeredClientName={partners.find((item) => item.id === detail.charge.clientPartnerId)?.displayName ?? ""} onClose={() => setPartnerVersionOpen(false)} /> : null}
             </div>
             </section>
           </div>

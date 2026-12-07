@@ -21,7 +21,7 @@ function adjustmentLabel(adjustment: ClientChargeDetail["adjustments"][number]):
 
 const companyKey = (value: string | null | undefined) => (value ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toUpperCase();
 
-export function ChargePartnerVersionModal({ detail, onClose }: { detail: ClientChargeDetail; onClose: () => void }): JSX.Element {
+export function ChargePartnerVersionModal({ detail, registeredClientName = "", onClose }: { detail: ClientChargeDetail; registeredClientName?: string; onClose: () => void }): JSX.Element {
   const [excludedOps, setExcludedOps] = useState<Set<string>>(new Set());
   const [excludedAdjustments, setExcludedAdjustments] = useState<Set<string>>(new Set());
   const [internalRate, setInternalRate] = useState("");
@@ -32,6 +32,8 @@ export function ChargePartnerVersionModal({ detail, onClose }: { detail: ClientC
   const [companyPrices, setCompanyPrices] = useState<Record<string, string>>({});
   const [companyToAdd, setCompanyToAdd] = useState("");
   const [message, setMessage] = useState<string | null>(null);
+  // Nome que sai no PDF/planilha; em branco usa o nome do cadastro.
+  const [clientName, setClientName] = useState(registeredClientName);
 
   const hasInternal = detail.operations.some((operation) => operation.operationScopeSnapshot === "INTERNAL" && !isPackaging(operation));
   const hasExternal = detail.operations.some((operation) => operation.operationScopeSnapshot === "EXTERNAL" && !isPackaging(operation));
@@ -79,6 +81,7 @@ export function ChargePartnerVersionModal({ detail, onClose }: { detail: ClientC
         internalRateCents: internalCents,
         externalRateCents: externalCents,
         companyRates: Object.entries(companyPrices).filter(([, value]) => value.trim()).map(([company, value]) => ({ company, rateCents: parseCurrencyToCents(value) })),
+        clientName: clientName.trim() && clientName.trim() !== registeredClientName ? clientName.trim() : null,
         format
       });
       setMessage(saved ? `${format === "pdf" ? "PDF" : "Planilha"} da versão do parceiro gerado. A cobrança original não mudou.` : "Geração cancelada.");
@@ -94,6 +97,7 @@ export function ChargePartnerVersionModal({ detail, onClose }: { detail: ClientC
         <header className="partner-modal__header"><div><span>Cobrança · {formatDateOnlyBr(detail.charge.periodStart)} a {formatDateOnlyBr(detail.charge.periodEnd)}</span><strong>Versão para o parceiro</strong></div><button type="button" className="partner-modal__close" onClick={onClose} aria-label="Fechar">x</button></header>
         <div className="partner-modal__body charge-partner">
           <p className="muted">Tire as notas que o parceiro pediu e informe o preço por saca dele. O arquivo sai no mesmo modelo da cobrança; <strong>a cobrança original não muda</strong>. Preço em branco mantém o valor original.</p>
+          <label className="charge-partner__client">Nome do cliente no arquivo<input value={clientName} maxLength={200} onChange={(event) => setClientName(event.target.value)} placeholder={registeredClientName || "Nome do cadastro"} /><small className="muted">Muda só o PDF/planilha; o cadastro e a cobrança continuam como estão.</small></label>
           <div className="charge-partner__rates">
             {hasInternal ? <label>Preço interno (R$/saca)<input inputMode="decimal" value={internalRate} onChange={(event) => setInternalRate(event.target.value)} placeholder="Ex.: 4,00" /></label> : null}
             {hasExternal ? <label>Preço externo (R$/saca)<input inputMode="decimal" value={externalRate} onChange={(event) => setExternalRate(event.target.value)} placeholder="Ex.: 12,00" /></label> : null}

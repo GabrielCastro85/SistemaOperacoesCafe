@@ -1463,11 +1463,11 @@ export function registerIpcHandlers(ipcMain: IpcMain, context: AppContext, repos
     const data = z.object({
       chargeId: z.string().uuid(), excludedOperationIds: z.array(z.string().uuid()).max(5000), excludedAdjustmentIds: z.array(z.string().uuid()).max(5000),
       internalRateCents: z.number().int().min(0).nullable(), externalRateCents: z.number().int().min(0).nullable(),
-      companyRates: z.array(z.object({ company: z.string().trim().min(1).max(300), rateCents: z.number().int().min(0) })).max(500).optional(), format: z.enum(["pdf", "xlsx"])
+      companyRates: z.array(z.object({ company: z.string().trim().min(1).max(300), rateCents: z.number().int().min(0) })).max(500).optional(),
+      clientName: z.string().trim().max(200).nullable().optional(), format: z.enum(["pdf", "xlsx"])
     }).parse(payload);
-    const { bytes, detail } = await repository.buildChargePartnerVersion(data);
-    const client = repository.getBusinessPartner(detail.charge.clientPartnerId);
-    const baseName = buildChargeExportFileName(client.displayName, detail.charge.periodStart, detail.charge.periodEnd, "pdf").replace(/\.pdf$/i, "");
+    const { bytes, detail, clientName } = await repository.buildChargePartnerVersion(data);
+    const baseName = buildChargeExportFileName(clientName, detail.charge.periodStart, detail.charge.periodEnd, "pdf").replace(/\.pdf$/i, "");
     const fileName = `${baseName} - versao parceiro.${data.format}`;
     const result = await dialog.showSaveDialog({ title: "Salvar versão para o parceiro", defaultPath: fileName, filters: [{ name: data.format === "pdf" ? "PDF" : "Planilha Excel", extensions: [data.format] }] });
     if (result.canceled || !result.filePath) return false;

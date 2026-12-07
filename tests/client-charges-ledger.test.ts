@@ -104,6 +104,18 @@ describe("client charges and ledger", () => {
       expect(Buffer.from(version.bytes).subarray(0, 4).toString()).toBe("%PDF");
       const sheet = await repo.buildChargePartnerVersion({ chargeId: issued.charge.id, excludedOperationIds: [], excludedAdjustmentIds: [], internalRateCents: null, externalRateCents: 1200, format: "xlsx" });
       expect(sheet.detail.charge.finalAmountCents).toBe(150 * 1200 + 200 * 300);
+      // Nome do cliente trocado so no arquivo; em branco, vale o do cadastro.
+      const registeredName = repo.getBusinessPartner(issued.charge.clientPartnerId).displayName;
+      expect(sheet.clientName).toBe(registeredName);
+      const renamed = await repo.buildChargePartnerVersion({ chargeId: issued.charge.id, excludedOperationIds: [], excludedAdjustmentIds: [], internalRateCents: null, externalRateCents: null, clientName: "  CLIENTE DO NETO  ", format: "xlsx" });
+      expect(renamed.clientName).toBe("CLIENTE DO NETO");
+      const renamedBook = new ExcelJS.Workbook();
+      await renamedBook.xlsx.load(renamed.bytes as unknown as ArrayBuffer);
+      const cells: string[] = [];
+      renamedBook.eachSheet((worksheet) => worksheet.eachRow((row) => row.eachCell((cell) => { cells.push(String(cell.value ?? "")); })));
+      expect(cells.some((text) => text.includes("CLIENTE DO NETO"))).toBe(true);
+      expect(cells.some((text) => text.includes(registeredName))).toBe(false);
+      expect(repo.getBusinessPartner(issued.charge.clientPartnerId).displayName).toBe(registeredName);
       // Preco por empresa vale antes do interno/externo (nome sem diferenca de maiuscula/acento).
       const target = issued.operations.find((operation) => operation.fiscalDocumentNumberSnapshot === "PARC-EXT")!.destinationNameSnapshot!;
       const byCompany = await repo.buildChargePartnerVersion({ chargeId: issued.charge.id, excludedOperationIds: [out.id], excludedAdjustmentIds: [], internalRateCents: 400, externalRateCents: 1200, companyRates: [{ company: ` ${target.toLowerCase()} `, rateCents: 250 }], format: "pdf" });
