@@ -1,6 +1,7 @@
 import { calculateCommercialDiscount } from "../../../shared/utils/commercialDiscount";
 import { useEffect, useRef, useState } from "react";
-import { PageHeader } from "../../design-system";
+import { Badge, Button, EmptyState, PageHeader } from "../../design-system";
+import type { StatusTone } from "../../types/ui";
 import { requestDecision } from "../../utils/dialogs";
 
 type WebWindow = Window & { graobaseDiscountLetters?: (payload: unknown) => Promise<unknown> };
@@ -102,6 +103,10 @@ const applications = {
   FUTURE_OPERATION: "Compensação em operação futura", REFUND: "Restituição financeira", TO_BE_AGREED: "A combinar",
   OTHER: "Outros"
 };
+const statusTones: Record<string, StatusTone> = {
+  DRAFT: "neutral", AWAITING_SIGNATURE: "warning", PARTIALLY_SIGNED: "info", FORMALIZED: "success", CANCELED: "danger"
+};
+const formatSacks = (milliSacks: number) => new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 3 }).format(milliSacks / 1000);
 export const formatDiscountMoney = (cents: number) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(cents / 100);
 export const discountStatusLabel = (status: string) => statuses[status] ?? status;
 export const discountDateBr = (value?: string | null) => value ? value.slice(0, 10).split("-").reverse().join("/") : "";
@@ -178,6 +183,9 @@ export function DiscountLettersPage({ initialNote }: { initialNote: string | nul
   const [noteSearch, setNoteSearch] = useState("");
   const [noteFilters, setNoteFilters] = useState({ from: "", to: "", cents: "", sacks: "" });
   const [confirmationSearch, setConfirmationSearch] = useState("");
+  const [listFiltersOpen, setListFiltersOpen] = useState(false);
+  const [noteFiltersOpen, setNoteFiltersOpen] = useState(false);
+  const [notesSearched, setNotesSearched] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [cancelReason, setCancelReason] = useState<string | null>(null);
@@ -189,6 +197,10 @@ export function DiscountLettersPage({ initialNote }: { initialNote: string | nul
   // botao parecia nao fazer nada.
   const errorRef = useRef<HTMLParagraphElement>(null);
   useEffect(() => { if (error) errorRef.current?.scrollIntoView({ block: "center", behavior: "smooth" }); }, [error]);
+  // Ao abrir uma carta ou a nova carta, rola ate ela (ficava escondida abaixo da lista).
+  const focusRef = useRef<HTMLElement | null>(null);
+  const focusKey = form ? `form:${detail?.id ?? "new"}` : detail ? `detail:${detail.id}` : "";
+  useEffect(() => { if (focusKey) focusRef.current?.scrollIntoView({ block: "start", behavior: "smooth" }); }, [focusKey]);
   useEffect(() => { if (previewUrl) previewRef.current?.scrollIntoView({ block: "start" }); }, [previewUrl]);
 
   useEffect(() => {
@@ -261,188 +273,314 @@ export function DiscountLettersPage({ initialNote }: { initialNote: string | nul
     await refresh();
   });
 
+  const selectedSet = new Set(form?.notes.map(({ id }) => id) ?? []);
+  const orderedNotes = [...notes].sort((a, b) => Number(selectedSet.has(b.id)) - Number(selectedSet.has(a.id)));
+  const coveredSacks = form ? form.notes.reduce((sum, line) => {
+    const source = notes.find(({ id }) => id === line.id);
+    if (!source) return sum;
+    try { return sum + (line.quantity ? scaled(line.quantity, 3) : source.milliSacks); } catch { return sum + source.milliSacks; }
+  }, 0) : 0;
+  const statusCounts = letters.reduce<Record<string, number>>((counts, letter) => ({ ...counts, [letter.status]: (counts[letter.status] ?? 0) + 1 }), {});
+  const listFiltersActive = Boolean(reasonFilter || periodStart || periodEnd);
+  const noteFiltersActive = Boolean(noteFilters.from || noteFilters.to || noteFilters.cents || noteFilters.sacks);
+  const searchNotes = () => void execute(async () => {
+    if (!form) return;
+    const found = await queryDiscountLetters<Note[]>({ action: "notes", search: noteSearch,
+      noteDateFrom: noteFilters.from || undefined, noteDateTo: noteFilters.to || undefined,
+      noteMinCents: noteFilters.cents ? scaled(noteFilters.cents, 2) : undefined,
+      noteMinMilliSacks: noteFilters.sacks ? scaled(noteFilters.sacks, 3) : undefined });
+    setNotes((current) => [...new Map([...found, ...current.filter((note) => form.notes.some(({ id }) => id === note.id))].map((note) => [note.id, note])).values()]);
+    setNotesSearched(true);
+  });
+  const closeEditor = () => { setForm(null); setDetail(null); setPreview(null); setCancelReason(null); };
+  const detailTotals = detail?.document_snapshot.prepared.totals;
+
   return <section className="content-section discount-letters">
     <PageHeader eyebrow="Comercial" title="Cartas de Deságio" description="Abatimento combinado sobre notas fiscais: monte a carta, emita para assinatura e acompanhe a aplicação."
-      actions={<button type="button" disabled={busy} onClick={() => void execute(async () => {
-        setDetail(null); setForm(empty); setPreview(null); setCancelReason(null);
+      actions={<Button variant="primary" disabled={busy} onClick={() => void execute(async () => {
+        setDetail(null); setForm(empty); setPreview(null); setCancelReason(null); setNotesSearched(false);
         setNotes(await queryDiscountLetters({ action: "notes" }));
-      })}>Nova carta</button>} />
+      })}>Nova carta</Button>} />
     {error && !form && <p ref={errorRef} role="alert" className="discount-error">{error}</p>}
-    <section className="panel discount-panel" aria-label="Cartas cadastradas">
-      <div className="discount-fields">
-        <label>Pesquisar cartas<input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Número, empresa, nota ou fechamento" /></label>
-        <label>Situação<select value={filter} onChange={(event) => setFilter(event.target.value)}>
-          <option value="">Todas</option>{Object.entries(statuses).map(([code, label]) => <option key={code} value={code}>{label}</option>)}
+
+    <section className="discount-card" aria-label="Cartas cadastradas">
+      <div className="discount-toolbar">
+        <label className="discount-search">
+          <span className="discount-visually-hidden">Pesquisar cartas</span>
+          <SearchGlyph />
+          <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Pesquisar por número, empresa, nota ou fechamento" />
+        </label>
+        <Button variant={listFiltersActive || listFiltersOpen ? "secondary" : "ghost"} aria-expanded={listFiltersOpen} onClick={() => setListFiltersOpen(!listFiltersOpen)}>
+          Filtros{listFiltersActive ? " · ativos" : ""}
+        </Button>
+      </div>
+      <div className="discount-chips" role="group" aria-label="Situação">
+        <button type="button" className="discount-chip" aria-pressed={!filter} onClick={() => setFilter("")}>Todas <span>{letters.length}</span></button>
+        {Object.entries(statuses).map(([code, label]) => <button key={code} type="button" className="discount-chip" aria-pressed={filter === code} onClick={() => setFilter(filter === code ? "" : code)}>
+          {label} <span>{statusCounts[code] ?? 0}</span>
+        </button>)}
+      </div>
+      {listFiltersOpen && <div className="discount-filter-panel">
+        <label>Emissão a partir de<input type="date" value={periodStart} onChange={(event) => setPeriodStart(event.target.value)} /></label>
+        <label>Emissão até<input type="date" value={periodEnd} onChange={(event) => setPeriodEnd(event.target.value)} /></label>
+        <label>Motivo<select value={reasonFilter} onChange={(event) => setReasonFilter(event.target.value)}>
+          <option value="">Todos</option>{Object.entries(reasons).map(([code, label]) => <option key={code} value={code}>{label}</option>)}
         </select></label>
-      </div>
-      <details>
-        <summary>Filtrar por período e motivo</summary>
-        <div className="discount-fields">
-          <label>Emissão a partir de<input type="date" value={periodStart} onChange={(event) => setPeriodStart(event.target.value)} /></label>
-          <label>Emissão até<input type="date" value={periodEnd} onChange={(event) => setPeriodEnd(event.target.value)} /></label>
-          <label>Motivo<select value={reasonFilter} onChange={(event) => setReasonFilter(event.target.value)}>
-            <option value="">Todos</option>{Object.entries(reasons).map(([code, label]) => <option key={code} value={code}>{label}</option>)}
-          </select></label>
-        </div>
-      </details>
-      {filtered.length === 0 ? <p>Nenhuma carta encontrada.</p> : <ul className="discount-list">
-        {filtered.map((letter) => <li key={letter.id}>
-          <button type="button" disabled={busy} onClick={() => void execute(() => open(letter.id))}>{discountNumber(letter.sequence_number)}</button>
-          <span>{letter.prepared.grantor.legalName} → {letter.prepared.beneficiary.legalName}<small>{letter.issue_date ? discountDateBr(letter.issue_date) : "Sem emissão"} · NF {letter.prepared.notes.map((note) => note.number).join(", ")}</small></span>
-          <strong>{formatDiscountMoney(Number(letter.total_cents))}</strong><span>{discountStatusLabel(letter.status)}</span>
-        </li>)}
-      </ul>}
+        {listFiltersActive && <Button variant="ghost" onClick={() => { setPeriodStart(""); setPeriodEnd(""); setReasonFilter(""); }}>Limpar filtros</Button>}
+      </div>}
+      {filtered.length === 0
+        ? <EmptyState title={letters.length ? "Nenhuma carta com esses filtros" : "Nenhuma carta ainda"}
+          description={letters.length ? "Mude a pesquisa ou a situação para ver outras cartas." : "Use \"Nova carta\" para montar a primeira a partir das notas fiscais."} />
+        : <>
+          <p className="discount-count" aria-live="polite">{filtered.length} {filtered.length === 1 ? "carta" : "cartas"}</p>
+          <ul className="discount-rows">
+            {filtered.map((letter) => <li key={letter.id}>
+              <button type="button" className="discount-row" aria-current={detail?.id === letter.id ? "true" : undefined} disabled={busy} onClick={() => void execute(() => open(letter.id))}>
+                <span className="discount-row__number">{discountNumber(letter.sequence_number)}</span>
+                <span className="discount-row__parties">
+                  <strong>{letter.prepared.grantor.legalName}</strong>
+                  <small><span aria-hidden="true">→ </span>{letter.prepared.beneficiary.legalName}</small>
+                </span>
+                <span className="discount-row__meta">{letter.issue_date ? discountDateBr(letter.issue_date) : "Sem emissão"}<small>NF {letter.prepared.notes.map((note) => note.number).join(", ")}</small></span>
+                <span className="discount-row__value">{formatDiscountMoney(Number(letter.total_cents))}</span>
+                <Badge tone={statusTones[letter.status] ?? "neutral"}>{discountStatusLabel(letter.status)}</Badge>
+              </button>
+            </li>)}
+          </ul>
+        </>}
     </section>
-    {form && <form className="panel discount-panel" onSubmit={(event) => { event.preventDefault(); void save(); }}>
-      <h2>{detail ? "Editar rascunho" : "Nova carta"}</h2>
-      <fieldset disabled={busy}>
-        <legend>Notas fiscais</legend>
-        <div className="discount-fields">
-          <label>Número, chave, empresa ou produto<input value={noteSearch} onChange={(event) => setNoteSearch(event.target.value)} /></label>
-          <button type="button" onClick={() => void execute(async () => {
-            const found = await queryDiscountLetters<Note[]>({ action: "notes", search: noteSearch,
-              noteDateFrom: noteFilters.from || undefined, noteDateTo: noteFilters.to || undefined,
-              noteMinCents: noteFilters.cents ? scaled(noteFilters.cents, 2) : undefined,
-              noteMinMilliSacks: noteFilters.sacks ? scaled(noteFilters.sacks, 3) : undefined });
-            setNotes((current) => [...new Map([...found, ...current.filter((note) => form.notes.some(({ id }) => id === note.id))].map((note) => [note.id, note])).values()]);
-          })}>Buscar notas</button>
-        </div>
-        <details>
-          <summary>Filtrar notas por data, valor e sacas</summary>
-          <div className="discount-fields">
-            <label>Data inicial da nota<input type="date" value={noteFilters.from} onChange={(event) => setNoteFilters({ ...noteFilters, from: event.target.value })} /></label>
-            <label>Data final da nota<input type="date" value={noteFilters.to} onChange={(event) => setNoteFilters({ ...noteFilters, to: event.target.value })} /></label>
-            <label>Valor mínimo em R$<input inputMode="decimal" value={noteFilters.cents} onChange={(event) => setNoteFilters({ ...noteFilters, cents: event.target.value })} /></label>
-            <label>Mínimo de sacas<input inputMode="decimal" value={noteFilters.sacks} onChange={(event) => setNoteFilters({ ...noteFilters, sacks: event.target.value })} /></label>
+
+    {form && <form ref={(element) => { focusRef.current = element; }} className="discount-editor" onSubmit={(event) => { event.preventDefault(); void save(); }}>
+      <div className="discount-editor__main">
+        <header className="discount-editor__header">
+          <div><p className="discount-eyebrow">{detail ? discountNumber(detail.sequence_number) : "Nova carta"}</p><h2>{detail ? "Editar rascunho" : "Montar carta de deságio"}</h2></div>
+          <Button variant="ghost" onClick={closeEditor}>Fechar</Button>
+        </header>
+
+        <fieldset className="discount-step" disabled={busy}>
+          <legend><span className="discount-step__number">1</span>Notas fiscais</legend>
+          <div className="discount-toolbar">
+            <label className="discount-search">
+              <span className="discount-visually-hidden">Buscar notas por número, chave, empresa ou produto</span>
+              <SearchGlyph />
+              <input type="search" value={noteSearch} placeholder="Número, chave, empresa ou produto" onChange={(event) => setNoteSearch(event.target.value)}
+                onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); if (!event.nativeEvent.isComposing) searchNotes(); } }} />
+            </label>
+            <Button variant={noteFiltersActive || noteFiltersOpen ? "secondary" : "ghost"} aria-expanded={noteFiltersOpen} onClick={() => setNoteFiltersOpen(!noteFiltersOpen)}>
+              Filtros{noteFiltersActive ? " · ativos" : ""}
+            </Button>
+            <Button variant="primary" onClick={searchNotes}>Buscar</Button>
           </div>
-        </details>
-        <div className="discount-note-list">
-          {notes.map((note) => {
-            const entry = form.notes.find(({ id }) => id === note.id);
-            return <div key={note.id} className="discount-note">
-              <label><input type="checkbox" checked={Boolean(entry)} onChange={(event) => update({ notes: event.target.checked
-                ? [...form.notes, { id: note.id, quantity: "", allocation: "" }]
-                : form.notes.filter(({ id }) => id !== note.id), grantorCnpj: form.notes.length <= 1 && !event.target.checked ? "" : form.grantorCnpj })} />
-                NF {note.number} · {note.issuer.legalName} → {note.recipient.legalName} · {note.milliSacks / 1000} sc · {formatDiscountMoney(note.originalCents)}</label>
-              {(note.issueDate || note.products?.length || note.netWeightKg) && <small>{[discountDateBr(note.issueDate), note.products?.join(", "), note.netWeightKg && `${note.netWeightKg} kg`].filter(Boolean).join(" · ")}</small>}
-              {entry && <div className="discount-fields">
-                <label>Sacas abrangidas<input inputMode="decimal" placeholder={String(note.milliSacks / 1000)} value={entry.quantity} onChange={(event) => update({ notes: form.notes.map((line) => line.id === note.id ? { ...line, quantity: event.target.value } : line) })} /></label>
-                {form.notes.length > 1 && <label>Rateio desta nota em R$ (opcional)<input inputMode="decimal" placeholder="Proporcional" value={entry.allocation} onChange={(event) => update({ notes: form.notes.map((line) => line.id === note.id ? { ...line, allocation: event.target.value } : line) })} /></label>}
+          {noteFiltersOpen && <div className="discount-filter-panel">
+            <label>Data inicial<input type="date" value={noteFilters.from} onChange={(event) => setNoteFilters({ ...noteFilters, from: event.target.value })} /></label>
+            <label>Data final<input type="date" value={noteFilters.to} onChange={(event) => setNoteFilters({ ...noteFilters, to: event.target.value })} /></label>
+            <label>Valor mínimo (R$)<input inputMode="decimal" value={noteFilters.cents} onChange={(event) => setNoteFilters({ ...noteFilters, cents: event.target.value })} /></label>
+            <label>Mínimo de sacas<input inputMode="decimal" value={noteFilters.sacks} onChange={(event) => setNoteFilters({ ...noteFilters, sacks: event.target.value })} /></label>
+            {noteFiltersActive && <Button variant="ghost" onClick={() => setNoteFilters({ from: "", to: "", cents: "", sacks: "" })}>Limpar filtros</Button>}
+          </div>}
+          <p className="discount-count" aria-live="polite">
+            {notes.length} {notes.length === 1 ? "nota" : "notas"}{notesSearched ? (notes.length === 1 ? " encontrada" : " encontradas") : (notes.length === 1 ? " recente" : " recentes")}
+            {form.notes.length > 0 && <strong> · {form.notes.length} {form.notes.length === 1 ? "selecionada" : "selecionadas"}</strong>}
+          </p>
+          {notes.length === 0
+            ? <EmptyState title="Nenhuma nota" description="Busque pelo número, chave de acesso, empresa ou produto da nota." />
+            : <div className="discount-note-list">
+              {orderedNotes.map((note) => {
+                const entry = form.notes.find(({ id }) => id === note.id);
+                return <div key={note.id} className={`discount-note${entry ? " is-selected" : ""}`}>
+                  <label className="discount-note__pick">
+                    <input type="checkbox" checked={Boolean(entry)} onChange={(event) => update({ notes: event.target.checked
+                      ? [...form.notes, { id: note.id, quantity: "", allocation: "" }]
+                      : form.notes.filter(({ id }) => id !== note.id), grantorCnpj: form.notes.length <= 1 && !event.target.checked ? "" : form.grantorCnpj })} />
+                    <span className="discount-note__body">
+                      <span className="discount-note__head"><strong>NF {note.number}</strong><span className="discount-note__value">{formatDiscountMoney(note.originalCents)}</span></span>
+                      <span className="discount-note__parties">{note.issuer.legalName} <span aria-hidden="true">→</span><span className="discount-visually-hidden"> para </span> {note.recipient.legalName}</span>
+                      <span className="discount-note__meta">{[discountDateBr(note.issueDate), `${formatSacks(note.milliSacks)} sc`, note.products?.join(", "), note.netWeightKg && `${note.netWeightKg} kg`].filter(Boolean).join(" · ")}</span>
+                    </span>
+                  </label>
+                  {entry && <div className="discount-note__fields">
+                    <label>Sacas abrangidas<input inputMode="decimal" placeholder={formatSacks(note.milliSacks)} value={entry.quantity} onChange={(event) => update({ notes: form.notes.map((line) => line.id === note.id ? { ...line, quantity: event.target.value } : line) })} /><small>Vazio = todas as sacas da nota.</small></label>
+                    {form.notes.length > 1 && <label>Rateio desta nota (R$, opcional)<input inputMode="decimal" placeholder="Proporcional" value={entry.allocation} onChange={(event) => update({ notes: form.notes.map((line) => line.id === note.id ? { ...line, allocation: event.target.value } : line) })} /><small>A soma do rateio precisa fechar com o deságio total.</small></label>}
+                  </div>}
+                </div>;
+              })}
+            </div>}
+        </fieldset>
+
+        <fieldset className="discount-step" disabled={busy}>
+          <legend><span className="discount-step__number">2</span>Partes</legend>
+          {firstParties.length === 0
+            ? <p className="discount-hint">Selecione uma nota para escolher a empresa concedente.</p>
+            : <div className="discount-grid discount-grid--parties">
+              <label>Concedente (quem dá o desconto)<select required value={form.grantorCnpj} onChange={(event) => update({ grantorCnpj: event.target.value })}>
+                <option value="">Confirme a empresa</option>{firstParties.map((party) => <option key={party.cnpj} value={party.cnpj}>{party.legalName} · {party.cnpj}</option>)}
+              </select></label>
+              <label>Local de emissão<input value={form.issuePlace} placeholder="Município da concedente" onChange={(event) => update({ issuePlace: event.target.value })} /></label>
+              {form.grantorCnpj && counterparty && <div className="discount-party">
+                <span className="discount-eyebrow">Beneficiária</span>
+                <strong>{counterparty.legalName}</strong>
+                <small>{counterparty.cnpj} · {counterparty.address}</small>
               </div>}
-            </div>;
-          })}
-        </div>
-        <div className="discount-fields">
-          <label>Concedente<select required value={form.grantorCnpj} onChange={(event) => update({ grantorCnpj: event.target.value })}>
-            <option value="">Confirme a empresa</option>{firstParties.map((party) => <option key={party.cnpj} value={party.cnpj}>{party.legalName} · {party.cnpj}</option>)}
-          </select></label>
-          {form.grantorCnpj && counterparty && <p>Beneficiária <strong>{counterparty.legalName}</strong><small>{counterparty.cnpj} · {counterparty.address}</small></p>}
-          <label>Local de emissão<input value={form.issuePlace} placeholder="Município da concedente" onChange={(event) => update({ issuePlace: event.target.value })} /></label>
-        </div>
-      </fieldset>
-      <fieldset disabled={busy}>
-        <legend>Abatimento</legend>
-        <div className="discount-fields">
-          <label>Modalidade<select value={form.mode} onChange={(event) => update({ mode: event.target.value as Form["mode"] })}>
-            <option value="TOTAL">Valor total</option><option value="PER_SACK">Por saca</option>
-          </select></label>
-          <label>{form.mode === "TOTAL" ? "Valor total em R$" : "Valor por saca em R$"}<input required inputMode="decimal" value={form.amount} onChange={(event) => update({ amount: event.target.value })} /></label>
-          <label>Aplicação<select value={form.application} onChange={(event) => update({ application: event.target.value })}>
-            {Object.entries(applications).map(([code, label]) => <option key={code} value={code}>{label}</option>)}
-          </select></label>
-          <label>Assinaturas<select value={form.bilateral ? "both" : "grantor"} onChange={(event) => update({ bilateral: event.target.value === "both" })}>
-            <option value="grantor">Somente concedente</option><option value="both">Concedente e beneficiária</option>
-          </select></label>
-        </div>
-        <div className="discount-reasons" aria-label="Motivos do deságio">{Object.entries(reasons).map(([code, label]) =>
-          <label key={code}><input type="checkbox" checked={form.reasons.includes(code)} onChange={(event) => update({ reasons: event.target.checked
-            ? [...form.reasons, code] : form.reasons.filter((reason) => reason !== code) })} />{label}</label>
-        )}</div>
-        {form.reasons.includes("WEIGHT") && <p>Divergências de peso podem exigir análise fiscal pelo contador.</p>}
-        <div className="discount-fields">
-          <label>Descrição complementar<textarea required={form.reasons.includes("OTHER")} value={form.explanation} onChange={(event) => update({ explanation: event.target.value })} /></label>
-          <label>Detalhes da aplicação<textarea required={form.application === "OTHER"} value={form.applicationDetails} onChange={(event) => update({ applicationDetails: event.target.value })} /></label>
-        </div>
-        <label><input type="checkbox" checked={form.showAmounts} onChange={(event) => update({ showAmounts: event.target.checked })} /> Incluir demonstrativo no PDF</label>
-      </fieldset>
-      {totals && <dl className="discount-totals">
-        <div><dt>Valor das notas</dt><dd>{formatDiscountMoney(totals.originalCents)}</dd></div>
-        <div><dt>Deságios já reservados</dt><dd>{formatDiscountMoney(totals.previousDiscountCents)}</dd></div>
-        <div><dt>Deságio desta carta</dt><dd>{formatDiscountMoney(totals.totalCents)}</dd></div>
-        <div><dt>Valor comercial ajustado</dt><dd>{formatDiscountMoney(totals.adjustedCents)}</dd></div>
-      </dl>}
-      <details>
-        <summary>Referências comerciais opcionais</summary>
-        <div className="discount-fields">
-          <label>Fechamentos externos<input value={form.externalReferences} placeholder="Separe os números por ponto e vírgula" onChange={(event) => update({ externalReferences: event.target.value })} /></label>
-          <label>Número da confirmação<input value={confirmationSearch} onChange={(event) => setConfirmationSearch(event.target.value)} /></label>
-          <button type="button" disabled={busy} onClick={() => void execute(async () => setConfirmationOptions(await queryDiscountLetters({ action: "confirmations", search: confirmationSearch })))}>Buscar confirmações</button>
-        </div>
-        {confirmationOptions.map((confirmation) => <label key={confirmation.id}><input type="checkbox" checked={form.confirmationIds.includes(confirmation.id)} onChange={(event) => update({ confirmationIds: event.target.checked
-          ? [...form.confirmationIds, confirmation.id] : form.confirmationIds.filter((id) => id !== confirmation.id) })} /> {confirmation.number}</label>)}
-        {form.confirmationIds.length > 0 && <p>{form.confirmationIds.length} confirmação(ões) selecionada(s)</p>}
-      </details>
-      {error && <p ref={errorRef} role="alert" className="discount-error">{error}</p>}
-      <div className="discount-actions">
-        <button disabled={busy} type="submit">Salvar rascunho</button>
-        <button disabled={busy} type="button" onClick={() => void execute(async () => setPreview(await queryDiscountLetters({ action: "preview", id: detail?.id, draft: toDraft(form) })))}>Visualizar PDF</button>
-        {detail && <button disabled={busy} type="button" onClick={() => void execute(async () => {
-          if (!await requestDecision({ title: "Excluir rascunho", message: "O rascunho e seus anexos serão apagados. Esta ação não pode ser desfeita." })) return;
-          await queryDiscountLetters({ action: "deleteDraft", id: detail.id });
-          setDetail(null); setForm(null); setPreview(null); await refresh();
-        })}>Excluir rascunho</button>}
-        {detail && <button disabled={busy} type="button" onClick={() => void execute(async () => {
-          await queryDiscountLetters({ action: "save", id: detail.id, draft: toDraft(form) });
-          await queryDiscountLetters({ action: "issue", id: detail.id });
-          await open(detail.id); await refresh();
-        })}>Emitir para assinatura</button>}
+            </div>}
+        </fieldset>
+
+        <fieldset className="discount-step" disabled={busy}>
+          <legend><span className="discount-step__number">3</span>Abatimento</legend>
+          <div className="discount-grid">
+            <div className="discount-field">
+              <span className="discount-label" id="discount-mode-label">Modalidade</span>
+              <div className="discount-segmented" role="radiogroup" aria-labelledby="discount-mode-label">
+                <label><input type="radio" name="discount-mode" checked={form.mode === "TOTAL"} onChange={() => update({ mode: "TOTAL" })} />Valor total</label>
+                <label><input type="radio" name="discount-mode" checked={form.mode === "PER_SACK"} onChange={() => update({ mode: "PER_SACK" })} />Por saca</label>
+              </div>
+            </div>
+            <label>{form.mode === "TOTAL" ? "Valor total do deságio" : "Valor por saca"}
+              <span className="discount-money"><span aria-hidden="true">R$</span><input required inputMode="decimal" placeholder="0,00" value={form.amount} onChange={(event) => update({ amount: event.target.value })} /></span>
+              {form.mode === "PER_SACK" && coveredSacks > 0 && <small>{formatSacks(coveredSacks)} sacas abrangidas.</small>}
+            </label>
+            <label>Aplicação<select value={form.application} onChange={(event) => update({ application: event.target.value })}>
+              {Object.entries(applications).map(([code, label]) => <option key={code} value={code}>{label}</option>)}
+            </select></label>
+            <div className="discount-field">
+              <span className="discount-label" id="discount-sign-label">Assinaturas</span>
+              <div className="discount-segmented" role="radiogroup" aria-labelledby="discount-sign-label">
+                <label><input type="radio" name="discount-sign" checked={!form.bilateral} onChange={() => update({ bilateral: false })} />Só concedente</label>
+                <label><input type="radio" name="discount-sign" checked={form.bilateral} onChange={() => update({ bilateral: true })} />As duas partes</label>
+              </div>
+            </div>
+          </div>
+          {form.application === "OTHER" && <label>Detalhes da aplicação<textarea required value={form.applicationDetails} onChange={(event) => update({ applicationDetails: event.target.value })} /></label>}
+        </fieldset>
+
+        <fieldset className="discount-step" disabled={busy}>
+          <legend><span className="discount-step__number">4</span>Motivos</legend>
+          <div className="discount-reasons" role="group" aria-label="Motivos do deságio">{Object.entries(reasons).map(([code, label]) =>
+            <label key={code} className="discount-toggle"><input type="checkbox" checked={form.reasons.includes(code)} onChange={(event) => update({ reasons: event.target.checked
+              ? [...form.reasons, code] : form.reasons.filter((reason) => reason !== code) })} />{label}</label>
+          )}</div>
+          {form.reasons.includes("WEIGHT") && <p className="discount-note-warning">Divergências de peso podem exigir análise fiscal pelo contador.</p>}
+          <label>Descrição complementar{form.reasons.includes("OTHER") ? " (obrigatória em \"Outros\")" : " (opcional)"}
+            <textarea required={form.reasons.includes("OTHER")} value={form.explanation} onChange={(event) => update({ explanation: event.target.value })} /></label>
+          {form.application !== "OTHER" && form.applicationDetails && <label>Detalhes da aplicação<textarea value={form.applicationDetails} onChange={(event) => update({ applicationDetails: event.target.value })} /></label>}
+          <label className="discount-check"><input type="checkbox" checked={form.showAmounts} onChange={(event) => update({ showAmounts: event.target.checked })} />Incluir demonstrativo de valores no PDF</label>
+        </fieldset>
+
+        <details className="discount-step discount-step--optional" open={form.confirmationIds.length > 0 || Boolean(form.externalReferences) || undefined}>
+          <summary><span className="discount-step__number">5</span>Referências comerciais <small>opcional</small></summary>
+          <fieldset disabled={busy} className="discount-grid">
+            <label>Fechamentos externos<input value={form.externalReferences} placeholder="Separe os números por ponto e vírgula" onChange={(event) => update({ externalReferences: event.target.value })} /></label>
+            <div className="discount-field">
+              <label htmlFor="discount-confirmation-search" className="discount-label">Confirmação</label>
+              <div className="discount-inline">
+                <input id="discount-confirmation-search" value={confirmationSearch} placeholder="Número da confirmação" onChange={(event) => setConfirmationSearch(event.target.value)} />
+                <Button onClick={() => void execute(async () => setConfirmationOptions(await queryDiscountLetters({ action: "confirmations", search: confirmationSearch })))}>Buscar</Button>
+              </div>
+            </div>
+          </fieldset>
+          {confirmationOptions.length > 0 && <div className="discount-reasons" role="group" aria-label="Confirmações encontradas">
+            {confirmationOptions.map((confirmation) => <label key={confirmation.id} className="discount-toggle"><input type="checkbox" checked={form.confirmationIds.includes(confirmation.id)} onChange={(event) => update({ confirmationIds: event.target.checked
+              ? [...form.confirmationIds, confirmation.id] : form.confirmationIds.filter((id) => id !== confirmation.id) })} />{confirmation.number}</label>)}
+          </div>}
+          {form.confirmationIds.length > 0 && <p className="discount-hint">{form.confirmationIds.length} {form.confirmationIds.length === 1 ? "confirmação selecionada" : "confirmações selecionadas"}</p>}
+        </details>
       </div>
+
+      <aside className="discount-summary" aria-label="Resumo da carta">
+        <h3>Resumo</h3>
+        <dl className="discount-summary__list">
+          <div><dt>Notas</dt><dd>{form.notes.length}</dd></div>
+          <div><dt>Sacas abrangidas</dt><dd>{formatSacks(coveredSacks)}</dd></div>
+          <div><dt>Valor das notas</dt><dd>{totals ? formatDiscountMoney(totals.originalCents) : "—"}</dd></div>
+          <div><dt>Deságios já reservados</dt><dd>{totals ? formatDiscountMoney(totals.previousDiscountCents) : "—"}</dd></div>
+          <div className="is-strong"><dt>Deságio desta carta</dt><dd>{totals ? formatDiscountMoney(totals.totalCents) : "—"}</dd></div>
+          <div><dt>Valor comercial ajustado</dt><dd>{totals ? formatDiscountMoney(totals.adjustedCents) : "—"}</dd></div>
+        </dl>
+        {!totals && <p className="discount-hint">Selecione as notas e informe o valor para ver os totais.</p>}
+        {error && <p ref={errorRef} role="alert" className="discount-error">{error}</p>}
+        <div className="discount-summary__actions">
+          {detail && <Button variant="primary" disabled={busy} onClick={() => void execute(async () => {
+            await queryDiscountLetters({ action: "save", id: detail.id, draft: toDraft(form) });
+            await queryDiscountLetters({ action: "issue", id: detail.id });
+            await open(detail.id); await refresh();
+          })}>Emitir para assinatura</Button>}
+          <Button variant={detail ? "secondary" : "primary"} type="submit" disabled={busy}>Salvar rascunho</Button>
+          <Button disabled={busy} onClick={() => void execute(async () => setPreview(await queryDiscountLetters({ action: "preview", id: detail?.id, draft: toDraft(form) })))}>Visualizar PDF</Button>
+          {detail && <Button variant="danger" disabled={busy} onClick={() => void execute(async () => {
+            if (!await requestDecision({ title: "Excluir rascunho", message: "O rascunho e seus anexos serão apagados. Esta ação não pode ser desfeita." })) return;
+            await queryDiscountLetters({ action: "deleteDraft", id: detail.id });
+            setDetail(null); setForm(null); setPreview(null); await refresh();
+          })}>Excluir rascunho</Button>}
+        </div>
+        {!detail && <p className="discount-hint">Salve o rascunho para anexar documentos e emitir.</p>}
+      </aside>
     </form>}
-    {detail && <section className="panel discount-panel">
-      <h2>{discountNumber(detail.sequence_number)} · {discountStatusLabel(detail.status)}</h2>
-      <div className="discount-actions">
-        {detail.sequence_number && <>
-          <button disabled={busy} type="button" onClick={() => void execute(async () => setPreview(await queryDiscountLetters({ action: "pdf", id: detail.id })))}>Visualizar PDF emitido</button>
-          <button disabled={busy} type="button" onClick={() => void execute(() => downloadDiscountPdf(detail.id, discountNumber(detail.sequence_number)))}>Baixar PDF</button>
-        </>}
-        {["AWAITING_SIGNATURE", "PARTIALLY_SIGNED"].includes(detail.status) && <>
-          <button disabled={busy} type="button" onClick={() => void execute(async () => {
-            await queryDiscountLetters({ action: "sign", id: detail.id }); await open(detail.id); await refresh();
-          })}>Assinar com certificado A1</button>
-          <button disabled={busy} type="button" onClick={() => void execute(async () => {
-            await queryDiscountLetters({ action: "forward", id: detail.id }); await open(detail.id);
-          })}>Encaminhar para assinatura</button>
-          <label className="discount-upload">Importar PDF assinado pela outra parte
-            <input type="file" accept=".pdf,application/pdf" disabled={busy} onChange={(event) => {
-              const file = event.target.files?.[0];
-              event.target.value = "";
-              if (!file) return;
-              void execute(async () => {
-                if (file.size > 10_485_760) throw new Error("O PDF deve ter até 10 MB.");
-                const result = await queryDiscountLetters<{ digitalSignatures: number }>({ action: "importSigned", id: detail.id, fileName: file.name, base64: await readFileBase64(file) });
-                await open(detail.id); await refresh();
-                if (!result.digitalSignatures) setError("PDF importado sem assinatura digital (assinatura à mão ou escaneada). Confira o documento.");
-              });
-            }} />
-          </label>
-        </>}
-        <button disabled={busy} type="button" onClick={() => void execute(async () => {
-          const result = await queryDiscountLetters<{ id: string }>({ action: "duplicate", id: detail.id });
-          await open(result.id); await refresh();
-        })}>Duplicar</button>
-        {!["CANCELED", "FORMALIZED"].includes(detail.status) && <button disabled={busy} type="button" onClick={() => setCancelReason("")}>Cancelar carta</button>}
+
+    {detail && <section ref={(element) => { if (!form) focusRef.current = element; }} className="discount-card discount-detail" aria-label={`Carta ${discountNumber(detail.sequence_number)}`}>
+      <header className="discount-detail__header">
+        <div>
+          <p className="discount-eyebrow">Carta de deságio</p>
+          <h2>{discountNumber(detail.sequence_number)} <Badge tone={statusTones[detail.status] ?? "neutral"}>{discountStatusLabel(detail.status)}</Badge></h2>
+          <p className="discount-detail__parties">{detail.document_snapshot.prepared.grantor.legalName} <span aria-hidden="true">→</span><span className="discount-visually-hidden"> para </span> {detail.document_snapshot.prepared.beneficiary.legalName}</p>
+        </div>
+        {!form && <Button variant="ghost" onClick={closeEditor}>Fechar</Button>}
+      </header>
+      {detailTotals && <dl className="discount-stats">
+        <div><dt>Valor das notas</dt><dd>{formatDiscountMoney(detailTotals.originalCents)}</dd></div>
+        <div><dt>Deságio</dt><dd>{formatDiscountMoney(detailTotals.originalCents - detailTotals.previousDiscountCents - detailTotals.adjustedCents)}</dd></div>
+        <div><dt>Valor comercial ajustado</dt><dd>{formatDiscountMoney(detailTotals.adjustedCents)}</dd></div>
+        <div><dt>Notas</dt><dd>NF {detail.document_snapshot.prepared.notes.map((note) => note.number).join(", ")}</dd></div>
+      </dl>}
+      <div className="discount-actionbar">
+        <div className="discount-actionbar__main">
+          {["AWAITING_SIGNATURE", "PARTIALLY_SIGNED"].includes(detail.status) && <>
+            <Button variant="primary" disabled={busy} onClick={() => void execute(async () => {
+              await queryDiscountLetters({ action: "sign", id: detail.id }); await open(detail.id); await refresh();
+            })}>Assinar com certificado A1</Button>
+            <Button disabled={busy} onClick={() => void execute(async () => {
+              await queryDiscountLetters({ action: "forward", id: detail.id }); await open(detail.id);
+            })}>Encaminhar para assinatura</Button>
+            <label className={`ui-button ui-button--secondary discount-file${busy ? " is-disabled" : ""}`}>
+              <span>Importar PDF assinado pela outra parte</span>
+              <input type="file" accept=".pdf,application/pdf" disabled={busy} onChange={(event) => {
+                const file = event.target.files?.[0];
+                event.target.value = "";
+                if (!file) return;
+                void execute(async () => {
+                  if (file.size > 10_485_760) throw new Error("O PDF deve ter até 10 MB.");
+                  const result = await queryDiscountLetters<{ digitalSignatures: number }>({ action: "importSigned", id: detail.id, fileName: file.name, base64: await readFileBase64(file) });
+                  await open(detail.id); await refresh();
+                  if (!result.digitalSignatures) setError("PDF importado sem assinatura digital (assinatura à mão ou escaneada). Confira o documento.");
+                });
+              }} />
+            </label>
+          </>}
+          {detail.sequence_number && <>
+            <Button disabled={busy} onClick={() => void execute(async () => setPreview(await queryDiscountLetters({ action: "pdf", id: detail.id })))}>Visualizar PDF emitido</Button>
+            <Button disabled={busy} onClick={() => void execute(() => downloadDiscountPdf(detail.id, discountNumber(detail.sequence_number)))}>Baixar PDF</Button>
+          </>}
+        </div>
+        <div className="discount-actionbar__side">
+          <Button variant="ghost" disabled={busy} onClick={() => void execute(async () => {
+            const result = await queryDiscountLetters<{ id: string }>({ action: "duplicate", id: detail.id });
+            await open(result.id); await refresh();
+          })}>Duplicar</Button>
+          {!["CANCELED", "FORMALIZED", "DRAFT"].includes(detail.status) && <Button variant="danger" disabled={busy} onClick={() => setCancelReason("")}>Cancelar carta</Button>}
+        </div>
       </div>
-      {cancelReason !== null && <form onSubmit={(event) => {
+      {cancelReason !== null && <form className="discount-cancel" onSubmit={(event) => {
         event.preventDefault();
         void execute(async () => {
           await queryDiscountLetters({ action: "cancel", id: detail.id, reason: cancelReason }); await open(detail.id); await refresh();
         });
       }}>
-        <label>Justificativa<textarea required value={cancelReason} onChange={(event) => setCancelReason(event.target.value)} /></label>
-        <p>O cancelamento interno preserva o PDF e o histórico do documento.</p>
-        <button disabled={busy} type="submit">Confirmar cancelamento</button>
+        <label>Justificativa do cancelamento<textarea required value={cancelReason} onChange={(event) => setCancelReason(event.target.value)} /></label>
+        <p className="discount-hint">O cancelamento interno preserva o PDF e o histórico do documento.</p>
+        <div className="discount-inline">
+          <Button variant="danger" type="submit" disabled={busy}>Confirmar cancelamento</Button>
+          <Button variant="ghost" onClick={() => setCancelReason(null)}>Voltar</Button>
+        </div>
       </form>}
-      {detail.status === "FORMALIZED" && <label>Situação da aplicação
+      {detail.status === "FORMALIZED" && <label className="discount-application">Situação da aplicação
         <select disabled={busy} value={detail.application_status} onChange={(event) => {
           const applicationStatus = event.target.value;
           void execute(async () => {
@@ -453,34 +591,59 @@ export function DiscountLettersPage({ initialNote }: { initialNote: string | nul
           {Object.entries(applicationStatuses).map(([code, label]) => <option key={code} value={code}>{label}</option>)}
         </select>
       </label>}
-      <h3>Anexos</h3>
-      {detail.status === "DRAFT" && <label>Adicionar PDF, PNG ou JPEG
-        <input type="file" accept=".pdf,.png,.jpg,.jpeg" disabled={busy} onChange={(event) => {
-          const file = event.target.files?.[0];
-          event.target.value = "";
-          if (!file) return;
-          void execute(async () => {
-            if (file.size > 10_485_760) throw new Error("O anexo deve ter até 10 MB.");
-            const base64 = await readFileBase64(file);
-            await queryDiscountLetters({ action: "attach", id: detail.id, fileName: file.name, base64 });
-            const refreshed = await queryDiscountLetters<Detail>({ action: "detail", id: detail.id });
-            setDetail(refreshed);
-          });
-        }} />
-      </label>}
-      {detail.attachments.length > 0 && <ul>{detail.attachments.map((file) => <li key={file.id}>
-        <button type="button" disabled={busy} onClick={() => void execute(async () => {
-          const attachment = await queryDiscountLetters<{ bytes: Uint8Array; name: string }>({ action: "attachment", id: detail.id, attachmentId: file.id });
-          downloadFile(attachment.bytes, attachment.name);
-        })}>{file.file_name}</button>
-      </li>)}</ul>}
-      <h3>Histórico</h3>
-      <ul>{detail.history.map((event, index) => <li key={`${event.occurred_at}-${index}`}>{new Date(event.occurred_at).toLocaleString("pt-BR")} · {event.event}{event.details.reason && ` · ${event.details.reason}`}</li>)}</ul>
+      <div className="discount-detail__columns">
+        <section aria-labelledby="discount-attachments">
+          <h3 id="discount-attachments">Anexos</h3>
+          {detail.attachments.length > 0
+            ? <ul className="discount-files">{detail.attachments.map((file) => <li key={file.id}>
+              <button type="button" className="discount-link" disabled={busy} onClick={() => void execute(async () => {
+                const attachment = await queryDiscountLetters<{ bytes: Uint8Array; name: string }>({ action: "attachment", id: detail.id, attachmentId: file.id });
+                downloadFile(attachment.bytes, attachment.name);
+              })}>{file.file_name}</button>
+            </li>)}</ul>
+            : <p className="discount-hint">Nenhum anexo.</p>}
+          {detail.status === "DRAFT" && <label className={`ui-button ui-button--secondary discount-file${busy ? " is-disabled" : ""}`}>
+            <span>Adicionar PDF, PNG ou JPEG</span>
+            <input type="file" accept=".pdf,.png,.jpg,.jpeg" disabled={busy} onChange={(event) => {
+              const file = event.target.files?.[0];
+              event.target.value = "";
+              if (!file) return;
+              void execute(async () => {
+                if (file.size > 10_485_760) throw new Error("O anexo deve ter até 10 MB.");
+                const base64 = await readFileBase64(file);
+                await queryDiscountLetters({ action: "attach", id: detail.id, fileName: file.name, base64 });
+                const refreshed = await queryDiscountLetters<Detail>({ action: "detail", id: detail.id });
+                setDetail(refreshed);
+              });
+            }} />
+          </label>}
+        </section>
+        <section aria-labelledby="discount-history">
+          <h3 id="discount-history">Histórico</h3>
+          <ol className="discount-timeline">{detail.history.map((event, index) => <li key={`${event.occurred_at}-${index}`}>
+            <strong>{event.event}</strong>
+            <small>{new Date(event.occurred_at).toLocaleString("pt-BR")}{event.details.reason && ` · ${event.details.reason}`}</small>
+          </li>)}</ol>
+        </section>
+      </div>
     </section>}
-    {previewUrl && <section ref={previewRef} className="panel discount-panel discount-preview-panel">
-      <div className="discount-heading"><h2>Visualização da carta</h2><button type="button" onClick={() => setPreview(null)}>Fechar visualização</button></div>
-      <a href={previewUrl} target="_blank" rel="noreferrer">Abrir PDF em outra aba</a>
+
+    {previewUrl && <section ref={previewRef} className="discount-card discount-preview-panel" aria-label="Visualização da carta">
+      <header className="discount-detail__header">
+        <h2>Visualização da carta</h2>
+        <div className="discount-inline">
+          <a className="ui-button ui-button--secondary" href={previewUrl} target="_blank" rel="noreferrer">Abrir em outra aba</a>
+          <Button variant="ghost" onClick={() => setPreview(null)}>Fechar</Button>
+        </div>
+      </header>
       <iframe className="discount-preview" src={previewUrl} title="PDF da Carta de Deságio" />
     </section>}
   </section>;
+}
+
+function SearchGlyph() {
+  return <svg className="discount-search__icon" viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" focusable="false">
+    <circle cx="8.5" cy="8.5" r="5.5" fill="none" stroke="currentColor" strokeWidth="1.8" />
+    <path d="m13 13 4 4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+  </svg>;
 }
