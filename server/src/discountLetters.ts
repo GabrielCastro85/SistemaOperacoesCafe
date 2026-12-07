@@ -123,10 +123,8 @@ export function createDiscountLetterService(pool: pg.Pool) {
           FROM commercial_discount_letter_notes n JOIN commercial_discount_letters l
             ON l.id = n.letter_id AND l.organization_id = n.organization_id
           WHERE n.organization_id = $1 AND n.fiscal_document_id = ANY($2::text[])
-            AND (l.status IN ('AWAITING_SIGNATURE','PARTIALLY_SIGNED','FORMALIZED')
-              OR (l.status = 'CANCELED' AND EXISTS (
-                SELECT 1 FROM commercial_discount_letter_pdfs p WHERE p.organization_id = l.organization_id
-                  AND p.letter_id = l.id AND p.signed_role IS NOT NULL)))
+            -- Carta cancelada (mesmo depois de assinada) devolve o valor reservado nas notas.
+            AND l.status IN ('AWAITING_SIGNATURE','PARTIALLY_SIGNED','FORMALIZED')
           GROUP BY n.fiscal_document_id`, [actor.organizationId, noteIds]);
         const prior = new Map(previous.rows.map(({ id, cents }) => [id, Number(cents)]));
         const counterparties = await client.query<{ row_key: string; row_data: Row }>(`
@@ -313,11 +311,14 @@ export function createDiscountLetterService(pool: pg.Pool) {
         }
         if (input.action === "cancel") {
           if (!input.reason || current.status === "CANCELED") throw new Error("Informe a justificativa do cancelamento.");
-          if (current.status === "FORMALIZED") {
-            throw new Error("Carta formalizada (assinada) não pode ser cancelada aqui: registre a situação da aplicação ou emita uma nova carta acordada com a outra parte.");
-          }
+          if (current.status === "DRAFT") throw new Error("Rascunho não é cancelado: use \"Excluir rascunho\".");
+          // Carta ja assinada tambem pode ser cancelada (deve ter sido combinado com a
+          // outra parte). O PDF assinado e o historico ficam guardados e o valor
+          // reservado nas notas volta a ficar disponivel.
+          const afterSignature = ((await client.query(`SELECT 1 FROM commercial_discount_letter_pdfs
+            WHERE organization_id=$1 AND letter_id=$2 AND signed_role IS NOT NULL LIMIT 1`, [actor.organizationId, id])).rowCount ?? 0) > 0;
           await client.query("UPDATE commercial_discount_letters SET status='CANCELED', cancellation_reason=$2, updated_at=now() WHERE id=$1", [id, input.reason]);
-          await audit(id, "Cancelada", { reason: input.reason });
+          await audit(id, "Cancelada", { reason: input.reason, previousStatus: current.status, afterSignature });
           return { id };
         }
         const latestPdf = async () => (await client.query(`SELECT * FROM commercial_discount_letter_pdfs

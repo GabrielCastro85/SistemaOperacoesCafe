@@ -564,17 +564,27 @@ export function DiscountLettersPage({ initialNote }: { initialNote: string | nul
             const result = await queryDiscountLetters<{ id: string }>({ action: "duplicate", id: detail.id });
             await open(result.id); await refresh();
           })}>Duplicar</Button>
-          {!["CANCELED", "FORMALIZED", "DRAFT"].includes(detail.status) && <Button variant="danger" disabled={busy} onClick={() => setCancelReason("")}>Cancelar carta</Button>}
+          {!["CANCELED", "DRAFT"].includes(detail.status) && <Button variant="danger" disabled={busy} onClick={() => setCancelReason("")}>Cancelar carta</Button>}
         </div>
       </div>
       {cancelReason !== null && <form className="discount-cancel" onSubmit={(event) => {
         event.preventDefault();
         void execute(async () => {
-          await queryDiscountLetters({ action: "cancel", id: detail.id, reason: cancelReason }); await open(detail.id); await refresh();
+          const signed = ["PARTIALLY_SIGNED", "FORMALIZED"].includes(detail.status);
+          if (!await requestDecision({
+            title: `Cancelar ${discountNumber(detail.sequence_number)}`,
+            message: signed
+              ? "Esta carta já foi assinada. Cancele só se isso foi combinado com a outra parte. O deságio deixa de valer e o valor volta a ficar disponível nas notas; o PDF assinado e o histórico continuam guardados. Não dá para desfazer."
+              : "O deságio deixa de valer e o valor volta a ficar disponível nas notas. O PDF e o histórico continuam guardados. Não dá para desfazer."
+          })) return;
+          await queryDiscountLetters({ action: "cancel", id: detail.id, reason: cancelReason });
+          setCancelReason(null); await open(detail.id); await refresh();
         });
       }}>
         <label>Justificativa do cancelamento<textarea required value={cancelReason} onChange={(event) => setCancelReason(event.target.value)} /></label>
-        <p className="discount-hint">O cancelamento interno preserva o PDF e o histórico do documento.</p>
+        <p className="discount-hint">{["PARTIALLY_SIGNED", "FORMALIZED"].includes(detail.status)
+          ? "A carta já foi assinada: cancele só se isso foi combinado com a outra parte. O valor volta a ficar disponível nas notas; o PDF assinado e o histórico ficam guardados."
+          : "O valor volta a ficar disponível nas notas. O PDF e o histórico ficam guardados."}</p>
         <div className="discount-inline">
           <Button variant="danger" type="submit" disabled={busy}>Confirmar cancelamento</Button>
           <Button variant="ghost" onClick={() => setCancelReason(null)}>Voltar</Button>

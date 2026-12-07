@@ -116,7 +116,7 @@ integration("Cartas de Deságio no PostgreSQL", () => {
     return (await service(grantor, { action: "save", draft: data }) as { id: string }).id;
   }
 
-  it("persiste carta com múltiplas notas, aplica assinatura unilateral e bloqueia cancelamento da carta formalizada", async () => {
+  it("persiste carta com múltiplas notas, aplica assinatura unilateral e cancela a carta formalizada liberando o valor", async () => {
     const data = { ...draft([{ id: firstNote }, { id: secondNote }], { mode: "TOTAL", totalCents: 110_000 }), externalReferences: ["NR-3711"] };
     const id = await save(data);
     const preview = await service(grantor, { action: "preview", id }) as Uint8Array;
@@ -134,17 +134,24 @@ integration("Cartas de Deságio no PostgreSQL", () => {
     const pdf = await service(grantor, { action: "pdf", id }) as Buffer;
     expect(countExistingSignatures(pdf)).toBe(1);
     await service(grantor, { action: "applicationStatus", id, applicationStatus: "APPLIED" });
-    await expect(service(grantor, { action: "cancel", id, reason: "Solicitação comercial" })).rejects.toThrow(/formalizada/i);
     await expect(service(grantor, { action: "deleteDraft", id })).rejects.toThrow(/rascunhos/i);
-    expect(await service(grantor, { action: "pdf", id })).toEqual(pdf);
-    expect(await service(grantor, { action: "detail", id })).toMatchObject({
-      status: "FORMALIZED", application_status: "APPLIED", history: [{ event: "Situação da aplicação atualizada" }, { event: "Assinada" }, { event: "Emitida" }, { event: "Anexo adicionado" }, { event: "Rascunho criado" }]
-    });
+    // Enquanto formalizada, a carta segura o valor das notas.
     await expect(save(draft([{ id: firstNote }], { mode: "TOTAL", totalCents: 46_000 }))).rejects.toThrow(/disponível/i);
     const duplicated = await service(grantor, { action: "duplicate", id }) as { id: string };
     expect(await service(grantor, { action: "detail", id: duplicated.id })).toMatchObject({ status: "DRAFT", sequence_number: null });
     await expect(service(grantor, { action: "pdf", id: duplicated.id })).rejects.toThrow(/emita/i);
     await expect(service(grantor, { action: "issue", id: duplicated.id })).rejects.toThrow(/disponível/i);
+    await expect(service(grantor, { action: "cancel", id })).rejects.toThrow(/justificativa/i);
+    await service(grantor, { action: "cancel", id, reason: "Solicitação comercial" });
+    await expect(service(grantor, { action: "cancel", id, reason: "De novo" })).rejects.toThrow();
+    expect(await service(grantor, { action: "pdf", id })).toEqual(pdf);
+    expect(await service(grantor, { action: "detail", id })).toMatchObject({
+      status: "CANCELED", application_status: "APPLIED", history: [
+        { event: "Cancelada", details: { reason: "Solicitação comercial", previousStatus: "FORMALIZED", afterSignature: true } },
+        { event: "Situação da aplicação atualizada" }, { event: "Assinada" }, { event: "Emitida" }, { event: "Anexo adicionado" }, { event: "Rascunho criado" }]
+    });
+    // Cancelada, o valor volta: o rascunho duplicado agora pode ser emitido.
+    await expect(service(grantor, { action: "issue", id: duplicated.id })).resolves.toBeTruthy();
   }, 60_000);
 
   it("emite por saca em quantidade parcial e preserva a assinatura da concedente ao receber a beneficiária", async () => {
