@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { LinkedDiscountLetters } from "../discountLetters/LinkedDiscountLetters";
+import { discountNumber, discountStatusLabel, formatDiscountMoney, queryDiscountLetters } from "../discountLetters/DiscountLettersPage";
 import type { BootstrapData, BusinessPartner, BusinessPartnerLegalEntity, FiscalDocument, FiscalDocumentDetail, Product, SheetPreview, SpreadsheetImportJob, SpreadsheetImportRow, WorkbookInspection, XmlFileInspection, XmlImportFile, XmlImportJob } from "../../../shared/types/domain";
 import { formatCurrencyFromCents, formatDateBr, formatDateOnlyBr, onlyDigits, parseCurrencyToCents } from "../../../shared/utils/format";
 import { EmptyState, ListStepsIcon, PageHeader, StatusBadge, Stepper, Tabs } from "../../design-system";
@@ -71,6 +72,7 @@ export function OperationsPage({ data }: { data: BootstrapData }): JSX.Element {
     key: null,
     direction: "asc"
   });
+  const [discountMarks, setDiscountMarks] = useState<Record<string, { letter_id: string; sequence_number: string | null; status: string; discount_cents: string }[]>>({});
   const [documentServiceInfo, setDocumentServiceInfo] = useState<Record<string, { sacks: string; rateCents: number | null; serviceCents: number; missingRate: boolean }>>({});
   const detailState = useFiscalDocumentDetailState();
   const {
@@ -337,6 +339,21 @@ export function OperationsPage({ data }: { data: BootstrapData }): JSX.Element {
   }, [organizationId, ownLegalEntityId, operationType]);
 
   useEffect(() => { void load().finally(() => setDocumentsLoaded(true)); }, [load]);
+  // Selo "Deságio DES-xxxx" na lista de notas (só no site; quem não gerencia
+  // cartas simplesmente não vê o selo).
+  useEffect(() => {
+    if (!isWebSite()) return;
+    let active = true;
+    queryDiscountLetters<{ note_id: string; letter_id: string; sequence_number: string | null; status: string; discount_cents: string }[]>({ action: "noteMarks" })
+      .then((rows) => {
+        if (!active) return;
+        const grouped: Record<string, typeof rows> = {};
+        for (const row of rows) (grouped[row.note_id] ??= []).push(row);
+        setDiscountMarks(grouped);
+      })
+      .catch(() => { if (active) setDiscountMarks({}); });
+    return () => { active = false; };
+  }, [documents]);
 
   // Recebe notas e alteracoes feitas em outro computador sem desmontar a
   // tela nem limpar a aba, a pesquisa ou um formulario em andamento.
@@ -1233,6 +1250,11 @@ export function OperationsPage({ data }: { data: BootstrapData }): JSX.Element {
   // Dados de exibicao de uma linha da tabela de notas lancadas (regras de sempre).
   function documentRowView(doc: FiscalDocument): FiscalDocumentRowView {
         const info = documentServiceInfo[doc.id];
+        const discountLetters = (discountMarks[doc.id] ?? []).map((mark) => ({
+          label: `Deságio ${discountNumber(mark.sequence_number)}`,
+          title: `Carta de Deságio ${discountNumber(mark.sequence_number)} · ${discountStatusLabel(mark.status)} · ${formatDiscountMoney(Number(mark.discount_cents))} nesta nota (o valor da nota não foi alterado)`,
+          formalized: mark.status === "FORMALIZED"
+        }));
         const serviceLabel = info ? `${formatCurrencyFromCents(info.serviceCents)}${info.rateCents !== null ? ` (${formatCurrencyFromCents(info.rateCents)}/saca)` : ""}` : "-";
         const alertLabel = info?.missingRate ? "Sem valor por saca" : doc.hasPendingIssues && doc.pendingNotes ? doc.pendingNotes : doc.duplicateWarning ?? "-";
         // Nota terceirizada aparece aqui mesmo com CNPJ emissor diferente do
@@ -1257,7 +1279,7 @@ export function OperationsPage({ data }: { data: BootstrapData }): JSX.Element {
         const partyKind = documentPartyKind(doc);
         // Estado visual da linha: cancelada > duplicada > pendente.
         const rowState = doc.status === "CANCELED" ? "canceled" : doc.duplicateWarning ? "duplicate" : (doc.hasPendingIssues || info?.missingRate) ? "pending" : null;
-    return { ownEntityName: docOwnEntityName, partyKind, clientName: documentClientName(doc), serviceLabel, alertLabel, rowState };
+    return { ownEntityName: docOwnEntityName, partyKind, clientName: documentClientName(doc), serviceLabel, alertLabel, rowState, discountLetters };
   }
   function toggleDocumentSort(key: DocumentSortKey): void {
     setDocumentLimit(20);

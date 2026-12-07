@@ -2551,6 +2551,29 @@ table tbody tr:hover {
   color: #8a5300;
 }
 
+/* Selo de Carta de Desagio na coluna Nota (so aviso; o valor nao muda). */
+.invoice-discount-badge {
+  display: block;
+  width: fit-content;
+  margin-top: 3px;
+  padding: 1px 8px;
+  border: 1px solid #e3c08a;
+  border-radius: 999px;
+  background: #fdf3e2;
+  color: #8a4b00;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  line-height: 1.5;
+  white-space: nowrap;
+  cursor: help;
+}
+
+.invoice-discount-badge.is-pending {
+  border-style: dashed;
+  background: #fffaf1;
+}
+
 .party-kind--both {
   border-color: #cdc3e6;
   background: #f0ecfa;

@@ -141,6 +141,10 @@ integration("Cartas de Deságio no PostgreSQL", () => {
     expect(await service(grantor, { action: "detail", id: duplicated.id })).toMatchObject({ status: "DRAFT", sequence_number: null });
     await expect(service(grantor, { action: "pdf", id: duplicated.id })).rejects.toThrow(/emita/i);
     await expect(service(grantor, { action: "issue", id: duplicated.id })).rejects.toThrow(/disponível/i);
+    // Selo na lista de notas: a carta formalizada aparece; o rascunho duplicado nao.
+    const marks = await service(grantor, { action: "noteMarks" }) as { note_id: string; letter_id: string; status: string }[];
+    expect(marks).toEqual(expect.arrayContaining([expect.objectContaining({ note_id: firstNote, letter_id: id, status: "FORMALIZED" })]));
+    expect(marks.some((mark) => mark.letter_id === duplicated.id)).toBe(false);
     await expect(service(grantor, { action: "cancel", id })).rejects.toThrow(/justificativa/i);
     await service(grantor, { action: "cancel", id, reason: "Solicitação comercial" });
     await expect(service(grantor, { action: "cancel", id, reason: "De novo" })).rejects.toThrow();
@@ -150,6 +154,7 @@ integration("Cartas de Deságio no PostgreSQL", () => {
         { event: "Cancelada", details: { reason: "Solicitação comercial", previousStatus: "FORMALIZED", afterSignature: true } },
         { event: "Situação da aplicação atualizada" }, { event: "Assinada" }, { event: "Emitida" }, { event: "Anexo adicionado" }, { event: "Rascunho criado" }]
     });
+    expect((await service(grantor, { action: "noteMarks" }) as { letter_id: string }[]).some((mark) => mark.letter_id === id)).toBe(false);
     // Cancelada, o valor volta: o rascunho duplicado agora pode ser emitido.
     await expect(service(grantor, { action: "issue", id: duplicated.id })).resolves.toBeTruthy();
   }, 60_000);

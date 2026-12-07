@@ -17,7 +17,7 @@ export interface DiscountActor {
 }
 
 const actions = z.object({
-  action: z.enum(["list", "notes", "confirmations", "detail", "preview", "save", "issue", "sign", "pdf", "cancel", "duplicate", "forward", "applicationStatus", "attach", "attachment", "importSigned", "deleteDraft"]),
+  action: z.enum(["list", "notes", "confirmations", "detail", "preview", "save", "issue", "sign", "pdf", "cancel", "duplicate", "forward", "applicationStatus", "attach", "attachment", "importSigned", "deleteDraft", "noteMarks"]),
   id: z.string().uuid().optional(),
   noteId: z.string().uuid().optional(),
   attachmentId: z.string().uuid().optional(),
@@ -212,6 +212,18 @@ export function createDiscountLetterService(pool: pg.Pool) {
               AND ($4::text IS NULL OR EXISTS (SELECT 1 FROM commercial_discount_letter_confirmations c
                 WHERE c.organization_id = l.organization_id AND c.letter_id = l.id AND c.confirmation_id = $4))
             ORDER BY l.updated_at DESC LIMIT 300`, [...scope, input.noteId ?? null, input.confirmationId ?? null, digits(issuer.cnpj)])).rows;
+        }
+
+        if (input.action === "noteMarks") {
+          // Selo na lista de notas: so cartas emitidas e ainda validas (nao conta
+          // rascunho nem cancelada). Nao muda o valor da nota.
+          return (await client.query(`
+            SELECT n.fiscal_document_id AS note_id, l.id AS letter_id, l.sequence_number::text, l.status, n.discount_cents::text
+            FROM commercial_discount_letter_notes n JOIN commercial_discount_letters l
+              ON l.organization_id = n.organization_id AND l.id = n.letter_id
+            WHERE n.organization_id = $1 AND (l.issuer_legal_entity_id = $2 OR l.document_snapshot->>'forwardedCnpj' = $3)
+              AND l.status IN ('AWAITING_SIGNATURE','PARTIALLY_SIGNED','FORMALIZED')
+            ORDER BY l.sequence_number`, [...scope, digits(issuer.cnpj)])).rows;
         }
 
         const id = input.id ?? randomUUID();
