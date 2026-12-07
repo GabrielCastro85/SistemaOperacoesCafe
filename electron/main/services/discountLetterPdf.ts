@@ -37,6 +37,10 @@ const brl = new Intl.NumberFormat("pt-BR", { currency: "BRL", style: "currency" 
 const sacks = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 3 });
 const money = (cents: number) => brl.format(cents / 100).replace(/\s/g, " ");
 const weight = (milliSacks: number) => sacks.format(milliSacks / 1000);
+function formatCnpj(value: string) {
+  const digits = value.replace(/D/g, "");
+  return digits.length === 14 ? `${digits.slice(0, 2)}.${digits.slice(2, 5)}.${digits.slice(5, 8)}/${digits.slice(8, 12)}-${digits.slice(12)}` : value;
+}
 
 export async function buildDiscountLetterPdf(input: DiscountLetterPdfInput) {
   const document = await PDFDocument.create();
@@ -102,7 +106,7 @@ export async function buildDiscountLetterPdf(input: DiscountLetterPdfInput) {
 
   function party(role: string, company: Party) {
     section(`${role} — ${company.legalName}`);
-    text([`CNPJ ${company.cnpj}`, company.stateRegistration && `IE ${company.stateRegistration}`, company.address].filter(Boolean).join("  |  "));
+    text([`CNPJ ${formatCnpj(company.cnpj)}`, company.stateRegistration && `IE ${company.stateRegistration}`, company.address].filter(Boolean).join("  |  "));
   }
 
   if (input.logo) {
@@ -141,7 +145,7 @@ export async function buildDiscountLetterPdf(input: DiscountLetterPdfInput) {
     ? "A forma de aplicação do abatimento será definida posteriormente mediante acordo entre as partes."
     : input.application);
   if (input.applicationDetails) text(input.applicationDetails);
-  reserve(input.bilateral ? 310 : 230);
+  reserve(input.bilateral ? 380 : 265);
   section("Declaração comercial");
   const declaration = input.bilateral
     ? "As empresas acima identificadas concordam expressamente com o abatimento"
@@ -152,13 +156,25 @@ export async function buildDiscountLetterPdf(input: DiscountLetterPdfInput) {
   y -= 5;
   text("Este documento formaliza o ajuste comercial e financeiro, sem substituir os documentos fiscais eventualmente exigidos pela legislação aplicável.");
 
-  reserve(input.bilateral ? 186 : 105);
+  reserve(input.bilateral ? 256 : 140);
   section("Assinaturas");
   const signatureSlots = [];
-  for (const role of input.bilateral ? ["Concedente", "Beneficiário"] : ["Concedente"]) {
+  // Cada parte: espaco do carimbo da assinatura digital e, logo abaixo, a linha
+  // de assinatura com o nome e o CNPJ de quem assina (serve tambem para assinar a mao).
+  const signatureWidth = Math.min(width, 330);
+  const signers: [string, Party][] = input.bilateral
+    ? [["Concedente", input.grantor], ["Beneficiário", input.beneficiary]]
+    : [["Concedente", input.grantor]];
+  for (const [role, signer] of signers) {
     text(role, true, 9);
-    signatureSlots.push({ pageIndex: document.getPageCount() - 1, rect: { x: margin, y: y - 65, width, height: 62 } });
+    signatureSlots.push({ pageIndex: document.getPageCount() - 1, rect: { x: margin, y: y - 65, width: signatureWidth, height: 62 } });
     y -= 66;
+    y -= 12;
+    page.drawLine({ start: { x: margin, y }, end: { x: margin + signatureWidth, y }, thickness: 0.8, color });
+    y -= 3;
+    text(signer.legalName, true, 9);
+    text(`CNPJ ${formatCnpj(signer.cnpj)}`, false, 8.5);
+    y -= 8;
   }
   await addGraonexPdfFooter(document, font, { text: GRAONEX_GENERATED_BY, textSize: 7.2, iconSize: 15, opacity: 0.78 });
   return { bytes: await document.save({ useObjectStreams: false }), signatureSlots };
