@@ -202,13 +202,106 @@ function ensureRowMenus(): void {
     more.textContent = "⋯";
     more.title = "Mais ações";
     more.setAttribute("aria-label", "Mais ações");
+    more.setAttribute("aria-haspopup", "menu");
+    more.setAttribute("aria-expanded", "false");
     more.addEventListener("click", (event) => {
       event.stopPropagation();
-      const open = !cell.classList.contains("site-row-open");
-      document.querySelectorAll(".site-row-open").forEach((other) => other.classList.remove("site-row-open"));
-      cell.classList.toggle("site-row-open", open);
+      if (rowMenuAnchor === more) { closeRowMenu(); return; }
+      openRowMenu(cell, more);
     });
     cell.appendChild(more);
+  });
+  // A linha do menu aberto saiu da tela (lista recarregada, troca de aba).
+  if (rowMenuAnchor && !rowMenuAnchor.isConnected) closeRowMenu();
+}
+
+// Menu flutuante do "⋯": as acoes escondidas da linha aparecem numa caixa
+// presa embaixo do botao, por cima da tabela (a linha nao cresce nem
+// embaralha os botoes). Cada item aciona o botao original escondido, entao a
+// tela continua com a mesma regra (desabilitado, confirmacao, etc.).
+let rowMenu: HTMLElement | null = null;
+let rowMenuAnchor: HTMLButtonElement | null = null;
+
+function isShown(element: HTMLElement, root: HTMLElement): boolean {
+  for (let node: HTMLElement | null = element; node && node !== root; node = node.parentElement) {
+    if (getComputedStyle(node).display === "none") return false;
+  }
+  return true;
+}
+
+function closeRowMenu(returnFocus = false): void {
+  const anchor = rowMenuAnchor;
+  rowMenu?.remove();
+  rowMenu = null;
+  rowMenuAnchor = null;
+  if (anchor) {
+    anchor.setAttribute("aria-expanded", "false");
+    anchor.closest(".site-row-menu")?.classList.remove("site-row-active");
+    if (returnFocus && anchor.isConnected) anchor.focus();
+  }
+}
+
+function placeRowMenu(): void {
+  if (!rowMenu || !rowMenuAnchor) return;
+  const rect = rowMenuAnchor.getBoundingClientRect();
+  const width = rowMenu.offsetWidth;
+  const height = rowMenu.offsetHeight;
+  const left = Math.max(8, Math.min(rect.right - width, window.innerWidth - width - 8));
+  const below = rect.bottom + 6;
+  const top = below + height > window.innerHeight - 8 && rect.top - height - 6 > 8 ? rect.top - height - 6 : below;
+  rowMenu.style.left = `${left}px`;
+  rowMenu.style.top = `${top}px`;
+}
+
+function openRowMenu(cell: HTMLElement, anchor: HTMLButtonElement): void {
+  closeRowMenu();
+  const hidden = [...cell.querySelectorAll<HTMLButtonElement>(":scope > button, :scope > span > button")]
+    .filter((button) => button !== anchor && !isShown(button, cell));
+  if (!hidden.length) return;
+  const menu = document.createElement("div");
+  menu.className = "site-row-popover";
+  menu.setAttribute("role", "menu");
+  menu.addEventListener("click", (event) => event.stopPropagation());
+  for (const original of hidden) {
+    const item = document.createElement("button");
+    item.type = "button";
+    item.setAttribute("role", "menuitem");
+    item.className = isDangerButton(original) ? "site-row-popover__item is-danger" : "site-row-popover__item";
+    item.textContent = (original.textContent ?? "").replace(/s+/g, " ").trim();
+    item.disabled = original.disabled;
+    const reason = original.parentElement?.querySelector<HTMLElement>(".disabled-action-tip__card")?.textContent?.trim();
+    if (original.disabled && reason) {
+      const note = document.createElement("small");
+      note.textContent = reason;
+      const wrap = document.createElement("div");
+      wrap.className = "site-row-popover__blocked";
+      wrap.append(item, note);
+      menu.appendChild(wrap);
+    } else {
+      menu.appendChild(item);
+    }
+    item.addEventListener("click", () => {
+      closeRowMenu();
+      original.click();
+    });
+  }
+  document.body.appendChild(menu);
+  rowMenu = menu;
+  rowMenuAnchor = anchor;
+  anchor.setAttribute("aria-expanded", "true");
+  cell.classList.add("site-row-active");
+  placeRowMenu();
+  menu.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus({ preventScroll: true });
+  menu.addEventListener("keydown", (event) => {
+    const items = [...menu.querySelectorAll<HTMLButtonElement>("button:not(:disabled)")];
+    const index = items.indexOf(document.activeElement as HTMLButtonElement);
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      const next = items[(index + (event.key === "ArrowDown" ? 1 : items.length - 1)) % items.length];
+      next?.focus();
+    } else if (event.key === "Tab") {
+      closeRowMenu();
+    }
   });
 }
 
@@ -319,14 +412,17 @@ export function startSiteLayout(): void {
     // Menu do usuario: fecha ao escolher uma opcao ou clicar fora dele.
     if (target?.closest(".topbar-actions button") || !target?.closest(".context-pill--user, .topbar-actions")) closeUserMenu();
     // Menu "⋯" das linhas: fecha ao escolher uma acao ou clicar fora.
-    if (!target?.closest(".site-row-more")) document.querySelectorAll(".site-row-open").forEach((cell) => cell.classList.remove("site-row-open"));
+    if (!target?.closest(".site-row-more, .site-row-popover")) closeRowMenu();
   });
   document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") { closeUserMenu(); document.querySelectorAll(".site-row-open").forEach((cell) => cell.classList.remove("site-row-open")); }
+    if (event.key === "Escape") { closeUserMenu(); if (rowMenu) closeRowMenu(true); }
     const title = (event.target as HTMLElement | null)?.closest<HTMLElement>(".nav-group-title[data-site-group]");
     if (title && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); toggleNavGroup(title.dataset.siteGroup ?? ""); }
   });
   new MutationObserver(ensure).observe(document.body, { childList: true, subtree: true });
+  // O menu do "⋯" fica preso ao botao: fecha ao rolar a pagina e ao mudar o tamanho da janela.
+  window.addEventListener("scroll", (event) => { if (rowMenu && !rowMenu.contains(event.target as Node)) closeRowMenu(); }, true);
+  window.addEventListener("resize", () => closeRowMenu());
   // Ao escolher uma tela no menu do celular, a gaveta fecha (o app troca de tela
   // por history.pushState, sem evento de hash; por isso o clique no item tambem fecha).
   window.addEventListener("hashchange", closeMenu);

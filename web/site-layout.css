@@ -309,9 +309,9 @@ html.site .site-row-menu {
   align-items: center;
 }
 
-/* Fechado: so o primeiro botao e o "⋯". */
-html.site .site-row-menu:not(.site-row-open) > button:not(:first-of-type):not(.site-row-more),
-html.site .site-row-menu:not(.site-row-open) > span:not(:first-child) {
+/* So o primeiro botao (ou grupo) e o "⋯"; o resto fica no menu flutuante. */
+html.site .site-row-menu > button:not(:first-of-type):not(.site-row-more),
+html.site .site-row-menu > span:not(:first-child) {
   display: none !important;
 }
 
@@ -323,22 +323,55 @@ html.site button.site-row-more {
   line-height: 1 !important;
 }
 
-/* Aberto: as demais acoes aparecem num menu embaixo da linha. */
-html.site .site-row-menu.site-row-open > button:not(:first-of-type):not(.site-row-more),
-html.site .site-row-menu.site-row-open > span:not(:first-child) {
-  position: relative;
-  z-index: 30;
+/* Aberto: as demais acoes aparecem numa caixa flutuante presa ao "⋯"
+   (siteLayout.ts, openRowMenu). A linha nao muda de tamanho. */
+html.site .site-row-menu.site-row-active > button.site-row-more {
+  border-color: var(--site-ink) !important;
+  background: var(--site-ink) !important;
+  color: var(--site-on-dark) !important;
 }
 
-html.site .site-row-menu.site-row-open {
-  flex-wrap: wrap !important;
-  gap: 6px !important;
-  padding: 6px !important;
-  border: 1px solid var(--site-line) !important;
-  border-radius: var(--site-radius-sm) !important;
-  background: var(--site-surface) !important;
-  box-shadow: 0 10px 26px rgb(28 26 23 / 14%);
+html.site .site-row-popover {
+  position: fixed;
+  z-index: 90;
+  display: grid;
+  gap: 2px;
+  min-width: 168px;
+  max-width: min(280px, calc(100vw - 16px));
+  padding: 6px;
+  border: 1px solid var(--site-line-strong);
+  border-radius: var(--site-radius-sm);
+  background: var(--site-surface);
+  box-shadow: 0 12px 32px rgb(28 26 23 / 18%);
 }
+
+html.site .site-row-popover button.site-row-popover__item {
+  width: 100%;
+  min-height: 36px !important;
+  justify-content: flex-start !important;
+  padding: 6px 12px !important;
+  border: 0 !important;
+  border-radius: 6px !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: var(--site-ink) !important;
+  font-weight: 600;
+  text-align: left !important;
+  white-space: nowrap;
+}
+
+html.site .site-row-popover button.site-row-popover__item:hover:not(:disabled),
+html.site .site-row-popover button.site-row-popover__item:focus-visible {
+  background: color-mix(in srgb, var(--site-gold) 14%, var(--site-surface)) !important;
+  outline: none;
+}
+
+html.site .site-row-popover button.site-row-popover__item.is-danger { color: var(--site-danger) !important; }
+html.site .site-row-popover button.site-row-popover__item.is-danger:hover:not(:disabled),
+html.site .site-row-popover button.site-row-popover__item.is-danger:focus-visible { background: var(--site-danger-soft) !important; }
+html.site .site-row-popover button.site-row-popover__item:disabled { color: var(--site-disabled-ink) !important; cursor: not-allowed; }
+html.site .site-row-popover__blocked { display: grid; gap: 2px; padding-bottom: 4px; }
+html.site .site-row-popover__blocked small { padding: 0 12px; color: var(--site-muted); font-size: 0.75rem; line-height: 1.35; white-space: normal; }
 
 /* ---------- Cobrancas ---------- */
 /* As colunas sao grades que se esticavam ate o conteudo mais largo (os campos
@@ -1636,9 +1669,6 @@ html.site .finance-payables-table .finance-row-actions > button {
   white-space: normal !important;
 }
 
-html.site .finance-payables-table .finance-row-actions.site-row-open > button {
-  flex-basis: 100%;
-}
 
 html.site .table:has(> .table-head:is(.invoice-grid, .confirmation-grid)),
 html.site .charge-history-table {
@@ -1646,11 +1676,15 @@ html.site .charge-history-table {
 }
 
 html.site .charge-history-table > :is(.table-head, .table-row).charge-grid {
-  grid-template-columns: minmax(90px, 0.85fr) minmax(124px, 1.35fr) minmax(120px, 1.2fr) repeat(3, minmax(88px, 0.85fr)) minmax(94px, 1fr) 196px;
+  grid-template-columns: minmax(90px, 0.85fr) minmax(124px, 1.35fr) minmax(120px, 1.2fr) repeat(3, minmax(88px, 0.85fr)) minmax(94px, 1fr) 220px;
   gap: 8px;
 }
 
 html.site .charge-history-table .charge-grid > span { overflow-wrap: anywhere; }
+/* Abrir + Dar baixa + "⋯" lado a lado, sem um invadir o outro. */
+html.site .charge-history-table .charge-grid > .row-actions { overflow-wrap: normal; }
+html.site .charge-history-table .charge-row-main { flex: 0 0 auto !important; min-width: max-content; }
+html.site .charge-history-table .charge-row-main > button { flex: 0 0 auto; white-space: nowrap !important; }
 
 html.site .charge-history-message { padding: 16px; margin: 0; }
 
@@ -1755,6 +1789,24 @@ html.site .charge-history-message { padding: 16px; margin: 0; }
 
   html.site .table > .site-table-total:is(.invoice-grid, .confirmation-grid, .charge-grid) > :empty {
     display: none;
+  }
+}
+
+/* Histórico de cobranças em largura média (ex.: 1280 px com o menu aberto):
+   as 8 colunas não cabem; os botões da linha descem para uma linha própria,
+   à direita, em vez de abrir rolagem lateral. Abaixo de 860 px viram cartões. */
+@container document-list (min-width: 861px) and (max-width: 1010px) {
+  html.site .charge-history-table > :is(.table-head, .table-row).charge-grid {
+    grid-template-columns: minmax(80px, 0.85fr) minmax(110px, 1.35fr) minmax(104px, 1.2fr) repeat(3, minmax(80px, 0.85fr)) minmax(84px, 1fr);
+  }
+
+  html.site .charge-history-table > .table-head.charge-grid > :nth-child(8) { display: none; }
+  html.site .charge-history-table > .table-row.charge-grid > :nth-child(8):empty { display: none; }
+
+  html.site .charge-history-table > .table-row.charge-grid > .row-actions {
+    grid-column: 1 / -1;
+    justify-content: flex-end;
+    margin-top: -2px;
   }
 }
 
