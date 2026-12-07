@@ -26,7 +26,16 @@ interface Note {
 }
 interface Confirmation { id: string; number: string }
 interface SelectedNote { id: string; quantity: string; allocation: string }
+// Carta preenchida a mao (sem nota do sistema).
+interface ManualCounterparty { legalName: string; taxId: string; stateRegistration: string; address: string; city: string; state: string }
+interface ManualNoteForm { id: string; number: string; series: string; accessKey: string; issueDate: string; sacks: string; value: string }
+interface ManualForm { counterparty: ManualCounterparty; notes: ManualNoteForm[] }
+interface ManualDraft {
+  counterparty: { legalName: string; taxId: string; stateRegistration?: string; address: string; city: string; state: string };
+  notes: { id: string; number: string; series: string; accessKey?: string; issueDate?: string; milliSacks: number; originalCents: number }[];
+}
 interface Form {
+  manual: ManualForm | null;
   notes: SelectedNote[];
   grantorCnpj: string;
   issuePlace: string;
@@ -42,6 +51,7 @@ interface Form {
   showAmounts: boolean;
 }
 interface Draft {
+  manual?: ManualDraft;
   notes: { id: string; coveredMilliSacks?: number; allocatedCents?: number }[];
   grantorCnpj: string;
   issuePlace?: string;
@@ -79,7 +89,7 @@ interface Detail {
 }
 
 const empty: Form = {
-  notes: [], grantorCnpj: "", issuePlace: "", externalReferences: "", confirmationIds: [],
+  manual: null, notes: [], grantorCnpj: "", issuePlace: "", externalReferences: "", confirmationIds: [],
   mode: "TOTAL", amount: "", reasons: [], explanation: "", application: "BALANCE",
   applicationDetails: "", bilateral: false, showAmounts: true
 };
@@ -120,9 +130,31 @@ function scaled(value: string, digits: number): number {
   return result;
 }
 
+const onlyDigits = (value: string) => value.replace(/\D/g, "");
+const newManualNote = (): ManualNoteForm => ({ id: crypto.randomUUID(), number: "", series: "", accessKey: "", issueDate: "", sacks: "", value: "" });
+function quietScaled(value: string, digits: number): number {
+  try { return value.trim() ? scaled(value, digits) : 0; } catch { return 0; }
+}
+
+function toManualDraft(manual: ManualForm): ManualDraft {
+  const { counterparty } = manual;
+  return {
+    counterparty: { legalName: counterparty.legalName.trim(), taxId: onlyDigits(counterparty.taxId),
+      stateRegistration: counterparty.stateRegistration.trim() || undefined, address: counterparty.address.trim(),
+      city: counterparty.city.trim(), state: counterparty.state.trim().toUpperCase() },
+    notes: manual.notes.map((note, index) => {
+      if (!note.sacks.trim() || !note.value.trim()) throw new Error(`Informe as sacas e o valor da nota ${note.number || index + 1}.`);
+      return { id: note.id, number: note.number.trim(), series: note.series.trim(),
+        accessKey: onlyDigits(note.accessKey) || undefined, issueDate: note.issueDate || undefined,
+        milliSacks: scaled(note.sacks, 3), originalCents: scaled(note.value, 2) };
+    })
+  };
+}
+
 function toDraft(form: Form): Draft {
   const amount = scaled(form.amount, 2);
   return {
+    manual: form.manual ? toManualDraft(form.manual) : undefined,
     notes: form.notes.map((note) => ({ id: note.id,
       coveredMilliSacks: note.quantity ? scaled(note.quantity, 3) : undefined,
       // Rateio manual so faz sentido com mais de uma nota; com uma, a nota leva o desagio inteiro.
@@ -136,8 +168,13 @@ function toDraft(form: Form): Draft {
 }
 
 function fromDraft(draft: Draft): Form {
+  const manual: ManualForm | null = draft.manual ? {
+    counterparty: { ...draft.manual.counterparty, stateRegistration: draft.manual.counterparty.stateRegistration ?? "" },
+    notes: draft.manual.notes.map((note) => ({ id: note.id, number: note.number, series: note.series, accessKey: note.accessKey ?? "",
+      issueDate: note.issueDate ?? "", sacks: String(note.milliSacks / 1000), value: (note.originalCents / 100).toFixed(2) }))
+  } : null;
   return {
-    ...draft, notes: draft.notes.map((note) => ({ id: note.id,
+    ...draft, manual, notes: draft.notes.map((note) => ({ id: note.id,
       quantity: note.coveredMilliSacks === undefined ? "" : String(note.coveredMilliSacks / 1000),
       allocation: note.allocatedCents === undefined ? "" : (note.allocatedCents / 100).toFixed(2) })),
     issuePlace: draft.issuePlace ?? "", explanation: draft.explanation ?? "", applicationDetails: draft.applicationDetails ?? "",
@@ -186,6 +223,7 @@ export function DiscountLettersPage({ initialNote }: { initialNote: string | nul
   const [listFiltersOpen, setListFiltersOpen] = useState(false);
   const [noteFiltersOpen, setNoteFiltersOpen] = useState(false);
   const [notesSearched, setNotesSearched] = useState(false);
+  const [ownCompany, setOwnCompany] = useState<Party | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [cancelReason, setCancelReason] = useState<string | null>(null);
@@ -229,13 +267,17 @@ export function DiscountLettersPage({ initialNote }: { initialNote: string | nul
     finally { setBusy(false); }
   }
   const refresh = async () => setLetters(await queryDiscountLetters({ action: "list" }));
+  async function ensureOwnCompany() {
+    if (!ownCompany) setOwnCompany(await queryDiscountLetters<Party>({ action: "issuer" }));
+  }
   async function open(id: string) {
     const result = await queryDiscountLetters<Detail>({ action: "detail", id });
     setDetail(result);
     setForm(result.status === "DRAFT" ? fromDraft(result.document_snapshot.draft) : null);
     setCancelReason(null);
     setPreview(null);
-    if (result.status === "DRAFT") {
+    if (result.status === "DRAFT" && result.document_snapshot.draft.manual) await ensureOwnCompany();
+    else if (result.status === "DRAFT") {
       setNotes(await queryDiscountLetters({ action: "notes", ids: result.document_snapshot.draft.notes.map(({ id: noteId }) => noteId) }));
     }
   }
@@ -243,12 +285,21 @@ export function DiscountLettersPage({ initialNote }: { initialNote: string | nul
     setForm((current) => current && { ...current, ...values });
     setPreview(null);
   }
+  const manualParty: Party | null = form?.manual ? {
+    legalName: form.manual.counterparty.legalName.trim(), cnpj: onlyDigits(form.manual.counterparty.taxId),
+    address: [form.manual.counterparty.address, [form.manual.counterparty.city, form.manual.counterparty.state.toUpperCase()].filter(Boolean).join(" / ")].filter(Boolean).join(", ")
+  } : null;
+  const sourceNotes: Note[] = form?.manual
+    ? (ownCompany && manualParty ? form.manual.notes.map((note) => ({ id: note.id, number: note.number || "—", series: note.series,
+      issueDate: note.issueDate || undefined, issuer: ownCompany, recipient: manualParty,
+      milliSacks: quietScaled(note.sacks, 3), originalCents: quietScaled(note.value, 2), previousDiscountCents: 0 })) : [])
+    : notes;
   let totals: ReturnType<typeof calculateCommercialDiscount> | undefined;
   if (form?.amount && form.notes.length) {
     try {
       const draft = toDraft(form);
       const lines = draft.notes.flatMap((line) => {
-        const source = notes.find(({ id }) => id === line.id);
+        const source = sourceNotes.find(({ id }) => id === line.id);
         return source ? [{ id: source.id, originalCents: source.originalCents, availableMilliSacks: source.milliSacks,
           coveredMilliSacks: line.coveredMilliSacks ?? source.milliSacks, previousDiscountCents: source.previousDiscountCents,
           allocatedCents: line.allocatedCents }] : [];
@@ -256,8 +307,9 @@ export function DiscountLettersPage({ initialNote }: { initialNote: string | nul
       if (lines.length === draft.notes.length) totals = calculateCommercialDiscount(lines, draft.amount);
     } catch { /* A API apresenta a validação quando o usuário solicita a prévia. */ }
   }
-  const firstNote = notes.find(({ id }) => id === form?.notes[0]?.id);
-  const firstParties = firstNote ? [firstNote.issuer, firstNote.recipient] : [];
+  const firstNote = sourceNotes.find(({ id }) => id === form?.notes[0]?.id);
+  const firstParties = (firstNote ? [firstNote.issuer, firstNote.recipient] : [])
+    .filter((party) => party.legalName && /^(\d{11}|\d{14})$/.test(party.cnpj));
   const counterparty = firstParties.find((party) => party.cnpj !== form?.grantorCnpj);
   const filtered = letters.filter((letter) => (!filter || filter === letter.status) &&
     (!reasonFilter || letter.reason_codes.includes(reasonFilter)) &&
@@ -276,7 +328,7 @@ export function DiscountLettersPage({ initialNote }: { initialNote: string | nul
   const selectedSet = new Set(form?.notes.map(({ id }) => id) ?? []);
   const orderedNotes = [...notes].sort((a, b) => Number(selectedSet.has(b.id)) - Number(selectedSet.has(a.id)));
   const coveredSacks = form ? form.notes.reduce((sum, line) => {
-    const source = notes.find(({ id }) => id === line.id);
+    const source = sourceNotes.find(({ id }) => id === line.id);
     if (!source) return sum;
     try { return sum + (line.quantity ? scaled(line.quantity, 3) : source.milliSacks); } catch { return sum + source.milliSacks; }
   }, 0) : 0;
@@ -291,6 +343,22 @@ export function DiscountLettersPage({ initialNote }: { initialNote: string | nul
       noteMinMilliSacks: noteFilters.sacks ? scaled(noteFilters.sacks, 3) : undefined });
     setNotes((current) => [...new Map([...found, ...current.filter((note) => form.notes.some(({ id }) => id === note.id))].map((note) => [note.id, note])).values()]);
     setNotesSearched(true);
+  });
+  const updateManual = (manual: ManualForm, values: Partial<Form> = {}) => update({ manual, ...values });
+  const setManualNote = (id: string, values: Partial<ManualNoteForm>) => form?.manual
+    && updateManual({ ...form.manual, notes: form.manual.notes.map((note) => note.id === id ? { ...note, ...values } : note) });
+  const setCounterparty = (values: Partial<ManualCounterparty>) => form?.manual
+    && updateManual({ ...form.manual, counterparty: { ...form.manual.counterparty, ...values } }, { grantorCnpj: "" });
+  const switchManual = (manualMode: boolean) => void execute(async () => {
+    if (!form || Boolean(form.manual) === manualMode) return;
+    if (manualMode) {
+      await ensureOwnCompany();
+      const first = newManualNote();
+      update({ manual: { counterparty: { legalName: "", taxId: "", stateRegistration: "", address: "", city: "", state: "" }, notes: [first] },
+        notes: [{ id: first.id, quantity: "", allocation: "" }], grantorCnpj: "", confirmationIds: [] });
+    } else {
+      update({ manual: null, notes: [], grantorCnpj: "", confirmationIds: [] });
+    }
   });
   const closeEditor = () => { setForm(null); setDetail(null); setPreview(null); setCancelReason(null); };
   const detailTotals = detail?.document_snapshot.prepared.totals;
@@ -359,6 +427,37 @@ export function DiscountLettersPage({ initialNote }: { initialNote: string | nul
 
         <fieldset className="discount-step" disabled={busy}>
           <legend><span className="discount-step__number">1</span>Notas fiscais</legend>
+          <div className="discount-segmented discount-source" role="radiogroup" aria-label="Origem das notas">
+            <label><input type="radio" name="discount-source" checked={!form.manual} onChange={() => switchManual(false)} />Notas do sistema</label>
+            <label><input type="radio" name="discount-source" checked={Boolean(form.manual)} onChange={() => switchManual(true)} />Preencher manualmente</label>
+          </div>
+          {form.manual ? <>
+            <p className="discount-hint">Digite os dados das notas. Elas não precisam estar lançadas no sistema e a carta não reserva valor em nenhuma nota.</p>
+            <div className="discount-manual-notes">
+              {form.manual.notes.map((note, index) => {
+                const entry = form.notes.find(({ id }) => id === note.id);
+                return <div key={note.id} className="discount-manual-note">
+                  <div className="discount-manual-note__head">
+                    <strong>Nota {index + 1}</strong>
+                    {form.manual!.notes.length > 1 && <Button variant="ghost" onClick={() => updateManual({ ...form.manual!, notes: form.manual!.notes.filter(({ id }) => id !== note.id) },
+                      { notes: form.notes.filter(({ id }) => id !== note.id) })}>Remover</Button>}
+                  </div>
+                  <div className="discount-grid discount-grid--manual">
+                    <label>Número da nota<input required value={note.number} inputMode="numeric" onChange={(event) => setManualNote(note.id, { number: event.target.value })} /></label>
+                    <label>Série<input value={note.series} onChange={(event) => setManualNote(note.id, { series: event.target.value })} /></label>
+                    <label>Data de emissão<input type="date" value={note.issueDate} onChange={(event) => setManualNote(note.id, { issueDate: event.target.value })} /></label>
+                    <label>Sacas da nota<input required inputMode="decimal" placeholder="0" value={note.sacks} onChange={(event) => setManualNote(note.id, { sacks: event.target.value })} /></label>
+                    <label>Valor da nota
+                      <span className="discount-money"><span aria-hidden="true">R$</span><input required inputMode="decimal" placeholder="0,00" value={note.value} onChange={(event) => setManualNote(note.id, { value: event.target.value })} /></span></label>
+                    <label className="discount-grid__wide">Chave de acesso (opcional)<input inputMode="numeric" maxLength={54} placeholder="44 dígitos" value={note.accessKey} onChange={(event) => setManualNote(note.id, { accessKey: event.target.value })} /></label>
+                    {entry && <label>Sacas abrangidas<input inputMode="decimal" placeholder="Todas" value={entry.quantity} onChange={(event) => update({ notes: form.notes.map((line) => line.id === note.id ? { ...line, quantity: event.target.value } : line) })} /><small>Vazio = todas as sacas da nota.</small></label>}
+                    {entry && form.notes.length > 1 && <label>Rateio desta nota (R$, opcional)<input inputMode="decimal" placeholder="Proporcional" value={entry.allocation} onChange={(event) => update({ notes: form.notes.map((line) => line.id === note.id ? { ...line, allocation: event.target.value } : line) })} /></label>}
+                  </div>
+                </div>;
+              })}
+            </div>
+            <Button onClick={() => { const added = newManualNote(); updateManual({ ...form.manual!, notes: [...form.manual!.notes, added] }, { notes: [...form.notes, { id: added.id, quantity: "", allocation: "" }] }); }}>Adicionar nota</Button>
+          </> : <>
           <div className="discount-toolbar">
             <label className="discount-search">
               <span className="discount-visually-hidden">Buscar notas por número, chave, empresa ou produto</span>
@@ -405,11 +504,23 @@ export function DiscountLettersPage({ initialNote }: { initialNote: string | nul
                 </div>;
               })}
             </div>}
+          </>}
         </fieldset>
 
         <fieldset className="discount-step" disabled={busy}>
           <legend><span className="discount-step__number">2</span>Partes</legend>
-          {firstParties.length === 0
+          {form.manual && <div className="discount-grid discount-grid--manual">
+            <p className="discount-hint discount-grid__wide">Uma das partes é a empresa ativa{ownCompany ? ` (${ownCompany.legalName})` : ""}. Preencha a outra parte:</p>
+            <label className="discount-grid__wide">Nome ou razão social<input required value={form.manual.counterparty.legalName} onChange={(event) => setCounterparty({ legalName: event.target.value })} /></label>
+            <label>CPF ou CNPJ<input required inputMode="numeric" value={form.manual.counterparty.taxId} onChange={(event) => setCounterparty({ taxId: event.target.value })} /></label>
+            <label>Inscrição estadual<input value={form.manual.counterparty.stateRegistration} onChange={(event) => setCounterparty({ stateRegistration: event.target.value })} /></label>
+            <label className="discount-grid__wide">Endereço<input value={form.manual.counterparty.address} placeholder="Rua, número, bairro" onChange={(event) => setCounterparty({ address: event.target.value })} /></label>
+            <label>Cidade<input value={form.manual.counterparty.city} onChange={(event) => setCounterparty({ city: event.target.value })} /></label>
+            <label>UF<input value={form.manual.counterparty.state} maxLength={2} onChange={(event) => setCounterparty({ state: event.target.value.toUpperCase() })} /></label>
+          </div>}
+          {firstParties.length < 2 && form.manual
+            ? <p className="discount-hint">Preencha o nome e o CPF/CNPJ da outra parte para escolher quem concede o deságio.</p>
+            : firstParties.length === 0
             ? <p className="discount-hint">Selecione uma nota para escolher a empresa concedente.</p>
             : <div className="discount-grid discount-grid--parties">
               <label>Concedente (quem dá o desconto)<select required value={form.grantorCnpj} onChange={(event) => update({ grantorCnpj: event.target.value })}>

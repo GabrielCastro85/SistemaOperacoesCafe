@@ -7,7 +7,7 @@ import { loadCertificateSigner } from "../../electron/main/services/certificateS
 import { buildDiscountLetterPdf, signDiscountLetterPdf } from "../../electron/main/services/discountLetterPdf.js";
 import { countExistingSignatures } from "../../electron/main/services/incrementalPdfSigning.js";
 import { decimalTextToScaled } from "../../src/shared/utils/decimal.js";
-import { discountLetterDraftSchema, prepareDiscountLetter, type DiscountFiscalSource } from "./discountLetterDraft.js";
+import { discountLetterDraftSchema, prepareDiscountLetter, type DiscountFiscalSource, type ManualDiscount } from "./discountLetterDraft.js";
 
 export interface DiscountActor {
   organizationId: string;
@@ -17,7 +17,7 @@ export interface DiscountActor {
 }
 
 const actions = z.object({
-  action: z.enum(["list", "notes", "confirmations", "detail", "preview", "save", "issue", "sign", "pdf", "cancel", "duplicate", "forward", "applicationStatus", "attach", "attachment", "importSigned", "deleteDraft", "noteMarks"]),
+  action: z.enum(["list", "notes", "confirmations", "detail", "preview", "save", "issue", "sign", "pdf", "cancel", "duplicate", "forward", "applicationStatus", "attach", "attachment", "importSigned", "deleteDraft", "noteMarks", "issuer"]),
   id: z.string().uuid().optional(),
   noteId: z.string().uuid().optional(),
   attachmentId: z.string().uuid().optional(),
@@ -155,6 +155,24 @@ export function createDiscountLetterService(pool: pg.Pool) {
         return result;
       }
 
+      // Notas digitadas a mao: a empresa ativa emite e a outra parte recebe (a
+      // ordem nao importa para a carta, so quem concede o desagio).
+      function manualSources(manual: ManualDiscount): DiscountFiscalSource[] {
+        const own = company({}, issuer!);
+        const other = manual.counterparty;
+        const state = other.state.toUpperCase();
+        const counterparty = {
+          legalName: other.legalName, cnpj: other.taxId, stateRegistration: other.stateRegistration || undefined,
+          city: other.city, state,
+          address: [other.address, [other.city, state].filter(Boolean).join(" / ")].filter(Boolean).join(", ")
+        };
+        return manual.notes.map((note) => ({
+          id: note.id, organizationId: actor.organizationId, ownLegalEntityId: actor.legalEntityId, status: "CONFIRMED",
+          number: note.number, series: note.series, accessKey: note.accessKey, issueDate: note.issueDate,
+          issuer: own, recipient: counterparty, milliSacks: note.milliSacks, originalCents: note.originalCents, previousDiscountCents: 0
+        }));
+      }
+
       async function confirmations(ids: string[] | null) {
         const result = await client.query<{ row_key: string; row_data: Row }>(`
           SELECT row_key, row_data FROM central_records
@@ -204,6 +222,7 @@ export function createDiscountLetterService(pool: pg.Pool) {
 
       async function run() {
         if (input.action === "notes") return fiscal(input.ids ?? null, false);
+        if (input.action === "issuer") return company({}, issuer);
         if (input.action === "confirmations") return confirmations(null);
         if (input.action === "list") {
           return (await client.query(`
@@ -411,7 +430,7 @@ export function createDiscountLetterService(pool: pg.Pool) {
           // Serializa todas as emissões da organização, inclusive estabelecimentos diferentes.
           await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [actor.organizationId]);
         }
-        const sources = await fiscal(draft.notes.map(({ id: key }) => key), input.action === "issue");
+        const sources = draft.manual ? manualSources(draft.manual) : await fiscal(draft.notes.map(({ id: key }) => key), input.action === "issue");
         const linked = await confirmations(draft.confirmationIds);
         const prepared = prepareDiscountLetter(draft, { organizationId: actor.organizationId, legalEntityId: actor.legalEntityId, issuerCnpj: digits(issuer!.cnpj) }, sources, linked);
         if (input.action === "preview") return (await pdf(prepared, "Prévia", date)).bytes;
@@ -441,7 +460,7 @@ export function createDiscountLetterService(pool: pg.Pool) {
           await client.query(`INSERT INTO commercial_discount_letter_notes
             (organization_id,letter_id,fiscal_document_id,covered_milli_sacks,discount_cents,fiscal_snapshot)
             VALUES ($1,$2,$3,$4,$5,$6)`, [actor.organizationId, target, line.noteId, line.coveredMilliSacks,
-            line.discountCents, sources.find((source) => source.id === line.noteId)]);
+            line.discountCents, { ...sources.find((source) => source.id === line.noteId), manual: Boolean(draft.manual) }]);
         }
         await client.query("DELETE FROM commercial_discount_letter_confirmations WHERE organization_id=$1 AND letter_id=$2", [actor.organizationId, target]);
         for (const reference of linked) {

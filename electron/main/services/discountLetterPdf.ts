@@ -37,9 +37,12 @@ const brl = new Intl.NumberFormat("pt-BR", { currency: "BRL", style: "currency" 
 const sacks = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 3 });
 const money = (cents: number) => brl.format(cents / 100).replace(/\s/g, " ");
 const weight = (milliSacks: number) => sacks.format(milliSacks / 1000);
-function formatCnpj(value: string) {
-  const digits = value.replace(/D/g, "");
-  return digits.length === 14 ? `${digits.slice(0, 2)}.${digits.slice(2, 5)}.${digits.slice(5, 8)}/${digits.slice(8, 12)}-${digits.slice(12)}` : value;
+// CNPJ ou CPF (carta manual com produtor pessoa fisica), ja com o rotulo.
+function formatTaxId(value: string) {
+  const digits = value.replace(/\D/g, "");
+  if (digits.length === 14) return `CNPJ ${digits.slice(0, 2)}.${digits.slice(2, 5)}.${digits.slice(5, 8)}/${digits.slice(8, 12)}-${digits.slice(12)}`;
+  if (digits.length === 11) return `CPF ${digits.slice(0, 3)}.${digits.slice(3, 6)}.${digits.slice(6, 9)}-${digits.slice(9)}`;
+  return `CNPJ ${value}`;
 }
 
 export async function buildDiscountLetterPdf(input: DiscountLetterPdfInput) {
@@ -106,7 +109,7 @@ export async function buildDiscountLetterPdf(input: DiscountLetterPdfInput) {
 
   function party(role: string, company: Party) {
     section(`${role} — ${company.legalName}`);
-    text([`CNPJ ${formatCnpj(company.cnpj)}`, company.stateRegistration && `IE ${company.stateRegistration}`, company.address].filter(Boolean).join("  |  "));
+    text([formatTaxId(company.cnpj), company.stateRegistration && `IE ${company.stateRegistration}`, company.address].filter(Boolean).join("  |  "));
   }
 
   if (input.logo) {
@@ -173,7 +176,7 @@ export async function buildDiscountLetterPdf(input: DiscountLetterPdfInput) {
     page.drawLine({ start: { x: margin, y }, end: { x: margin + signatureWidth, y }, thickness: 0.8, color });
     y -= 3;
     text(signer.legalName, true, 9);
-    text(`CNPJ ${formatCnpj(signer.cnpj)}`, false, 8.5);
+    text(formatTaxId(signer.cnpj), false, 8.5);
     y -= 8;
   }
   await addGraonexPdfFooter(document, font, { text: GRAONEX_GENERATED_BY, textSize: 7.2, iconSize: 15, opacity: 0.78 });

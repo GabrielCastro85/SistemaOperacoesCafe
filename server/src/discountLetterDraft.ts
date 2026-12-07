@@ -28,6 +28,30 @@ const applications = {
 const positiveInteger = z.number().int().positive().max(Number.MAX_SAFE_INTEGER);
 const reason = z.enum(["WEIGHT", "QUALITY", "CLASSIFICATION", "SCREEN", "TYPE", "HUMIDITY", "IMPURITIES", "DAMAGE", "RENEGOTIATION", "FINANCIAL", "OTHER"]);
 const application = z.enum(["BALANCE", "INSTALLMENT", "FUTURE_OPERATION", "REFUND", "TO_BE_AGREED", "OTHER"]);
+const taxId = z.string().regex(/^(\d{11}|\d{14})$/, "Informe um CPF (11 dígitos) ou CNPJ (14 dígitos).");
+
+// Carta preenchida a mao: as notas e a outra parte sao digitadas (nao vem do
+// cadastro de notas). A empresa ativa continua sendo uma das partes.
+export const manualDiscountSchema = z.object({
+  counterparty: z.object({
+    legalName: z.string().trim().min(1, "Informe o nome da outra parte.").max(200),
+    taxId,
+    stateRegistration: z.string().trim().max(40).optional(),
+    address: z.string().trim().max(300).default(""),
+    city: z.string().trim().max(100).default(""),
+    state: z.string().trim().max(2).default("")
+  }),
+  notes: z.array(z.object({
+    id: z.string().uuid(),
+    number: z.string().trim().min(1, "Informe o número de cada nota.").max(20),
+    series: z.string().trim().max(5).default(""),
+    accessKey: z.string().regex(/^\d{44}$/, "A chave de acesso tem 44 dígitos.").optional(),
+    issueDate: z.string().date().optional(),
+    milliSacks: positiveInteger,
+    originalCents: positiveInteger
+  })).min(1).max(100)
+});
+export type ManualDiscount = z.infer<typeof manualDiscountSchema>;
 
 export const discountLetterDraftSchema = z.object({
   notes: z.array(z.object({
@@ -35,7 +59,8 @@ export const discountLetterDraftSchema = z.object({
     coveredMilliSacks: positiveInteger.optional(),
     allocatedCents: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER).optional()
   })).min(1).max(500),
-  grantorCnpj: z.string().regex(/^\d{14}$/),
+  grantorCnpj: taxId,
+  manual: manualDiscountSchema.optional(),
   issuePlace: z.string().trim().min(1).max(150).optional(),
   externalReferences: z.array(z.string().trim().min(1).max(120)).max(60).default([]),
   confirmationIds: z.array(z.string().uuid()).max(60).default([]),
@@ -50,6 +75,12 @@ export const discountLetterDraftSchema = z.object({
   bilateral: z.boolean(),
   showAmounts: z.boolean().default(true)
 }).superRefine((draft, context) => {
+  if (draft.manual) {
+    const manualIds = new Set(draft.manual.notes.map(({ id }) => id));
+    if (manualIds.size !== draft.manual.notes.length || draft.notes.length !== manualIds.size || draft.notes.some(({ id }) => !manualIds.has(id))) {
+      context.addIssue({ code: "custom", path: ["notes"], message: "As notas da carta não conferem com as notas digitadas." });
+    }
+  }
   if (draft.reasons.includes("OTHER") && !draft.explanation) {
     context.addIssue({ code: "custom", path: ["explanation"], message: "Descreva o motivo do deságio." });
   }
@@ -112,7 +143,7 @@ export function prepareDiscountLetter(
   const { issuer, recipient } = notes[0].note;
   const cnpjs = [digits(issuer.cnpj), digits(recipient.cnpj)];
   const fiscalPair = pair(cnpjs);
-  if (cnpjs.some((cnpj) => !/^\d{14}$/.test(cnpj)) || cnpjs[0] === cnpjs[1]
+  if (cnpjs.some((cnpj) => !/^(\d{11}|\d{14})$/.test(cnpj)) || cnpjs[0] === cnpjs[1]
     || !cnpjs.includes(digits(scope.issuerCnpj)) || !cnpjs.includes(draft.grantorCnpj)
     || notes.some(({ note }) => pair([note.issuer.cnpj, note.recipient.cnpj]) !== fiscalPair)) {
     throw new Error("Vincule somente notas da mesma relação comercial e confirme o CNPJ concedente.");

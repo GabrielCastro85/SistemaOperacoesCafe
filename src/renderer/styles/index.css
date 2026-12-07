@@ -7796,6 +7796,17 @@ html.site .discount-row[aria-current="true"], .discount-row[aria-current="true"]
   padding: 0 14px 14px 44px;
 }
 
+/* Carta preenchida a mao: escolha da origem e notas digitadas */
+.discount-source { max-width: 420px; }
+.discount-manual-notes { display: grid; gap: 10px; }
+.discount-manual-note {
+  display: grid; gap: 10px; padding: 12px 14px 14px;
+  border: 1px solid var(--dl-line); border-radius: var(--dl-radius-sm); background: var(--dl-surface);
+}
+.discount-manual-note__head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 32px; }
+.discount-grid--manual { grid-template-columns: repeat(auto-fill, minmax(min(100%, 170px), 1fr)); }
+.discount-grid__wide { grid-column: 1 / -1; }
+
 /* Beneficiaria */
 .discount-party {
   display: grid; gap: 3px; grid-column: 1 / -1; padding: 12px 14px;

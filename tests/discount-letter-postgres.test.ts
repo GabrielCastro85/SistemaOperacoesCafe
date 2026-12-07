@@ -222,6 +222,33 @@ integration("Cartas de Deságio no PostgreSQL", () => {
     await expect(service(grantor, { action: "save", draft: draft([{ id: primeNote }], { mode: "TOTAL", totalCents: 10_000 }) })).rejects.toThrow();
   }, 60_000);
 
+  it("emite carta preenchida à mão, sem nota do sistema, com produtor pessoa física", async () => {
+    const manualNote = "30000000-0000-4000-8000-000000000001";
+    const manual = {
+      counterparty: { legalName: "José Produtor", taxId: "12345678909", address: "Sítio Boa Vista", city: "Iúna", state: "es" },
+      notes: [{ id: manualNote, number: "4521", series: "1", issueDate: "2026-11-20", milliSacks: 120_000, originalCents: 180_000_00 }]
+    };
+    const data = { ...draft([{ id: manualNote }], { mode: "PER_SACK", centsPerSack: 500 }), grantorCnpj: "12345678909", manual };
+    const preview = await service(grantor, { action: "preview", draft: data }) as Uint8Array;
+    expect(Buffer.from(preview).subarray(0, 5).toString()).toBe("%PDF-");
+    const id = await save(data);
+    await service(grantor, { action: "issue", id });
+    const detail = await service(grantor, { action: "detail", id }) as { status: string; total_cents: string; document_snapshot: { prepared: { grantor: { legalName: string; cnpj: string; address: string }; beneficiary: { cnpj: string }; notes: { number: string }[] } } };
+    expect(detail.status).toBe("AWAITING_SIGNATURE");
+    expect(Number(detail.total_cents)).toBe(60_000);
+    expect(detail.document_snapshot.prepared.grantor).toMatchObject({ legalName: "José Produtor", cnpj: "12345678909", address: "Sítio Boa Vista, Iúna / ES" });
+    expect(detail.document_snapshot.prepared.beneficiary.cnpj).toBe("44963370000523");
+    expect(detail.document_snapshot.prepared.notes.map(({ number }) => number)).toEqual(["4521"]);
+    // Nao reserva valor em nenhuma nota do sistema: o selo da lista de notas nao muda.
+    const marks = await service(grantor, { action: "noteMarks" }) as { note_id: string; letter_id: string }[];
+    expect(marks.filter(({ letter_id }) => letter_id === id).map(({ note_id }) => note_id)).toEqual([manualNote]);
+    expect(await service(grantor, { action: "issuer" })).toMatchObject({ cnpj: "44963370000523" });
+    // Concedente precisa ser uma das duas partes; notas digitadas precisam bater com as linhas da carta.
+    await expect(save({ ...data, grantorCnpj: "11222333000144" })).rejects.toThrow(/concedente/i);
+    await expect(save({ ...data, notes: [{ id: firstNote }] })).rejects.toThrow();
+    await expect(save({ ...data, manual: { ...manual, counterparty: { ...manual.counterparty, taxId: "123" } } })).rejects.toThrow();
+  }, 60_000);
+
   it("revalida o valor reservado antes de emitir dois rascunhos sobre a mesma nota", async () => {
     const data = draft([{ id: purchaseNote }], { mode: "TOTAL", totalCents: 75_000 });
     const first = await save(data);
