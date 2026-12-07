@@ -6,71 +6,75 @@ export interface NavigationItem {
   legacyMenu: string;
   path: string;
   icon: string;
+  /** Explicacao curta mostrada ao passar o mouse. */
+  hint: string;
 }
 
 export interface NavigationGroup {
   title: string;
+  /** Cor do grupo no menu lateral (icones e marcador do titulo). */
+  tone: "sage" | "sky" | "amber" | "mint" | "coral" | "teal" | "stone";
   items: NavigationItem[];
 }
 
 export const navigationGroups: NavigationGroup[] = [
-  { title: "Visão geral", items: [
-    { id: "dashboard", label: "Resumo", legacyMenu: "Dashboard", path: "/dashboard", icon: "⌂" },
-    { id: "periodComparison", label: "Comparativo", legacyMenu: "Comparativo", path: "/comparison", icon: "⇄" },
-    { id: "assistant", label: "Assistente", legacyMenu: "Assistente", path: "/assistant", icon: "✦" }
+  { title: "Visão geral", tone: "sage", items: [
+    { id: "dashboard", label: "Resumo", legacyMenu: "Dashboard", path: "/dashboard", hint: "Números do período: sacas, cobranças e recebimentos", icon: "⌂" },
+    { id: "periodComparison", label: "Comparativo", legacyMenu: "Comparativo", path: "/comparison", hint: "Compara sacas e valores entre dois períodos", icon: "⇄" },
+    { id: "assistant", label: "Assistente", legacyMenu: "Assistente", path: "/assistant", hint: "Respostas rápidas sobre fechamento e sacas", icon: "✦" }
   ] },
   {
-    title: "Operações",
+    title: "Operações", tone: "sky",
     items: [
-      { id: "invoices", label: "Notas e operações", legacyMenu: "Notas e operacoes", path: "/operations", icon: "▦" },
-      { id: "companyNotes", label: "Notas por fornecedor", legacyMenu: "Notas por fornecedor", path: "/company-notes", icon: "▤" },
-      { id: "warehouseStock", label: "Cafés armazenados", legacyMenu: "Cafes armazenados", path: "/warehouse-stock", icon: "▣" },
-      { id: "productAliases", label: "Reconhecimento de produtos", legacyMenu: "Aliases de produto", path: "/imports/xml/product-aliases", icon: "≈" }
+      { id: "invoices", label: "Notas e operações", legacyMenu: "Notas e operacoes", path: "/operations", hint: "Lançar, importar XML e conferir as notas", icon: "▦" },
+      { id: "companyNotes", label: "Notas por fornecedor", legacyMenu: "Notas por fornecedor", path: "/company-notes", hint: "Notas de um fornecedor ou empresa no período", icon: "▤" },
+      { id: "warehouseStock", label: "Cafés armazenados", legacyMenu: "Cafes armazenados", path: "/warehouse-stock", hint: "Saldo de café guardado nos armazéns", icon: "▣" },
+      { id: "productAliases", label: "Reconhecimento de produtos", legacyMenu: "Aliases de produto", path: "/imports/xml/product-aliases", hint: "Ensina o sistema a reconhecer os produtos do XML", icon: "≈" }
     ]
   },
   {
-    title: "Comercial",
+    title: "Comercial", tone: "amber",
     items: [
-      { id: "partners", label: "Clientes e empresas", legacyMenu: "Clientes", path: "/partners", icon: "◉" },
-      { id: "products", label: "Produtos", legacyMenu: "Produtos", path: "/products", icon: "□" },
-      { id: "rates", label: "Regras por saca", legacyMenu: "Regras por saca", path: "/billing/rates", icon: "◇" },
-      { id: "confirmations", label: "Fechamentos", legacyMenu: "Confirmacoes", path: "/confirmations", icon: "✓" },
-      { id: "discountLetters", label: "Cartas de Deságio", legacyMenu: "Cartas de Deságio", path: "/discount-letters", icon: "▤" }
+      { id: "partners", label: "Clientes e empresas", legacyMenu: "Clientes", path: "/partners", hint: "Cadastro de clientes, fornecedores e CNPJs", icon: "◉" },
+      { id: "products", label: "Produtos", legacyMenu: "Produtos", path: "/products", hint: "Tipos de café e produtos", icon: "□" },
+      { id: "rates", label: "Regras por saca", legacyMenu: "Regras por saca", path: "/billing/rates", hint: "Preço por saca cobrado de cada cliente", icon: "◇" },
+      { id: "confirmations", label: "Fechamentos", legacyMenu: "Confirmacoes", path: "/confirmations", hint: "Confirmações de negócio e assinatura", icon: "✓" },
+      { id: "discountLetters", label: "Cartas de Deságio", legacyMenu: "Cartas de Deságio", path: "/discount-letters", hint: "Cartas de deságio das notas", icon: "▤" }
     ]
   },
   {
-    title: "Recebimentos",
+    title: "Recebimentos", tone: "mint",
     items: [
-      { id: "charges", label: "Cobranças", legacyMenu: "Cobrancas", path: "/charges", icon: "$" },
-      { id: "transferReconciliations", label: "Conferência de repasses", legacyMenu: "Conferencia de repasses", path: "/transfer-reconciliations", icon: "≋" },
-      { id: "invoiceReceipts", label: "Recibos de pagamento", legacyMenu: "Recibos de pagamento", path: "/invoice-receipts", icon: "✎" },
-      { id: "ledger", label: "Conta-corrente", legacyMenu: "Conta-corrente", path: "/client-ledger", icon: "↔" }
+      { id: "charges", label: "Cobranças", legacyMenu: "Cobrancas", path: "/charges", hint: "Gerar a cobrança do período e dar baixa", icon: "$" },
+      { id: "transferReconciliations", label: "Conferência de repasses", legacyMenu: "Conferencia de repasses", path: "/transfer-reconciliations", hint: "Conferir os repasses recebidos", icon: "≋" },
+      { id: "invoiceReceipts", label: "Recibos de pagamento", legacyMenu: "Recibos de pagamento", path: "/invoice-receipts", hint: "Recibos de pagamento das notas", icon: "✎" },
+      { id: "ledger", label: "Conta-corrente", legacyMenu: "Conta-corrente", path: "/client-ledger", hint: "Adiantamentos, créditos, empréstimos e acréscimos do cliente", icon: "↔" }
     ]
   },
   {
-    title: "Pagamentos",
+    title: "Pagamentos", tone: "coral",
     items: [
-      { id: "purchaseSettlements", label: "Acertos de entrada", legacyMenu: "Acertos de entrada", path: "/finance/purchase-settlements", icon: "$" },
-      { id: "purchaseRates", label: "Regras de entrada", legacyMenu: "Regras de entrada", path: "/finance/purchase-rates", icon: "%" }
+      { id: "purchaseSettlements", label: "Acertos de entrada", legacyMenu: "Acertos de entrada", path: "/finance/purchase-settlements", hint: "Acerto com fornecedores pelas notas de entrada", icon: "$" },
+      { id: "purchaseRates", label: "Regras de entrada", legacyMenu: "Regras de entrada", path: "/finance/purchase-rates", hint: "Preço por saca das compras", icon: "%" }
     ]
   },
   {
-    title: "Financeiro",
+    title: "Financeiro", tone: "teal",
     items: [
-      { id: "payables", label: "Contas a pagar", legacyMenu: "Contas a pagar", path: "/finance/payables", icon: "$" },
-      { id: "finance", label: "Visão financeira", legacyMenu: "Financeiro", path: "/finance", icon: "▣" },
-      { id: "reports", label: "Relatórios", legacyMenu: "Relatorios", path: "/finance/reports", icon: "▤" }
+      { id: "payables", label: "Contas a pagar", legacyMenu: "Contas a pagar", path: "/finance/payables", hint: "Contas a pagar da empresa", icon: "$" },
+      { id: "finance", label: "Visão financeira", legacyMenu: "Financeiro", path: "/finance", hint: "Entradas e saídas do período", icon: "▣" },
+      { id: "reports", label: "Relatórios", legacyMenu: "Relatorios", path: "/finance/reports", hint: "Relatórios para exportar", icon: "▤" }
     ]
   },
   {
-    title: "Administração",
+    title: "Administração", tone: "stone",
     items: [
-      { id: "users", label: "Usuários", legacyMenu: "Usuarios", path: "/settings/users", icon: "◐" },
-      { id: "roles", label: "Perfis de acesso", legacyMenu: "Roles", path: "/settings/roles", icon: "◎" },
-      { id: "audit", label: "Auditoria", legacyMenu: "Auditoria", path: "/audit", icon: "▧" },
-      { id: "backups", label: "Backups", legacyMenu: "Backups", path: "/settings/backups", icon: "▣" },
-      { id: "integrity", label: "Integridade", legacyMenu: "Integridade", path: "/settings/integrity", icon: "◈" },
-      { id: "settings", label: "Configurações", legacyMenu: "Configuracoes", path: "/settings", icon: "⚙" }
+      { id: "users", label: "Usuários", legacyMenu: "Usuarios", path: "/settings/users", hint: "Quem acessa o sistema", icon: "◐" },
+      { id: "roles", label: "Perfis de acesso", legacyMenu: "Roles", path: "/settings/roles", hint: "O que cada perfil pode fazer", icon: "◎" },
+      { id: "audit", label: "Auditoria", legacyMenu: "Auditoria", path: "/audit", hint: "Histórico de quem alterou o quê", icon: "▧" },
+      { id: "backups", label: "Backups", legacyMenu: "Backups", path: "/settings/backups", hint: "Cópias de segurança", icon: "▣" },
+      { id: "integrity", label: "Integridade", legacyMenu: "Integridade", path: "/settings/integrity", hint: "Verificação do banco de dados", icon: "◈" },
+      { id: "settings", label: "Configurações", legacyMenu: "Configuracoes", path: "/settings", hint: "Empresas, contas e preferências", icon: "⚙" }
     ]
   }
 ];

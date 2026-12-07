@@ -2245,3 +2245,114 @@ html.site .table > .table-row.confirmation-grid .ui-badge {
 .received-contracts__stamp-resize { position: absolute; right: 0; bottom: 0; width: 14px; height: 14px; background: #1f6b43; cursor: nwse-resize; }
 .received-contracts__note-results { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .received-contracts__note-results li { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 6px 10px; border: 1px solid #e3d8c6; border-radius: 8px; }
+
+/* ---------- Menu lateral: mais facil de achar a tela ----------
+   Cada grupo tem uma cor (icones e marcador do titulo), cada tela tem um
+   icone proprio, os titulos dos grupos ficam legiveis e a tela aberta fica
+   bem marcada. "Mais usados" aparece no topo. */
+html.site .app-sidebar__nav section {
+  --nav-tone: #c9c2b4;
+  margin: 6px 0 2px;
+}
+html.site .app-sidebar__nav [data-tone="sage"] { --nav-tone: #b5d99c; }
+html.site .app-sidebar__nav [data-tone="sky"] { --nav-tone: #9cc9f2; }
+html.site .app-sidebar__nav [data-tone="amber"] { --nav-tone: #f2c879; }
+html.site .app-sidebar__nav [data-tone="mint"] { --nav-tone: #86e0b8; }
+html.site .app-sidebar__nav [data-tone="coral"] { --nav-tone: #f4a98c; }
+html.site .app-sidebar__nav [data-tone="teal"] { --nav-tone: #85d3dc; }
+html.site .app-sidebar__nav [data-tone="stone"] { --nav-tone: #cfc6b6; }
+html.site .app-sidebar__nav [data-tone="gold"] { --nav-tone: #e2b45c; }
+
+html.site .app-sidebar__nav .nav-group-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 8px 14px 6px 16px;
+  color: rgb(255 250 240 / 78%) !important;
+  font-size: 0.74rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+}
+html.site .app-sidebar__nav .nav-group-title::before {
+  content: "";
+  flex: 0 0 auto;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--nav-tone);
+}
+html.site .app-sidebar__nav .nav-group-title[data-site-group]::after {
+  margin-left: auto;
+}
+html.site .app-sidebar__nav section + section .nav-group-title {
+  border-top: 1px solid rgb(255 255 255 / 8%);
+  padding-top: 12px;
+}
+
+html.site .app-sidebar__nav section > button {
+  display: flex !important;
+  align-items: center;
+  gap: 11px;
+  min-height: 38px !important;
+  padding: 5px 10px !important;
+  color: rgb(255 250 240 / 88%) !important;
+  font-size: 0.95rem;
+  text-align: left;
+}
+html.site .app-sidebar__nav section > button .nav-icon {
+  flex: 0 0 auto;
+  width: 28px;
+  height: 28px;
+  border: 0 !important;
+  border-radius: 8px;
+  color: var(--nav-tone) !important;
+  background: color-mix(in srgb, var(--nav-tone) 16%, transparent) !important;
+  transition: background 120ms ease, color 120ms ease;
+}
+html.site .app-sidebar__nav section > button .nav-icon svg {
+  width: 17px;
+  height: 17px;
+}
+html.site .app-sidebar__nav section > button:hover {
+  background: rgb(255 255 255 / 9%) !important;
+  color: #fffaf0 !important;
+}
+html.site .app-sidebar__nav section > button:hover .nav-icon {
+  background: color-mix(in srgb, var(--nav-tone) 30%, transparent) !important;
+}
+html.site .app-sidebar__nav section > button:focus-visible {
+  outline: 2px solid var(--nav-tone);
+  outline-offset: 1px;
+}
+html.site .app-sidebar__nav section > button.active {
+  background: rgb(255 255 255 / 14%) !important;
+  color: #fffaf0 !important;
+  font-weight: 700;
+  box-shadow: inset 3px 0 0 var(--nav-tone) !important;
+}
+html.site .app-sidebar__nav section > button.active .nav-icon {
+  color: #1d2a22 !important;
+  background: var(--nav-tone) !important;
+}
+
+/* Mais usados: bloco destacado no topo do menu. */
+html.site .app-sidebar__nav .nav-quick {
+  margin: 4px 8px 6px;
+  padding-bottom: 4px;
+  border-radius: 10px;
+  background: rgb(255 255 255 / 5%);
+}
+html.site .app-sidebar__nav .nav-quick .nav-group-title {
+  margin-top: 0;
+  padding-left: 10px;
+}
+html.site .app-sidebar__nav .nav-quick > button {
+  margin: 1px 4px !important;
+  width: calc(100% - 8px) !important;
+}
+
+/* Menu recolhido (so icones): sem titulos e sem divisorias. */
+html.site .is-collapsed .app-sidebar__nav section + section .nav-group-title {
+  border-top: 0;
+}

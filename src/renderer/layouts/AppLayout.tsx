@@ -2,24 +2,8 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { AppVariant, AuthSession, Diagnostics, LegalEntity, Organization } from "../../shared/types/domain";
 import { isDesktopOnlyPath, navigationGroups, routeIdFromLegacyMenu } from "../app/navigation";
 import { buildUiTheme, themeToCssVariables } from "../design-system";
-import {
-  AuditIcon,
-  BackupIcon,
-  CheckCircleIcon,
-  CoinsIcon,
-  DashboardIcon,
-  HandshakeIcon,
-  IntegrityIcon,
-  InvoiceIcon,
-  LedgerIcon,
-  PackageIcon,
-  RateIcon,
-  ReportIcon,
-  RolesIcon,
-  SettingsIcon,
-  UserAdminIcon,
-  WalletIcon
-} from "../design-system/components/Icons";
+import { UserAdminIcon } from "../design-system/components/Icons";
+import { NavIcon } from "./navIcons";
 import { formatCnpj } from "../../shared/utils/format";
 import { resolveOrganizationLogoSrc } from "../../shared/branding/branding";
 import type { NavigationItem } from "../app/navigation";
@@ -47,52 +31,16 @@ export interface AppLayoutProps {
   children: ReactNode;
 }
 
-function renderNavigationIcon(item: NavigationItem): JSX.Element {
-  switch (item.id) {
-    case "dashboard":
-      return <DashboardIcon />;
-    case "assistant":
-      return <ReportIcon />;
-    case "invoices":
-      return <InvoiceIcon />;
-    case "warehouseStock":
-      return <PackageIcon />;
-    case "partners":
-      return <HandshakeIcon />;
-    case "products":
-      return <PackageIcon />;
-    case "rates":
-      return <RateIcon />;
-    case "purchaseRates":
-      return <RateIcon />;
-    case "purchaseSettlements":
-      return <WalletIcon />;
-    case "confirmations":
-      return <CheckCircleIcon />;
-    case "charges":
-      return <CoinsIcon />;
-    case "ledger":
-      return <LedgerIcon />;
-    case "finance":
-      return <WalletIcon />;
-    case "reports":
-    case "periodComparison":
-    case "companyNotes":
-      return <ReportIcon />;
-    case "users":
-      return <UserAdminIcon />;
-    case "roles":
-      return <RolesIcon />;
-    case "audit":
-      return <AuditIcon />;
-    case "backups":
-      return <BackupIcon />;
-    case "integrity":
-      return <IntegrityIcon />;
-    case "settings":
-      return <SettingsIcon />;
-    default:
-      return <DashboardIcon />;
+const NAV_USAGE_KEY = "nav-usage-counts";
+const QUICK_MIN_USES = 3;
+const QUICK_MAX_ITEMS = 4;
+
+function readNavUsage(): Record<string, number> {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(NAV_USAGE_KEY) ?? "{}") as unknown;
+    return parsed && typeof parsed === "object" ? parsed as Record<string, number> : {};
+  } catch {
+    return {};
   }
 }
 
@@ -133,6 +81,23 @@ export function AppLayout({
   const legalEntityLabel = legalEntity ? `${legalEntity.tradeName} - ${formatCnpj(legalEntity.cnpj)}` : "Nenhum CNPJ ativo";
   const userLabel = session.permissions.includes("users.manage") ? "Administrador" : "Usuário";
   const activeScreenLabel = navigationGroups.flatMap((group) => group.items).find((item) => item.id === activeRoute)?.label;
+  const isNavItemVisible = (item: NavigationItem): boolean =>
+    !(isWebSite() && isDesktopOnlyPath(item.path))
+    && (item.id !== "discountLetters" || (isWebSite() && session.permissions.includes("confirmations.manage")));
+  // "Mais usados": as telas que esta pessoa mais abre neste navegador ficam no topo do menu.
+  const [navUsage, setNavUsage] = useState<Record<string, number>>(readNavUsage);
+  useEffect(() => {
+    setNavUsage((current) => {
+      const next = { ...current, [activeRoute]: (current[activeRoute] ?? 0) + 1 };
+      try { localStorage.setItem(NAV_USAGE_KEY, JSON.stringify(next)); } catch { /* sem armazenamento */ }
+      return next;
+    });
+  }, [activeRoute]);
+  const quickItems = navigationGroups
+    .flatMap((group) => group.items.filter(isNavItemVisible).map((item) => ({ item, tone: group.tone, uses: navUsage[item.id] ?? 0 })))
+    .filter((entry) => entry.uses >= QUICK_MIN_USES && (entry.item.id !== "users" && entry.item.id !== "roles" && entry.item.id !== "audit" && entry.item.id !== "settings"))
+    .sort((left, right) => right.uses - left.uses)
+    .slice(0, QUICK_MAX_ITEMS);
 
   // No site, a aba do navegador e o histórico mostram o nome da tela aberta (antes todas se chamavam "Grãonex").
   useEffect(() => {
@@ -228,20 +193,39 @@ export function AppLayout({
             <span className="nav-icon" aria-hidden="true"><UserAdminIcon /></span>
             <span className="nav-label">{showAdvanced ? "Ocultar administração" : "Mostrar administração"}</span>
           </button>
+          {quickItems.length && !collapsed ? (
+            <section className="nav-quick" data-tone="gold" aria-label="Mais usados">
+              <span className="nav-group-title">Mais usados</span>
+              {quickItems.map(({ item, tone }) => (
+                <button
+                  key={`quick-${item.id}`}
+                  data-tone={tone}
+                  className={activeRoute === item.id ? "active" : ""}
+                  title={item.hint}
+                  aria-label={item.label}
+                  onClick={() => onNavigate(item.legacyMenu)}
+                >
+                  <span className="nav-icon" aria-hidden="true"><NavIcon id={item.id} /></span>
+                  <span className="nav-label">{item.label}</span>
+                </button>
+              ))}
+            </section>
+          ) : null}
           {navigationGroups.filter((group) => group.title !== "Administração" || showAdvanced || group.items.some((item) => item.id === activeRoute)).map((group) => (
-            <section key={group.title}>
+            <section key={group.title} data-tone={group.tone}>
               <span className="nav-group-title">{group.title}</span>
-              {group.items.filter((item) => !(isWebSite() && isDesktopOnlyPath(item.path)) && (item.id !== "discountLetters" || (isWebSite() && session.permissions.includes("confirmations.manage")))).map((item) => (
+              {group.items.filter(isNavItemVisible).map((item) => (
                 <button
                   key={item.id}
+                  data-tone={group.tone}
                   className={activeRoute === item.id ? "active" : ""}
-                  title={collapsed ? item.label : undefined}
+                  title={collapsed ? `${item.label}: ${item.hint}` : item.hint}
                   aria-label={item.label}
                   aria-current={activeRoute === item.id ? "page" : undefined}
                   onClick={() => onNavigate(item.legacyMenu)}
                 >
                   <span className="nav-icon" aria-hidden="true">
-                    {renderNavigationIcon(item)}
+                    <NavIcon id={item.id} />
                   </span>
                   <span className="nav-label">{item.label}</span>
                 </button>
