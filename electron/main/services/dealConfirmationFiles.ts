@@ -378,12 +378,12 @@ async function buildCompactConfirmationPdf(input: Parameters<typeof generateDeal
 
   currentY = sectionTitle("Dados da negociacao", currentY);
   const metaHeight = 32;
-  const metaCol = contentWidth / 4;
+  const metaCol = contentWidth / (brokerageText(confirmation) ? 4 : 3);
   [
     ["Data negociacao", formatDate(confirmation.negotiationDate ?? confirmation.confirmationDate)],
     ["Data emissao", formatDate(confirmation.confirmationDate)],
     ["Origem", formatFiscalDocumentReferences(detail.fiscalDocuments)],
-    ["Corretagem", confirmation.brokeragePercentageBasisPoints != null ? `${(confirmation.brokeragePercentageBasisPoints / 100).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}%` : "Nao informada"]
+    ...(brokerageText(confirmation) ? [["Corretagem", brokerageText(confirmation) as string]] : [])
   ].forEach(([label, value], index) => {
     const x = margin + index * metaCol;
     page.drawRectangle({ x, y: currentY - metaHeight, width: metaCol - 5, height: metaHeight, color: soft, borderColor: border, borderWidth: 0.45 });
@@ -438,7 +438,7 @@ async function buildCompactConfirmationPdf(input: Parameters<typeof generateDeal
   const commercialLines = [
     ...paymentLinesFor(input.detail, true),
     confirmation.deliveryLocationSnapshot ? `Entrega: ${confirmation.deliveryLocationSnapshot}` : null,
-    `Corretagem: ${confirmation.brokeragePercentageBasisPoints != null ? `${(confirmation.brokeragePercentageBasisPoints / 100).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}%` : "Nao informada"}`
+    brokerageText(confirmation) ? `Corretagem: ${brokerageText(confirmation)}` : null
   ].filter((item): item is string => Boolean(item));
   const purchaseForOwnCompany = buyer?.ownLegalEntityId === confirmation.ownLegalEntityId;
   const bankLines = purchaseForOwnCompany ? [] : [
@@ -468,10 +468,13 @@ async function buildCompactConfirmationPdf(input: Parameters<typeof generateDeal
     confirmation.qualityTermsSnapshot ? `Qualidade: ${confirmation.qualityTermsSnapshot}` : null,
     confirmation.generalTermsSnapshot ? `Condicoes gerais: ${confirmation.generalTermsSnapshot}` : null
   ].filter((item): item is string => Boolean(item));
-  page.drawRectangle({ x: margin, y: currentY - 30, width: contentWidth, height: 30, color: rgb(1, 0.995, 0.98), borderColor: border, borderWidth: 0.45 });
-  page.drawText("Observacoes", { x: margin + 7, y: currentY - 10, size: 6.3, font: bold, color: gold });
-  drawTextBox(page, noteLines.join(" | ") || "Observacoes adicionais", margin + 7, currentY - 17, contentWidth - 14, 13, { font, bold, size: 6.3, minSize: 5.1, lineHeight: 1, maxLines: 2, color: muted });
-  currentY -= 36;
+  // Sem observacao, qualidade ou condicoes gerais, o quadro nao aparece.
+  if (noteLines.length > 0) {
+    page.drawRectangle({ x: margin, y: currentY - 30, width: contentWidth, height: 30, color: rgb(1, 0.995, 0.98), borderColor: border, borderWidth: 0.45 });
+    page.drawText("Observacoes", { x: margin + 7, y: currentY - 10, size: 6.3, font: bold, color: gold });
+    drawTextBox(page, noteLines.join(" | "), margin + 7, currentY - 17, contentWidth - 14, 13, { font, bold, size: 6.3, minSize: 5.1, lineHeight: 1, maxLines: 2, color: muted });
+    currentY -= 36;
+  }
 
   const visibleClauses = detail.clauses.filter((clause) => clause.isVisible);
   if (visibleClauses.length > 0) {
@@ -648,12 +651,12 @@ export async function buildConfirmationPdf(input: Parameters<typeof generateDeal
 
   drawSectionTitle("Dados da negociacao");
   const metaTop = y;
-  const metaCol = contentWidth / 4;
+  const metaCol = contentWidth / (brokerageText(confirmation) ? 4 : 3);
   [
     ["Data da negociacao", formatDate(confirmation.negotiationDate ?? confirmation.confirmationDate)],
     ["Data da emissao", formatDate(confirmation.confirmationDate)],
     ["Origem", formatFiscalDocumentReferences(detail.fiscalDocuments)],
-    ["Corretagem", confirmation.brokeragePercentageBasisPoints != null ? `${(confirmation.brokeragePercentageBasisPoints / 100).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}%` : "Nao informada"]
+    ...(brokerageText(confirmation) ? [["Corretagem", brokerageText(confirmation) as string]] : [])
   ].forEach(([label, value], index) => {
     const x = margin + index * metaCol;
     page.drawRectangle({ x, y: metaTop - 27, width: metaCol - 6, height: 27, color: soft, borderColor: border, borderWidth: 0.5 });
@@ -752,18 +755,21 @@ export async function buildConfirmationPdf(input: Parameters<typeof generateDeal
     confirmation.deliveryLocationSnapshot ? `Entrega: ${confirmation.deliveryLocationSnapshot}` : null,
     confirmation.generalTermsSnapshot ? `Condicoes gerais: ${confirmation.generalTermsSnapshot}` : null
   ].filter((item): item is string => Boolean(item));
-  const notesHeight = Math.max(34, 14 + Math.min(notes.length || 1, 4) * 10);
-  ensureSpace(notesHeight + 8);
-  const notesTop = y;
-  page.drawRectangle({ x: margin, y: notesTop - notesHeight, width: contentWidth, height: notesHeight, color: rgb(1, 0.995, 0.98), borderColor: border, borderWidth: 0.5 });
-  page.drawText("Observacoes", { x: margin + 8, y: notesTop - 10, size: 6.8, font: bold, color: gold });
-  let notesY = notesTop - 20;
-  (notes.length ? notes : ["Observacoes adicionais"]).slice(0, 4).forEach((item) => {
-    notesY = drawWrappedAt(item, margin + 8, notesY, contentWidth - 16, { size: 6.8, color: muted, lineGap: 0.5 });
-  });
-  // Posiciona a próxima seção pela borda real do quadro, não pela quantidade
-  // de linhas desenhadas, mantendo títulos e cards alinhados.
-  y = notesTop - notesHeight - 8;
+  // Sem observacao, qualidade, entrega ou condicoes gerais, o quadro nao aparece.
+  if (notes.length > 0) {
+    const notesHeight = Math.max(34, 14 + Math.min(notes.length, 4) * 10);
+    ensureSpace(notesHeight + 8);
+    const notesTop = y;
+    page.drawRectangle({ x: margin, y: notesTop - notesHeight, width: contentWidth, height: notesHeight, color: rgb(1, 0.995, 0.98), borderColor: border, borderWidth: 0.5 });
+    page.drawText("Observacoes", { x: margin + 8, y: notesTop - 10, size: 6.8, font: bold, color: gold });
+    let notesY = notesTop - 20;
+    notes.slice(0, 4).forEach((item) => {
+      notesY = drawWrappedAt(item, margin + 8, notesY, contentWidth - 16, { size: 6.8, color: muted, lineGap: 0.5 });
+    });
+    // Posiciona a próxima seção pela borda real do quadro, não pela quantidade
+    // de linhas desenhadas, mantendo títulos e cards alinhados.
+    y = notesTop - notesHeight - 8;
+  }
 
   const visibleClauses = detail.clauses.filter((clause) => clause.isVisible);
   if (visibleClauses.length > 0) {
@@ -1147,13 +1153,20 @@ function formatDecimalCurrency(value: string): string {
   return value.replace(".", ",");
 }
 
-// Sem condicao de pagamento preenchida, o PDF mostra o padrao combinado;
-// com ela preenchida, mostra exatamente o que foi negociado.
-function paymentLinesFor(detail: DealConfirmationDetail, withLabel: boolean): string[] {
+// Sem condicao de pagamento preenchida, o PDF mostra so "A definir" (pedido do
+// Gabriel, 07/12/2026: prazo e corretagem em branco nao aparecem); com ela
+// preenchida, mostra exatamente o que foi negociado.
+export function paymentLinesFor(detail: DealConfirmationDetail, withLabel: boolean): string[] {
   const negotiated = detail.confirmation.paymentTermsSnapshot?.trim()
     || detail.paymentTerms.map((term) => term.description?.trim()).filter(Boolean).join("; ");
   if (negotiated) return [withLabel ? `Pagamento: ${negotiated}` : negotiated];
-  return ["Forma de pagamento: A definir", "Prazo de pagamento: Não informado"];
+  return ["Forma de pagamento: A definir"];
+}
+
+// Corretagem so' aparece no PDF quando foi preenchida.
+export function brokerageText(confirmation: DealConfirmationDetail["confirmation"]): string | null {
+  if (confirmation.brokeragePercentageBasisPoints == null) return null;
+  return `${(confirmation.brokeragePercentageBasisPoints / 100).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}%`;
 }
 
 function formatDate(value: string | null | undefined): string {
