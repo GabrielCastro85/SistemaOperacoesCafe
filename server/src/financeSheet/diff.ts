@@ -29,7 +29,7 @@ export interface FinanceEvent {
 const MAX_LCS_CELLS = 6_000_000;
 
 const normalize = (value: unknown): string => String(value ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").trim().toUpperCase();
-const signature = (entry: LedgerEntry): string => `${entry.kind}|${entry.amountCents}|${normalize(entry.description)}`;
+export const signature = (entry: LedgerEntry): string => `${entry.kind}|${entry.amountCents}|${normalize(entry.description)}`;
 
 type Step = { type: "same"; oldIndex: number; newIndex: number } | { type: "hunk"; removed: number[]; added: number[] };
 
@@ -93,7 +93,7 @@ function entryEvent(kind: FinanceEventKind, account: ClientAccount, entry: Ledge
     amountCents: entry.amountCents,
     previousAmountCents: previous?.amountCents ?? null,
     description: entry.description,
-    details: { entryKind: entry.kind, ...(previous && previous.description !== entry.description ? { previousDescription: previous.description } : {}) }
+    details: { entryKind: entry.kind, entryDate: entry.date, ...(previous && previous.description !== entry.description ? { previousDescription: previous.description } : {}) }
   };
 }
 

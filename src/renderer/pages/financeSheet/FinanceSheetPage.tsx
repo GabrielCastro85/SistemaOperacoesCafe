@@ -77,6 +77,11 @@ interface FinanceEvent {
   previousAmountCents: number | null;
   description: string | null;
   details: Record<string, unknown> | null;
+  /** Dia em que o movimento entra no relatorio (data digitada ou, sem ela, o dia em que foi percebido). */
+  day?: string;
+  entryDate?: string | null;
+  usesEntryDate?: boolean;
+  undated?: boolean;
 }
 interface Bucket { count: number; cents: number }
 interface Balances { at: string; bankCents: number; pendingCents: number; daeCents: number; companyCents: number; accounts: Record<string, { name: string; cents: number }> }
@@ -85,7 +90,7 @@ interface Period {
   to: string;
   historyStartsAt: string | null;
   partial: boolean;
-  summary: Record<"payments" | "receipts" | "allocations" | "companyCharges" | "daes" | "daesSettled" | "corrections" | "bankUpdates", Bucket>;
+  summary: Record<"payments" | "receipts" | "allocations" | "companyCharges" | "daes" | "daesSettled" | "corrections" | "bankUpdates", Bucket> & { undated?: Bucket };
   opening: Balances | null;
   closing: Balances | null;
   events: FinanceEvent[];
@@ -406,11 +411,12 @@ function PeriodView({ period, accountKey }: { period: Period; accountKey: string
   const closing = accountKey ? period.closing?.accounts[accountKey]?.cents ?? null : period.closing?.bankCents ?? null;
   const byDay = new Map<string, FinanceEvent[]>();
   for (const event of [...period.events].reverse()) {
-    const day = isoDay(new Date(event.observedAt));
+    const day = event.day ?? isoDay(new Date(event.observedAt));
     byDay.set(day, [...(byDay.get(day) ?? []), event]);
   }
   return <>
     {period.partial && <p className="fs-notice">O GrãoBase acompanha a planilha desde {formatWhen(period.historyStartsAt)}. O que foi lançado antes disso não aparece como movimento.</p>}
+    {summary.undated && summary.undated.count > 0 && <p className="fs-notice fs-notice--warn">{summary.undated.count === 1 ? "1 lançamento novo veio" : `${summary.undated.count} lançamentos novos vieram`} sem data na coluna DATA da planilha. Eles aparecem no dia em que o GrãoBase percebeu, marcados como “sem data”.</p>}
     <div className="fs-period-balance">
       <span>{accountKey ? "Saldo do cliente" : "Saldo nos bancos"} no início: <strong>{opening === null ? "antes do acompanhamento" : formatMoney(opening)}</strong></span>
       <span>no fim: <strong>{formatMoney(closing)}</strong></span>
@@ -428,18 +434,20 @@ function PeriodView({ period, accountKey }: { period: Period; accountKey: string
       <h3>{capitalize(dayLabel.format(new Date(`${day}T12:00:00-03:00`)))}</h3>
       <ul className="fs-events">
         {events.map((event) => <li key={event.id}>
-          <span className="fs-events__time">{timeOnly.format(new Date(event.observedAt))}</span>
+          <span className="fs-events__time" title={`Percebido pelo GrãoBase em ${formatWhen(event.observedAt)}`}>{event.usesEntryDate && event.entryDate ? brDay(event.entryDate).slice(0, 5) : timeOnly.format(new Date(event.observedAt))}</span>
           <span className="fs-events__what">
             <Badge tone={eventTone(event)}>{eventLabel(event)}</Badge>
             <strong>{event.accountName ?? event.description ?? ""}</strong>
             {event.accountName && event.description ? <small>{event.description}</small> : null}
             {event.kind === "ENTRY_CHANGED" || event.kind === "BANK_BALANCE" ? <small>antes: {formatMoney(event.previousAmountCents)}</small> : null}
+            {event.kind === "ENTRY_ADDED" && event.undated ? <Badge tone="warning">sem data</Badge> : null}
+            {event.usesEntryDate && isoDay(new Date(event.observedAt)) !== event.entryDate ? <small>lançado na planilha em {formatWhen(event.observedAt)}</small> : null}
           </span>
           <Amount cents={signedEventCents(event)} signed={event.kind.startsWith("ENTRY")} />
         </li>)}
       </ul>
     </section>)}
-    <p className="fs-muted">O horário é quando o GrãoBase percebeu a mudança na planilha (leitura a cada poucos minutos), não a data digitada no lançamento.</p>
+    <p className="fs-muted">Lançamentos com data na coluna DATA da planilha entram no dia digitado. Os sem data, e as demais mudanças (saldo do banco, DAEs, correções), entram no dia e na hora em que o GrãoBase percebeu a mudança (leitura a cada poucos minutos).</p>
   </>;
 }
 

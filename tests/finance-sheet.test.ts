@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { alignSequences, diffModels } from "../server/src/financeSheet/diff";
 import type { SheetGrid } from "../server/src/financeSheet/googleClient";
-import { parseFinanceSheet, serialToIsoDate, toCents } from "../server/src/financeSheet/parser";
+import { eventDays } from "../server/src/financeSheet/eventDates";
+import { parseFinanceSheet, serialToIsoDate, textToIsoDate, toCents } from "../server/src/financeSheet/parser";
 
 // Dados sinteticos: a mesma estrutura da planilha do financeiro, sem dados reais.
 type Cell = string | number | null;
@@ -148,5 +149,61 @@ describe("planilha financeiro: mudancas entre leituras", () => {
     alfa.formulas[4][6] = 350;
     const events = diffModels(before, parseFinanceSheet(changed), "2026-12-08T13:00:00.000Z");
     expect(events).toEqual([expect.objectContaining({ kind: "ENTRY_CHANGED", amountCents: 35000, previousAmountCents: 30000 })]);
+  });
+});
+
+describe("planilha financeiro: data digitada no lancamento", () => {
+  it("entende data digitada como texto e infere o ano", () => {
+    expect(textToIsoDate("08/12", "2026-12-08")).toBe("2026-12-08");
+    expect(textToIsoDate("8/12/26", "2026-12-08")).toBe("2026-12-08");
+    expect(textToIsoDate("30/12/2025", "2026-12-08")).toBe("2025-12-30");
+    expect(textToIsoDate("20/01", "2026-12-08")).toBe("2026-01-20");
+    expect(textToIsoDate("31/12", "2027-01-05")).toBe("2026-12-31");
+    expect(textToIsoDate("31/02", "2026-12-08")).toBeNull();
+    expect(textToIsoDate("NF 123", "2026-12-08")).toBeNull();
+  });
+
+  function withNewRows(rows: Array<{ A: Cell; G: number; E: string }>): SheetGrid[] {
+    const book = workbook();
+    const alfa = book.find((sheet) => sheet.title === "ALFA")!;
+    for (const row of rows) {
+      const line = [row.A ?? "", "", "", "", row.E, "", row.G, ""];
+      alfa.values.push(line);
+      alfa.formulas.push([...line]);
+    }
+    return book;
+  }
+
+  it("lancamento novo vai para o dia digitado; sem data, para o dia em que foi percebido", () => {
+    const today = "2026-12-08";
+    const before = parseFinanceSheet(workbook(), { today });
+    diffModels(null, before, "2026-12-08T12:00:00.000Z");
+    const observedAt = "2026-12-08T17:10:00.000Z";
+    const after = parseFinanceSheet(withNewRows([
+      { A: "07/12", G: 70, E: "PAGTO ONTEM" },
+      { A: null, G: 80, E: "PAGTO SEM DATA" },
+      { A: "02/03/2019", G: 90, E: "DATA ERRADA" }
+    ]), { today });
+    const events = diffModels(before, after, observedAt);
+    expect(events.map((event) => event.details?.entryDate)).toEqual(["2026-12-07", null, "2019-03-02"]);
+    const rows = events.map((event) => ({ ...event, observedAt, accountKey: event.accountKey ?? null, amountCents: event.amountCents ?? null, description: event.description ?? null, details: event.details ?? null }));
+    expect(eventDays(rows, after).map(({ day, usesEntryDate, undated }) => ({ day, usesEntryDate, undated }))).toEqual([
+      { day: "2026-12-07", usesEntryDate: true, undated: false },
+      { day: "2026-12-08", usesEntryDate: false, undated: true },
+      { day: "2026-12-08", usesEntryDate: false, undated: false }
+    ]);
+  });
+
+  it("data digitada depois do valor passa a valer na leitura seguinte", () => {
+    const today = "2026-12-08";
+    const before = parseFinanceSheet(workbook(), { today });
+    diffModels(null, before, "2026-12-08T12:00:00.000Z");
+    const observedAt = "2026-12-08T17:10:00.000Z";
+    const withoutDate = parseFinanceSheet(withNewRows([{ A: null, G: 80, E: "PAGTO" }]), { today });
+    const [event] = diffModels(before, withoutDate, observedAt);
+    const later = parseFinanceSheet(withNewRows([{ A: "05/12", G: 80, E: "PAGTO" }]), { today });
+    expect(diffModels(withoutDate, later, "2026-12-08T17:15:00.000Z")).toEqual([]);
+    const row = { ...event, observedAt, accountKey: event.accountKey ?? null, amountCents: event.amountCents ?? null, description: event.description ?? null, details: event.details ?? null };
+    expect(eventDays([row], later)[0]).toMatchObject({ day: "2026-12-05", usesEntryDate: true, undated: false });
   });
 });

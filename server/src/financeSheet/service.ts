@@ -3,6 +3,7 @@ import { gzipSync } from "node:zlib";
 import type pg from "pg";
 import { z } from "zod";
 import { diffModels, type FinanceEvent } from "./diff.js";
+import { DATE_LOOKAHEAD_DAYS, DATE_LOOKBACK_DAYS, eventDays } from "./eventDates.js";
 import { GoogleSheetsReader, loadServiceAccountKey, type SheetGrid } from "./googleClient.js";
 import { parseFinanceSheet, type FinanceSheetModel, type SheetIssue } from "./parser.js";
 
@@ -290,16 +291,22 @@ export function createFinanceSheetModule(pool: pg.Pool, settings: FinanceSheetSe
     if (from > to) throw new FinanceSheetAccessError("A data inicial é depois da final.");
     const start = new Date(`${from}T00:00:00${BRT_OFFSET}`).toISOString();
     const endExclusive = new Date(new Date(`${to}T00:00:00${BRT_OFFSET}`).getTime() + 86_400_000).toISOString();
-    const params: unknown[] = [sourceId, start, endExclusive];
-    const accountFilter = accountKey ? (params.push(accountKey), ` AND account_key = $${params.length}`) : "";
-    const [events, opening, closing, baselineRow] = await Promise.all([
+    // Lancamento novo pode ter data digitada de outro dia: busca uma janela maior e filtra pelo dia certo abaixo.
+    const wideStart = new Date(Date.parse(start) - DATE_LOOKAHEAD_DAYS * 86_400_000).toISOString();
+    const wideEnd = new Date(Date.parse(endExclusive) + DATE_LOOKBACK_DAYS * 86_400_000).toISOString();
+    const params: unknown[] = [sourceId, start, endExclusive, wideStart, wideEnd];
+    const accountFilter = accountKey ? (params.push(accountKey), ` AND account_key = ${params.length}`) : "";
+    const [events, opening, closing, baselineRow, published] = await Promise.all([
       pool.query(`SELECT id, observed_at, previous_observed_at, kind, category, sheet_title, row_number, account_key, account_name, amount_cents, previous_amount_cents, description, details
-        FROM finance_sheet_events WHERE source_id = $1 AND observed_at >= $2 AND observed_at < $3${accountFilter} ORDER BY observed_at, id`, params),
+        FROM finance_sheet_events WHERE source_id = $1
+          AND ((observed_at >= $2 AND observed_at < $3) OR (kind = 'ENTRY_ADDED' AND observed_at >= $4 AND observed_at < $5))${accountFilter}
+        ORDER BY observed_at, id`, params),
       balancesAt(start),
       balancesAt(endExclusive),
-      pool.query<{ at: Date | null }>("SELECT min(finished_at) AS at FROM finance_sheet_sync_runs WHERE source_id = $1 AND status = 'PUBLISHED'", [sourceId])
+      pool.query<{ at: Date | null }>("SELECT min(finished_at) AS at FROM finance_sheet_sync_runs WHERE source_id = $1 AND status = 'PUBLISHED'", [sourceId]),
+      publishedModel(pool)
     ]);
-    const rows = events.rows.map((row: Record<string, unknown>) => ({
+    const allRows = events.rows.map((row: Record<string, unknown>) => ({
       id: Number(row.id),
       observedAt: (row.observed_at as Date).toISOString(),
       previousObservedAt: row.previous_observed_at ? (row.previous_observed_at as Date).toISOString() : null,
@@ -314,6 +321,11 @@ export function createFinanceSheetModule(pool: pg.Pool, settings: FinanceSheetSe
       description: row.description as string | null,
       details: row.details as Record<string, unknown> | null
     }));
+    const days = eventDays(allRows, published?.model ?? null);
+    const rows = allRows
+      .map((event, index) => ({ ...event, ...days[index] }))
+      .filter((event) => event.day >= from && event.day <= to)
+      .sort((a, b) => (a.day === b.day ? a.observedAt.localeCompare(b.observedAt) || a.id - b.id : a.day.localeCompare(b.day)));
     const pick = (predicate: (event: typeof rows[number]) => boolean) => {
       const selected = rows.filter(predicate);
       return { count: selected.length, cents: selected.reduce((total, event) => total + (event.amountCents ?? 0), 0) };
@@ -333,7 +345,8 @@ export function createFinanceSheetModule(pool: pg.Pool, settings: FinanceSheetSe
         daes: pick((event) => event.kind === "DAE_ADDED"),
         daesSettled: pick((event) => event.kind === "DAE_REMOVED"),
         corrections: pick((event) => event.kind === "ENTRY_REMOVED" || event.kind === "ENTRY_CHANGED"),
-        bankUpdates: pick((event) => event.kind === "BANK_BALANCE")
+        bankUpdates: pick((event) => event.kind === "BANK_BALANCE"),
+        undated: pick((event) => event.kind === "ENTRY_ADDED" && event.undated)
       },
       opening,
       closing,

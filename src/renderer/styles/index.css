@@ -8032,6 +8032,7 @@ html.site .discount-link, .discount-link {
   margin: 0; padding: 10px 12px; border-radius: var(--fs-radius-sm); font-size: .9rem;
   border: 1px solid color-mix(in srgb, var(--fs-action) 30%, transparent); background: color-mix(in srgb, var(--fs-action) 6%, var(--fs-surface));
 }
+.fs-notice--warn { border-color: color-mix(in srgb, var(--fs-warn) 45%, transparent); background: color-mix(in srgb, var(--fs-warn) 8%, var(--fs-surface)); }
 .fs-error { border-color: color-mix(in srgb, var(--fs-out) 40%, transparent); background: color-mix(in srgb, var(--fs-out) 7%, var(--fs-surface)); color: var(--fs-out); }
 
 .fs-tabs { display: flex; flex-wrap: wrap; gap: 6px; border-bottom: 1px solid var(--fs-line); }
@@ -8075,7 +8076,9 @@ html.site .fs-chip, .fs-chip {
   background: var(--fs-surface) !important; color: var(--fs-ink-2) !important; box-shadow: none !important;
   font-size: .85rem; font-weight: 600 !important; cursor: pointer;
 }
-html.site .fs-chip[aria-pressed="true"], .fs-chip[aria-pressed="true"] { border-color: var(--fs-action) !important; background: var(--fs-action) !important; color: var(--site-on-dark, #fff) !important; }
+html.site .fs-chip:hover, .fs-chip:hover { border-color: var(--fs-action) !important; background: var(--fs-surface) !important; color: var(--fs-action) !important; }
+html.site .fs-chip[aria-pressed="true"], .fs-chip[aria-pressed="true"],
+html.site .fs-chip[aria-pressed="true"]:hover, .fs-chip[aria-pressed="true"]:hover { border-color: var(--fs-action) !important; background: var(--fs-action) !important; color: var(--site-on-dark, #fff) !important; }
 
 .fs-amount { font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
 .fs-amount--in { color: var(--fs-in); }

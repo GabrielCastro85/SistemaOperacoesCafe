@@ -111,6 +111,28 @@ export function serialToIsoDate(value: unknown): string | null {
   return date.toISOString().slice(0, 10);
 }
 
+// Data digitada como texto ("08/12", "08/12/2026", "8/12/26"). Sem ano, vale o
+// ano de hoje, a nao ser que caia mais de um mes no futuro (ai' e' o ano anterior).
+export function textToIsoDate(value: unknown, today: string): string | null {
+  if (typeof value !== "string") return null;
+  const match = /^(\d{1,2})[/.-](\d{1,2})(?:[/.-](\d{2}|\d{4}))?$/.exec(value.trim());
+  if (!match) return null;
+  const day = Number(match[1]);
+  const month = Number(match[2]);
+  if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+  const todayYear = Number(today.slice(0, 4));
+  let year = match[3] ? Number(match[3].length === 2 ? `20${match[3]}` : match[3]) : todayYear;
+  const build = (y: number) => {
+    const date = new Date(Date.UTC(y, month - 1, day));
+    return date.getUTCMonth() === month - 1 ? date.toISOString().slice(0, 10) : null;
+  };
+  let iso = build(year);
+  if (!match[3] && iso && Date.parse(iso) - Date.parse(today) > 31 * 86_400_000) { year -= 1; iso = build(year); }
+  return iso;
+}
+
+const todayInBrazil = (): string => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
+
 function isLedgerLayout(grid: SheetGrid): boolean {
   const header = grid.values[1] ?? [];
   return normalize(header[COLUMN.F]) === "CREDITO" && normalize(header[COLUMN.G]) === "DEBITO" && normalize(header[COLUMN.H]) === "SALDO";
@@ -150,7 +172,7 @@ function categoryOf(kind: EntryKind, description: string | null): EntryCategory 
   return description && /PLANILHA/.test(normalize(description)) ? "COMPANY_CHARGE" : "PAYMENT";
 }
 
-function parseAccount(grid: SheetGrid, issues: SheetIssue[]): ClientAccount {
+function parseAccount(grid: SheetGrid, issues: SheetIssue[], today: string): ClientAccount {
   const entries: LedgerEntry[] = [];
   let balance = 0;
   let lastRowIndex = -1;
@@ -160,7 +182,7 @@ function parseAccount(grid: SheetGrid, issues: SheetIssue[]): ClientAccount {
     const debit = numericCell(grid, index, COLUMN.G, issues);
     const rawDescription = row[COLUMN.E];
     const description = typeof rawDescription === "number" ? (serialToIsoDate(rawDescription) ?? String(rawDescription)) : textOf(rawDescription);
-    const date = serialToIsoDate(row[COLUMN.A]) ?? serialToIsoDate(row[COLUMN.D]) ?? (typeof rawDescription === "number" ? serialToIsoDate(rawDescription) : null);
+    const date = serialToIsoDate(row[COLUMN.A]) ?? textToIsoDate(row[COLUMN.A], today) ?? serialToIsoDate(row[COLUMN.D]) ?? (typeof rawDescription === "number" ? serialToIsoDate(rawDescription) : null);
     const base = { row: index + 1, description, date, sacks: textOf(row[COLUMN.B]), order: textOf(row[COLUMN.C]) };
     for (const [kind, value] of [["CREDIT", credit], ["DEBIT", debit]] as Array<[EntryKind, number | null]>) {
       const cents = value === null ? 0 : toCents(value);
@@ -258,7 +280,8 @@ function parseSummary(
   return reported;
 }
 
-export function parseFinanceSheet(grids: SheetGrid[]): FinanceSheetModel {
+export function parseFinanceSheet(grids: SheetGrid[], options: { today?: string } = {}): FinanceSheetModel {
+  const today = options.today ?? todayInBrazil();
   const issues: SheetIssue[] = [];
   const sheets: SheetInfo[] = [];
   const accounts: ClientAccount[] = [];
@@ -269,7 +292,7 @@ export function parseFinanceSheet(grids: SheetGrid[]): FinanceSheetModel {
       continue;
     }
     if (referencesOtherSheets(grid)) { summaries.push(grid); continue; }
-    accounts.push(parseAccount(grid, issues));
+    accounts.push(parseAccount(grid, issues, today));
     sheets.push({ gid: grid.gid, title: grid.title, hidden: grid.hidden, type: "CLIENT" });
   }
   // O resumo principal e' o que tem lancamentos proprios (saldos bancarios).
