@@ -273,7 +273,9 @@ export function FinanceSheetPage(): JSX.Element {
           <button key={id} type="button" role="tab" aria-selected={tab === id} className="fs-tab" onClick={() => setTab(id)}>{label}</button>)}
       </div>
 
-      {tab === "balances" && <>
+      {tab === "balances" && detail && <AccountStatement detail={detail} onClose={() => setDetail(null)} onPeriod={() => { setPeriodAccount(detail.account.key); setTab("movements"); }} />}
+
+      {tab === "balances" && !detail && <>
         <section className="fs-composition" aria-label="De quem é o dinheiro na conta">
           <div className="fs-kpi fs-kpi--main">
             <span>Saldo nos bancos</span>
@@ -312,7 +314,7 @@ export function FinanceSheetPage(): JSX.Element {
           </ul>
         </section>}
 
-        {detail ? <AccountStatement detail={detail} onClose={() => setDetail(null)} onPeriod={() => { setPeriodAccount(detail.account.key); setTab("movements"); }} /> : <section className="fs-card" aria-label="Saldo por cliente">
+        <section className="fs-card" aria-label="Saldo por cliente">
           <div className="fs-toolbar">
             <h2>Saldo por cliente</h2>
             <label className="fs-search"><span className="fs-visually-hidden">Pesquisar cliente</span>
@@ -333,7 +335,7 @@ export function FinanceSheetPage(): JSX.Element {
               </button>
             </li>)}
           </ul>}
-        </section>}
+        </section>
       </>}
 
       {tab === "movements" && <section className="fs-card" aria-label="Movimentos do período">
@@ -363,7 +365,7 @@ export function FinanceSheetPage(): JSX.Element {
 function AccountStatement({ detail, onClose, onPeriod }: { detail: AccountDetail; onClose: () => void; onPeriod: () => void }) {
   const { account } = detail;
   const ref = useRef<HTMLElement | null>(null);
-  useEffect(() => { ref.current?.scrollIntoView({ block: "start" }); }, [account.key]);
+  useEffect(() => { ref.current?.closest(".finance-sheet")?.scrollIntoView({ block: "start" }); }, [account.key]);
   let running = 0;
   const rows = account.entries.map((entry) => {
     running += entry.kind === "CREDIT" ? entry.amountCents : -entry.amountCents;
@@ -410,7 +412,7 @@ function PeriodView({ period, accountKey }: { period: Period; accountKey: string
   return <>
     {period.partial && <p className="fs-notice">O GrãoBase acompanha a planilha desde {formatWhen(period.historyStartsAt)}. O que foi lançado antes disso não aparece como movimento.</p>}
     <div className="fs-period-balance">
-      <span>{accountKey ? "Saldo do cliente" : "Saldo nos bancos"} no início: <strong>{formatMoney(opening)}</strong></span>
+      <span>{accountKey ? "Saldo do cliente" : "Saldo nos bancos"} no início: <strong>{opening === null ? "antes do acompanhamento" : formatMoney(opening)}</strong></span>
       <span>no fim: <strong>{formatMoney(closing)}</strong></span>
     </div>
     <div className="fs-summary">
@@ -420,7 +422,9 @@ function PeriodView({ period, accountKey }: { period: Period; accountKey: string
         <small>{bucket.count} {bucket.count === 1 ? "lançamento" : "lançamentos"} · {hint}</small>
       </div>)}
     </div>
-    {period.events.length === 0 ? <p className="fs-muted">Nada mudou na planilha neste período.</p> : [...byDay.entries()].map(([day, events]) => <section key={day} className="fs-day">
+    {period.events.length === 0 ? <p className="fs-muted">{period.partial
+      ? `Nada mudou na planilha desde que o acompanhamento começou (${formatWhen(period.historyStartsAt)}). Cada lançamento novo, pagamento, recebimento, DAE ou saldo do banco, passa a aparecer aqui alguns minutos depois de digitado.`
+      : "Nada mudou na planilha neste período."}</p> : [...byDay.entries()].map(([day, events]) => <section key={day} className="fs-day">
       <h3>{capitalize(dayLabel.format(new Date(`${day}T12:00:00-03:00`)))}</h3>
       <ul className="fs-events">
         {events.map((event) => <li key={event.id}>

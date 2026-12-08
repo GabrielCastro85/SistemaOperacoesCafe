@@ -8105,7 +8105,7 @@ html.site .fs-account[aria-current="true"], .fs-account[aria-current="true"] { b
 .fs-table th { position: sticky; top: 0; background: var(--fs-surface-2); color: var(--fs-ink-2); font-weight: 600; }
 .fs-table .fs-num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .fs-row--company { background: color-mix(in srgb, var(--fs-action) 5%, transparent); }
-.fs-statement { max-height: 75vh; overflow: auto; }
+.fs-statement .fs-table th { top: 0; }
 
 .fs-period-balance { display: flex; flex-wrap: wrap; gap: 8px 24px; color: var(--fs-ink-2); }
 .fs-day { display: grid; gap: 6px; }
