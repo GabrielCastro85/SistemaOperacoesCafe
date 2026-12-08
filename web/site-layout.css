@@ -522,9 +522,13 @@ html.site .site-menu-toggle,
     overflow: auto;
   }
 
+  /* min-height: 0 tira o 100vh herdado do app: no celular o 100vh e maior que a
+     parte visivel (barra de endereco), a pagina inteira rolava junto e o topo
+     com o menu ficava cortado ao voltar a rolagem. */
   html.site .app-shell {
     display: block;
     height: 100dvh;
+    min-height: 0;
   }
 
   html.site .app-sidebar {
