@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Badge, Button, EmptyState, PageHeader } from "../../design-system";
 import type { StatusTone } from "../../types/ui";
+import { downloadBlob, renderSummaryImage, summaryImageFileName } from "./summaryImage";
 
 // Planilha Financeiro: consulta da planilha do financeiro (Google Sheets).
 // Somente leitura: nada aqui altera a planilha nem os numeros do resto do site.
@@ -172,6 +173,7 @@ export function FinanceSheetPage(): JSX.Element {
   const [loadingPeriod, setLoadingPeriod] = useState(false);
   const [runs, setRuns] = useState<Run[] | null>(null);
   const [today, setToday] = useState<Period | null>(null);
+  const [generatingImage, setGeneratingImage] = useState(false);
 
   const loadOverview = useCallback(async () => {
     try {
@@ -233,6 +235,30 @@ export function FinanceSheetPage(): JSX.Element {
       setError(cause instanceof Error ? cause.message : String(cause));
     } finally {
       setRefreshing(false);
+    }
+  }
+
+  async function generateImage() {
+    if (!period || generatingImage) return;
+    setGeneratingImage(true);
+    try {
+      const accountName = periodAccount ? overview?.data?.accounts.find((account) => account.key === periodAccount)?.displayName ?? null : null;
+      const blob = await renderSummaryImage({
+        from: period.from,
+        to: period.to,
+        historyStartsAt: period.historyStartsAt,
+        partial: period.partial,
+        summary: period.summary,
+        closing: period.closing,
+        pendingCount: period.to >= presetRange("today").to ? overview?.data?.pendingReceipts.length ?? null : null,
+        accountKey: periodAccount,
+        accountName
+      });
+      downloadBlob(blob, summaryImageFileName(period));
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      setGeneratingImage(false);
     }
   }
 
@@ -382,6 +408,7 @@ export function FinanceSheetPage(): JSX.Element {
             <option value="">Todos</option>
             {[...data.accounts].sort((a, b) => a.displayName.localeCompare(b.displayName, "pt-BR")).map((account) => <option key={account.key} value={account.key}>{account.displayName}</option>)}
           </select></label>
+          <Button variant="secondary" onClick={() => void generateImage()} disabled={!period || loadingPeriod || generatingImage}>{generatingImage ? "Gerando…" : "Gerar imagem"}</Button>
         </div>
         {loadingPeriod && !period && <p className="fs-muted">Carregando…</p>}
         {period && <PeriodView period={period} accountKey={periodAccount} />}
