@@ -99,6 +99,20 @@ describe("deal confirmations", () => {
     } finally { db.close(); }
   });
 
+  it("uses the NF company registered in another organization (note launched there) without linking to it", async () => {
+    const { repo, db } = await setup();
+    try {
+      const base = { businessPartnerId: null, tradeName: "BOM DO GRAOS", stateRegistration: "123", municipalRegistration: null, email: null, phone: null, addressLine: "RUA A", addressNumber: "1", addressComplement: null, district: "CENTRO", city: "VITORIA", state: "ES", postalCode: "29000000", isPrimary: false, isActive: true, isDraft: false };
+      const foreign = await repo.createPartnerLegalEntity({ ...base, organizationId: graoId, legalName: "BOM DO GRAOS EXPORTACAO LTDA", cnpj: "11222333000181" });
+      const draft = repo.createDealConfirmationDraft({ organizationId: villaId, ownLegalEntityId, confirmationDate: "2026-12-08" });
+      const party = { dealConfirmationId: draft.confirmation.id, businessPartnerId: null, ownLegalEntityId: null, manualName: null, representativeName: null };
+      const copied = repo.addDealConfirmationParty({ ...party, partyRole: "BUYER", partnerLegalEntityId: foreign.id, sortOrder: 2 });
+      expect(copied.partnerLegalEntityId).toBeNull();
+      expect(JSON.parse(copied.snapshotJson)).toMatchObject({ legalName: "BOM DO GRAOS EXPORTACAO LTDA", taxId: "11222333000181", city: "VITORIA", role: "BUYER" });
+
+    } finally { db.close(); }
+  });
+
   it("creates a confirmation from a Villa note classified with a Grao product", async () => {
     const { repo, db, buyer, product } = await setup();
     try {

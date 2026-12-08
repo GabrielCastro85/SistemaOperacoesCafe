@@ -255,6 +255,8 @@ const UF_BY_IBGE_CODE: Record<string, string> = {
 };
 type DealItemInput = ReturnType<typeof dealConfirmationItemInputSchema.parse> & { totalAmountCents?: number | null };
 
+type DealPartySnapshotBase = Omit<DealPartySnapshot, "representativeName" | "role">;
+
 export class AppRepository {
   constructor(private readonly db: Database.Database, private readonly directories?: AppDirectories) {
     this.repairLegacyReferencedCoffeeProducts();
@@ -9186,8 +9188,9 @@ export class AppRepository {
     }
   }
 
-  private addDealPartyInternal(data: Partial<DealConfirmationParty> & ReturnType<typeof dealConfirmationPartyInputSchema.parse>): DealConfirmationParty {
-    const detail = this.getDealConfirmation(data.dealConfirmationId);
+  private addDealPartyInternal(input: Partial<DealConfirmationParty> & ReturnType<typeof dealConfirmationPartyInputSchema.parse>): DealConfirmationParty {
+    const detail = this.getDealConfirmation(input.dealConfirmationId);
+    const data = this.resolveForeignDealPartyEntity(input, detail.confirmation.organizationId);
     const snapshot = this.buildDealPartySnapshot(data, detail.confirmation.organizationId, detail.confirmation.ownLegalEntityId);
     if (data.partyRole === "ISSUER" && data.ownLegalEntityId !== detail.confirmation.ownLegalEntityId) throw new Error("Emissora deve ser o CNPJ proprio do fechamento.");
     const id = randomUUID();
@@ -9200,7 +9203,28 @@ export class AppRepository {
     return this.getDealParty(id);
   }
 
+  // Nota emitida por um CNPJ desta organizacao mas lancada em outra (ex.: Grao SP
+  // lancada pela Villa): a empresa da NF esta cadastrada na outra organizacao.
+  // Usa o cadastro do mesmo CNPJ nesta organizacao; sem ele, guarda so' a copia
+  // dos dados (snapshot), sem ligar o fechamento ao cadastro da outra.
+  private resolveForeignDealPartyEntity<T extends { businessPartnerId?: string | null; partnerLegalEntityId?: string | null; manualName?: string | null }>(data: T, organizationId: string): T & { foreignSnapshot?: DealPartySnapshotBase } {
+    if (!data.partnerLegalEntityId || data.businessPartnerId) return data;
+    const entity = this.getPartnerLegalEntity(data.partnerLegalEntityId);
+    if (entity.organizationId === organizationId) return data;
+    const cnpj = (entity.cnpj ?? "").replace(/\D/g, "");
+    const local = cnpj
+      ? this.db.prepare("SELECT id, business_partner_id AS businessPartnerId FROM partner_legal_entities WHERE organization_id = ? AND cnpj = ? ORDER BY is_active DESC, business_partner_id IS NULL LIMIT 1").get(organizationId, cnpj) as { id: string; businessPartnerId: string | null } | undefined
+      : undefined;
+    if (local) return { ...data, partnerLegalEntityId: local.id, businessPartnerId: local.businessPartnerId ?? null };
+    return {
+      ...data, partnerLegalEntityId: null, businessPartnerId: null, manualName: entity.legalName || entity.tradeName,
+      foreignSnapshot: { name: entity.legalName || entity.tradeName, legalName: entity.legalName, taxId: entity.cnpj, stateRegistration: entity.stateRegistration, addressLine: entity.addressLine, addressNumber: entity.addressNumber, addressComplement: entity.addressComplement, district: entity.district, city: entity.city, state: entity.state, postalCode: entity.postalCode, phone: entity.phone, email: entity.email }
+    };
+  }
+
   private buildDealPartySnapshot(data: Partial<DealConfirmationParty> & ReturnType<typeof dealConfirmationPartyInputSchema.parse>, organizationId: string, ownLegalEntityId: string): DealPartySnapshot {
+    const foreign = (data as { foreignSnapshot?: DealPartySnapshotBase }).foreignSnapshot;
+    if (foreign && !data.ownLegalEntityId) return { ...foreign, representativeName: data.representativeName ?? null, role: data.partyRole };
     if (data.ownLegalEntityId) {
       const own = this.getLegalEntity(data.ownLegalEntityId);
       if (own.organizationId !== organizationId || data.ownLegalEntityId !== ownLegalEntityId) throw new Error("CNPJ proprio incompativel com o fechamento.");
