@@ -157,6 +157,8 @@ export function ConfirmationsPage({ data }: { data: BootstrapData }): JSX.Elemen
   const [pixKey, setPixKey] = useState("");
   const [pixKeyType, setPixKeyType] = useState("");
   const [deliveryText, setDeliveryText] = useState("");
+  // Data do fechamento (emissao e negociacao no PDF); aceita data retroativa.
+  const [documentDate, setDocumentDate] = useState("");
   const [paymentTerms, setPaymentTerms] = useState("");
   const [qualityTerms, setQualityTerms] = useState("");
   const [generalTerms, setGeneralTerms] = useState("");
@@ -329,6 +331,7 @@ export function ConfirmationsPage({ data }: { data: BootstrapData }): JSX.Elemen
     setPixKey(current.confirmation.pixKey ?? "");
     setPixKeyType(current.confirmation.pixKeyType ?? "");
     setDeliveryText(current.confirmation.deliveryLocationSnapshot ?? "");
+    setDocumentDate(current.confirmation.confirmationDate ?? "");
     setPaymentTerms(current.confirmation.paymentTermsSnapshot ?? "");
     setQualityTerms(current.confirmation.qualityTermsSnapshot ?? "");
     setGeneralTerms(current.confirmation.generalTermsSnapshot ?? "");
@@ -655,7 +658,9 @@ export function ConfirmationsPage({ data }: { data: BootstrapData }): JSX.Elemen
   function currentDraftFields() {
     const basisPoints = brokerageInput.trim() ? Math.round(Number(brokerageInput.replace(",", ".")) * 100) : null;
     if (basisPoints !== null && !Number.isFinite(basisPoints)) throw new Error("Percentual de corretagem invalido.");
+    if (documentDate && !/^\d{4}-\d{2}-\d{2}$/.test(documentDate)) throw new Error("Data do fechamento invalida.");
     return {
+      ...(documentDate ? { confirmationDate: documentDate, negotiationDate: documentDate } : {}),
       deliveryLocationSnapshot: deliveryText.trim() || null,
       paymentTermsSnapshot: paymentTerms.trim() || null,
       qualityTermsSnapshot: qualityTerms.trim() || null,
@@ -1199,8 +1204,9 @@ export function ConfirmationsPage({ data }: { data: BootstrapData }): JSX.Elemen
                 <p className="muted">No PDF, local de coleta: <strong>{dealLocationLabel("PICKUP_LOCATION")}</strong></p>
 
                 <h3>Dados manuais do documento</h3>
-                <p className="muted">As alterações destes campos são salvas automaticamente ao gerar a prévia ou emitir o fechamento.</p>
+                <p className="muted">As alterações destes campos são salvas automaticamente ao gerar a prévia ou emitir o fechamento. A data do fechamento pode ser retroativa: ela sai no PDF como data de emissão e de negociação.</p>
                 <FormGrid>
+                  <DateInput label="Data do fechamento" value={documentDate} onChange={(event) => setDocumentDate(event.target.value)} />
                   <Textarea label="Local de descarga no PDF" rows={3} value={deliveryText} onChange={(event) => setDeliveryText(event.target.value)} />
                   <Textarea label="Condicao de pagamento" rows={3} value={paymentTerms} onChange={(event) => setPaymentTerms(event.target.value)} />
                   <Textarea label="Qualidade" rows={3} value={qualityTerms} onChange={(event) => setQualityTerms(event.target.value)} />

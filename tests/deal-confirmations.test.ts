@@ -513,8 +513,10 @@ describe("deal confirmations", () => {
     repo.updateDealConfirmationDraft(confirmation.confirmation.id, { deliveryLocationSnapshot: "Armazem", paymentTermsSnapshot: "A vista", generalTermsSnapshot: "Padrao" });
     repo.addDealConfirmationClause({ dealConfirmationId: confirmation.confirmation.id, clauseNumber: "1", title: "Conferencia", clauseText: "Clausula revisada.", sortOrder: 0, isVisible: true });
     const preview = await repo.generateDealConfirmationPreview(confirmation.confirmation.id);
-    const issued = await repo.issueDealConfirmation(confirmation.confirmation.id);
+    // Data retroativa escolhida na tela: vale na emissao (emissao e negociacao).
+    const issued = await repo.issueDealConfirmation(confirmation.confirmation.id, { confirmationDate: "2026-01-08", negotiationDate: "2026-01-08" });
     expect(issued.confirmation.confirmationNumber).toBe(preview.confirmation.confirmationNumber);
+    expect(issued.confirmation).toMatchObject({ confirmationDate: "2026-01-08", negotiationDate: "2026-01-08" });
     db.close();
   });
 
