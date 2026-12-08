@@ -23,6 +23,7 @@ import { registerChargeManagementRoutes } from "./chargeManagement.js";
 import { registerSettlementManagementRoutes } from "./settlementManagement.js";
 import { registerAppEngineRoutes, type Engine } from "./appEngineRoutes.js";
 import { createDiscountLetterService, type DiscountActor } from "./discountLetters.js";
+import { createFinanceSheetModule, type FinanceSheetModule } from "./financeSheet/service.js";
 
 const config = loadConfig();
 const pool = createPool(config);
@@ -71,6 +72,23 @@ registerConfirmationManagementRoutes(app, pool);
 registerChargeManagementRoutes(app, pool);
 registerSettlementManagementRoutes(app, pool);
 
+// Planilha Financeiro (Google Sheets, so leitura). Fica desligada sem as variaveis.
+let financeSheet: FinanceSheetModule | null = null;
+if (config.FINANCE_SHEET_SPREADSHEET_ID && config.FINANCE_SHEET_ORGANIZATION_ID && (config.GOOGLE_SHEETS_CREDENTIALS_B64 || config.GOOGLE_SHEETS_CREDENTIALS_FILE)) {
+  try {
+    financeSheet = createFinanceSheetModule(pool, {
+      spreadsheetId: config.FINANCE_SHEET_SPREADSHEET_ID,
+      organizationId: config.FINANCE_SHEET_ORGANIZATION_ID,
+      credentialsBase64: config.GOOGLE_SHEETS_CREDENTIALS_B64,
+      credentialsFile: config.GOOGLE_SHEETS_CREDENTIALS_FILE,
+      syncMinutes: config.FINANCE_SHEET_SYNC_MINUTES
+    }, app.log);
+    financeSheet.start();
+  } catch (error) {
+    app.log.error({ err: (error as Error).message }, "Planilha Financeiro desligada: configuracao invalida");
+  }
+}
+
 // Site completo (mesmas telas do app): o motor do app (dist-engine/host.mjs,
 // montado por scripts/engine/build-engine.mjs) so e carregado no primeiro uso.
 // Ele sincroniza com este proprio servidor como se fosse mais um computador.
@@ -83,7 +101,7 @@ const loadEngine = (): Promise<Engine> => {
     process.env.ENGINE_DATA_DIR = dataDir;
     const modulePath = new URL("../../../dist-engine/host.mjs", import.meta.url).href;
     type CentralStorage = { bytes: number; largestTables: Array<{ name: string; bytes: number }> };
-    const { createEngine } = await import(modulePath) as { createEngine(options: { dataDir: string; version: string; centralStorage?: () => Promise<CentralStorage>; discountLetters?: (actor: DiscountActor, payload: unknown) => Promise<unknown> }): Engine };
+    const { createEngine } = await import(modulePath) as { createEngine(options: { dataDir: string; version: string; centralStorage?: () => Promise<CentralStorage>; discountLetters?: (actor: DiscountActor, payload: unknown) => Promise<unknown>; financeSheet?: (actor: { username: string }, payload: unknown) => Promise<unknown> }): Engine };
     app.log.info({ dataDir }, "Motor do app carregado para o site");
     // Tamanho do banco central (Neon) para o aviso de armazenamento do dono.
     const centralStorage = async (): Promise<CentralStorage> => {
@@ -93,7 +111,12 @@ const loadEngine = (): Promise<Engine> => {
       );
       return { bytes: Number(size.rows[0]?.bytes ?? 0), largestTables: tables.rows.map((row) => ({ name: row.name, bytes: Number(row.bytes) })) };
     };
-    return createEngine({ dataDir, version: process.env.RAILWAY_GIT_COMMIT_SHA?.slice(0, 7) ?? "web", centralStorage, discountLetters: createDiscountLetterService(pool) });
+    return createEngine({ dataDir, version: process.env.RAILWAY_GIT_COMMIT_SHA?.slice(0, 7) ?? "web", centralStorage, discountLetters: createDiscountLetterService(pool),
+      financeSheet: async (actor, payload) => {
+        if (!financeSheet) return { configured: false };
+        return financeSheet.invoke(actor, payload);
+      }
+    });
   })().catch((error: unknown) => { enginePromise = null; throw error; });
   return enginePromise;
 };
@@ -106,6 +129,7 @@ app.setErrorHandler((error, _request, reply) => {
 });
 
 const shutdown = async () => {
+  financeSheet?.stop();
   await app.close();
   await pool.end();
 };

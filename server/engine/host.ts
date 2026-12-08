@@ -69,7 +69,13 @@ class OutsideQueue {
   constructor(readonly work: () => Promise<unknown>) {}
 }
 
-export function createEngine(options: { dataDir: string; version: string; centralStorage?: () => Promise<DatabaseUsage>; discountLetters?: (actor: DiscountActor, payload: unknown) => Promise<unknown> }) {
+export function createEngine(options: {
+  dataDir: string;
+  version: string;
+  centralStorage?: () => Promise<DatabaseUsage>;
+  discountLetters?: (actor: DiscountActor, payload: unknown) => Promise<unknown>;
+  financeSheet?: (actor: { username: string }, payload: unknown) => Promise<unknown>;
+}) {
   const directories = resolveAppDirectories(options.dataDir);
   ensureAppDirectories(directories);
   const uploadsDir = join(options.dataDir, "web-uploads");
@@ -167,6 +173,18 @@ export function createEngine(options: { dataDir: string; version: string; centra
         settingsDir: directories.settingsDir
       };
       return new OutsideQueue(() => discountLetters(actor, payload));
+    });
+  }
+  // Planilha Financeiro: so consulta, nao depende da empresa selecionada no topo;
+  // vale apenas a permissao do usuario.
+  if (options.financeSheet) {
+    const financeSheet = options.financeSheet;
+    handlers.set("financeSheet:invoke", (_event, payload) => {
+      const session = auth.requireSession();
+      if (!session.permissions.includes("finance_sheet.view")) {
+        throw new AuthError("Seu perfil não permite ver a Planilha Financeiro.", "ACCESS_DENIED");
+      }
+      return new OutsideQueue(() => financeSheet({ username: session.user.normalizedUsername }, payload));
     });
   }
   // O servidor nao e um computador para autorizar: cada usuario entra com a propria senha do central.

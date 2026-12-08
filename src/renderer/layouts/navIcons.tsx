@@ -14,6 +14,7 @@ const PATHS: Partial<Record<AppRouteId, string[]>> = {
   products: ["M12 2C7 5 6 11 8 15c2 4 6 6 8 7", "M12 2c5 3 6 9 4 13", "M10 9c1 2 3 3 5 3"],
   rates: ["M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6z", "M9 15l6-6", "M9.5 9.5h.01", "M14.5 14.5h.01"],
   confirmations: ["M9 3h6l1 3H8z", "M8 4H5v17h14V4h-3", "M9 13l2 2 4-4"],
+  financeSheet: ["M3 4h18v16H3z", "M3 9h18", "M3 14h18", "M9 4v16", "M15 4v16"],
   discountLetters: ["M4 4h16v16H4z", "M4 4l8 7 8-7", "M9 16l6-6", "M9 10h.01", "M15 16h.01"],
   charges: ["M3 6h18v12H3z", "M3 10h18", "M7 15h4", "M16 15h1"],
   transferReconciliations: ["M7 7h13l-3-3", "M17 17H4l3 3", "M9 12l2 2 4-4"],

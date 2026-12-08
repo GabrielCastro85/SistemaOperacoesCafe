@@ -17,6 +17,7 @@ export type AppRouteId =
   | "ledger"
   | "confirmations"
   | "discountLetters"
+  | "financeSheet"
   | "finance"
   | "payables"
   | "reports"
@@ -47,6 +48,7 @@ export const routeTitleById: Record<AppRouteId, string> = {
   ledger: "Conta-corrente",
   confirmations: "Fechamentos",
   discountLetters: "Cartas de Deságio",
+  financeSheet: "Planilha Financeiro",
   finance: "Financeiro",
   payables: "Contas a pagar",
   reports: "Relatórios",

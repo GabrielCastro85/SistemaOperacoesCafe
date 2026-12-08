@@ -1,0 +1,478 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Badge, Button, EmptyState, PageHeader } from "../../design-system";
+import type { StatusTone } from "../../types/ui";
+
+// Planilha Financeiro: consulta da planilha do financeiro (Google Sheets).
+// Somente leitura: nada aqui altera a planilha nem os numeros do resto do site.
+
+type WebWindow = Window & { graobaseFinanceSheet?: (payload: unknown) => Promise<unknown> };
+function queryFinanceSheet<T>(payload: object): Promise<T> {
+  const invoke = (window as WebWindow).graobaseFinanceSheet;
+  return invoke ? invoke(payload) as Promise<T> : Promise.reject(new Error("Disponível no site do GrãoBase."));
+}
+
+interface Issue { severity: "BLOCK" | "WARN" | "INFO"; code: string; message: string; sheet?: string; cell?: string }
+interface SummaryLine { row: number; label: string; amountCents: number; clientHint?: string | null; firstSeenAt?: string | null }
+interface AccountSummary {
+  key: string;
+  title: string;
+  displayName: string;
+  hidden: boolean;
+  balanceCents: number;
+  sheetBalanceCents: number | null;
+  balanceMatchesSheet: boolean;
+  referencedInSummary: boolean;
+  creditCount: number;
+  debitCount: number;
+  lastRow: number;
+  lastActivityAt: string | null;
+}
+interface Totals {
+  bankCents: number;
+  clientsNetCents: number;
+  clientsPositiveCents: number;
+  clientsNegativeCents: number;
+  pendingCents: number;
+  daeCents: number;
+  companyCents: number;
+  reportedResultCents: number | null;
+  computedResultCents: number;
+}
+interface Status {
+  lastCheckedAt: string | null;
+  lastCheckOk: boolean | null;
+  lastError: string | null;
+  lastSuccessAt: string | null;
+  fileModifiedAt: string | null;
+  publishedAt: string | null;
+  historyStartsAt: string | null;
+  stale: boolean;
+  syncMinutes: number;
+}
+interface Overview {
+  configured: boolean;
+  status?: Status;
+  data: null | {
+    totals: Totals;
+    bankLines: SummaryLine[];
+    pendingReceipts: SummaryLine[];
+    daeLines: SummaryLine[];
+    accounts: AccountSummary[];
+    issues: Issue[];
+  };
+}
+interface Entry { row: number; kind: "CREDIT" | "DEBIT"; amountCents: number; category: "RECEIPT" | "PAYMENT" | "COMPANY_CHARGE"; description: string | null; date: string | null; sacks: string | null; order: string | null; firstSeenAt?: string | null }
+interface AccountDetail { account: AccountSummary & { entries: Entry[] }; spreadsheetId: string }
+interface FinanceEvent {
+  id: number;
+  observedAt: string;
+  previousObservedAt: string | null;
+  kind: string;
+  category: string;
+  sheetTitle: string | null;
+  row: number | null;
+  accountKey: string | null;
+  accountName: string | null;
+  amountCents: number | null;
+  previousAmountCents: number | null;
+  description: string | null;
+  details: Record<string, unknown> | null;
+}
+interface Bucket { count: number; cents: number }
+interface Balances { at: string; bankCents: number; pendingCents: number; daeCents: number; companyCents: number; accounts: Record<string, { name: string; cents: number }> }
+interface Period {
+  from: string;
+  to: string;
+  historyStartsAt: string | null;
+  partial: boolean;
+  summary: Record<"payments" | "receipts" | "allocations" | "companyCharges" | "daes" | "daesSettled" | "corrections" | "bankUpdates", Bucket>;
+  opening: Balances | null;
+  closing: Balances | null;
+  events: FinanceEvent[];
+}
+interface Run { id: number; startedAt: string; finishedAt: string | null; trigger: string; status: string; eventCount: number | null; isBaseline: boolean; warnings: number; error: string | null }
+
+const money = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
+const formatMoney = (cents: number | null | undefined) => (cents === null || cents === undefined ? "—" : money.format(cents / 100));
+const TIME_ZONE = "America/Sao_Paulo";
+const dateTime = new Intl.DateTimeFormat("pt-BR", { timeZone: TIME_ZONE, day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+const timeOnly = new Intl.DateTimeFormat("pt-BR", { timeZone: TIME_ZONE, hour: "2-digit", minute: "2-digit" });
+const dayLabel = new Intl.DateTimeFormat("pt-BR", { timeZone: TIME_ZONE, weekday: "long", day: "2-digit", month: "long" });
+const formatWhen = (iso: string | null | undefined) => (iso ? dateTime.format(new Date(iso)) : "—");
+const isoDay = (date: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: TIME_ZONE }).format(date);
+const brDay = (iso: string) => iso.split("-").reverse().join("/");
+const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+const normalize = (text: string) => text.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+
+function presetRange(preset: "today" | "yesterday" | "week" | "month"): { from: string; to: string } {
+  const today = isoDay(new Date());
+  const base = new Date(`${today}T12:00:00-03:00`);
+  const shift = (days: number) => isoDay(new Date(base.getTime() + days * 86_400_000));
+  if (preset === "today") return { from: today, to: today };
+  if (preset === "yesterday") return { from: shift(-1), to: shift(-1) };
+  if (preset === "week") return { from: shift(-((base.getUTCDay() + 6) % 7)), to: today };
+  return { from: `${today.slice(0, 8)}01`, to: today };
+}
+
+const EVENT_LABEL: Record<string, string> = {
+  "ENTRY_ADDED:PAYMENT": "Pagamento",
+  "ENTRY_ADDED:RECEIPT": "Recebimento",
+  "ENTRY_ADDED:RECEIPT_ALLOCATED": "Valor identificado lançado na conta",
+  "ENTRY_ADDED:COMPANY_CHARGE": "Desconto da cobrança (planilha)",
+  "ENTRY_REMOVED": "Lançamento apagado",
+  "ENTRY_CHANGED": "Lançamento alterado",
+  "ACCOUNT_ADDED": "Aba de cliente nova",
+  "ACCOUNT_REMOVED": "Aba de cliente removida",
+  "BANK_BALANCE": "Saldo do banco digitado",
+  "PENDING_ADDED": "Dinheiro caiu sem lista de pagamento",
+  "PENDING_REMOVED:PENDING_ALLOCATED": "Valor identificado (saiu de “a identificar”)",
+  "PENDING_REMOVED": "Saiu de “a identificar”",
+  "DAE_ADDED": "DAE / despesa anotada",
+  "DAE_REMOVED": "DAE / despesa acertada (linha apagada)"
+};
+const eventLabel = (event: FinanceEvent) => EVENT_LABEL[`${event.kind}:${event.category}`] ?? EVENT_LABEL[event.kind] ?? event.kind;
+function eventTone(event: FinanceEvent): StatusTone {
+  if (event.kind === "ENTRY_REMOVED" || event.kind === "ENTRY_CHANGED" || event.kind === "ACCOUNT_REMOVED") return "warning";
+  if (event.category === "PAYMENT") return "info";
+  if (event.kind === "PENDING_ADDED" || event.category === "RECEIPT" || event.category === "RECEIPT_ALLOCATED") return "success";
+  if (event.kind.startsWith("DAE")) return "accent";
+  return "neutral";
+}
+function signedEventCents(event: FinanceEvent): number | null {
+  if (event.amountCents === null) return null;
+  if (event.kind.startsWith("ENTRY") && event.details?.entryKind === "DEBIT") return -event.amountCents;
+  return event.amountCents;
+}
+
+function Amount({ cents, signed = false }: { cents: number | null; signed?: boolean }) {
+  if (cents === null) return <span className="fs-amount">—</span>;
+  const tone = !signed || cents === 0 ? "" : cents > 0 ? " fs-amount--in" : " fs-amount--out";
+  return <span className={`fs-amount${tone}`}>{signed && cents > 0 ? "+" : ""}{formatMoney(cents)}</span>;
+}
+
+type Tab = "balances" | "movements" | "check";
+
+export function FinanceSheetPage(): JSX.Element {
+  const [tab, setTab] = useState<Tab>("balances");
+  const [overview, setOverview] = useState<Overview | null>(null);
+  const [error, setError] = useState("");
+  const [refreshing, setRefreshing] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [search, setSearch] = useState("");
+  const [showZero, setShowZero] = useState(false);
+  const [detail, setDetail] = useState<AccountDetail | null>(null);
+  const [range, setRange] = useState(() => presetRange("today"));
+  const [period, setPeriod] = useState<Period | null>(null);
+  const [periodAccount, setPeriodAccount] = useState("");
+  const [loadingPeriod, setLoadingPeriod] = useState(false);
+  const [runs, setRuns] = useState<Run[] | null>(null);
+
+  const loadOverview = useCallback(async () => {
+    try {
+      setOverview(await queryFinanceSheet<Overview>({ action: "overview" }));
+      setError("");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : String(cause));
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadOverview();
+    const timer = window.setInterval(() => { if (document.visibilityState === "visible") void loadOverview(); }, 60_000);
+    return () => window.clearInterval(timer);
+  }, [loadOverview]);
+
+  useEffect(() => {
+    if (tab !== "movements") return;
+    let active = true;
+    setLoadingPeriod(true);
+    queryFinanceSheet<Period>({ action: "period", from: range.from, to: range.to, ...(periodAccount ? { accountKey: periodAccount } : {}) })
+      .then((result) => { if (active) { setPeriod(result); setError(""); } })
+      .catch((cause: Error) => { if (active) setError(cause.message); })
+      .finally(() => { if (active) setLoadingPeriod(false); });
+    return () => { active = false; };
+  }, [tab, range, periodAccount, overview?.status?.publishedAt]);
+
+  useEffect(() => {
+    if (tab !== "check") return;
+    queryFinanceSheet<Run[]>({ action: "runs" }).then(setRuns).catch((cause: Error) => setError(cause.message));
+  }, [tab, overview?.status?.lastCheckedAt]);
+
+  async function refreshNow() {
+    setRefreshing(true);
+    setNotice("");
+    try {
+      const result = await queryFinanceSheet<{ outcome: { status: string; message?: string }; overview: Overview }>({ action: "refresh" });
+      setOverview(result.overview);
+      const messages: Record<string, string> = {
+        PUBLISHED: "Planilha lida agora.",
+        UNCHANGED: "A planilha não mudou desde a última leitura.",
+        BUSY: result.outcome.message ?? "Já existe uma leitura em andamento.",
+        REJECTED: `Leitura segurada: ${result.outcome.message ?? "a planilha não passou nas conferências"}. Os números abaixo são da última leitura válida.`,
+        FAILED: `Não foi possível ler a planilha agora (${result.outcome.message ?? "erro"}). Os números abaixo são da última leitura válida.`
+      };
+      setNotice(messages[result.outcome.status] ?? result.outcome.status);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      setRefreshing(false);
+    }
+  }
+
+  async function openAccount(key: string) {
+    try {
+      setDetail(await queryFinanceSheet<AccountDetail>({ action: "account", key }));
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : String(cause));
+    }
+  }
+
+  const data = overview?.data ?? null;
+  const status = overview?.status;
+  const accounts = useMemo(() => {
+    const term = normalize(search.trim());
+    return (data?.accounts ?? [])
+      .filter((account) => showZero || account.balanceCents !== 0)
+      .filter((account) => !term || normalize(`${account.displayName} ${account.title}`).includes(term))
+      .sort((a, b) => b.balanceCents - a.balanceCents);
+  }, [data, search, showZero]);
+  const zeroCount = (data?.accounts ?? []).filter((account) => account.balanceCents === 0).length;
+  const blocking = (data?.issues ?? []).filter((issue) => issue.severity !== "INFO");
+
+  const header = (
+    <PageHeader eyebrow="Financeiro" title="Planilha Financeiro"
+      description="Consulta da planilha do financeiro: quem tem saldo, de quem é o dinheiro na conta e o que foi feito no período. Só leitura."
+      actions={overview?.configured !== false ? <Button variant="secondary" loading={refreshing} disabled={refreshing} onClick={() => void refreshNow()}>Atualizar agora</Button> : undefined} />
+  );
+
+  if (overview && !overview.configured) {
+    return <section className="content-section finance-sheet">{header}
+      <EmptyState title="Planilha ainda não conectada" description="A leitura da planilha do financeiro não está configurada neste servidor." />
+    </section>;
+  }
+
+  return <section className="content-section finance-sheet">
+    {header}
+
+    {status && <div className={`fs-status${status.stale || status.lastCheckOk === false ? " fs-status--warn" : ""}`} role="status">
+      <span><strong>Números de:</strong> {formatWhen(status.publishedAt)}</span>
+      <span>Planilha alterada pela última vez: {formatWhen(status.fileModifiedAt)}</span>
+      <span>Última verificação: {formatWhen(status.lastCheckedAt)}{status.lastCheckOk === false ? " (falhou)" : ""}</span>
+      {status.stale && <span className="fs-status__alert">A planilha não é lida com sucesso há mais de 3 horas: confira antes de usar os números.</span>}
+      {status.lastCheckOk === false && status.lastError && <span className="fs-status__alert">Última tentativa: {status.lastError}. Os números são da última leitura válida.</span>}
+    </div>}
+    {notice && <p className="fs-notice" role="status">{notice}</p>}
+    {error && <p className="fs-error" role="alert">{error}</p>}
+
+    {!overview && !error && <p className="fs-muted">Carregando…</p>}
+    {overview && !data && <EmptyState title="Ainda sem leitura" description="A primeira leitura da planilha ainda não terminou. Clique em “Atualizar agora” ou aguarde alguns minutos." />}
+
+    {data && <>
+      <div className="fs-tabs" role="tablist" aria-label="Partes da Planilha Financeiro">
+        {([["balances", "Quem tem saldo"], ["movements", "O que foi feito"], ["check", `Conferência${blocking.length ? ` (${blocking.length})` : ""}`]] as Array<[Tab, string]>).map(([id, label]) =>
+          <button key={id} type="button" role="tab" aria-selected={tab === id} className="fs-tab" onClick={() => setTab(id)}>{label}</button>)}
+      </div>
+
+      {tab === "balances" && <>
+        <section className="fs-composition" aria-label="De quem é o dinheiro na conta">
+          <div className="fs-kpi fs-kpi--main">
+            <span>Saldo nos bancos</span>
+            <strong>{formatMoney(data.totals.bankCents)}</strong>
+            <ul>{data.bankLines.map((line) => <li key={`${line.row}-${line.label}`}>{line.label}: {formatMoney(line.amountCents)}</li>)}</ul>
+          </div>
+          <div className="fs-kpi">
+            <span>É de clientes</span>
+            <strong>{formatMoney(data.totals.clientsNetCents)}</strong>
+            <small>{formatMoney(data.totals.clientsPositiveCents)} com saldo{data.totals.clientsNegativeCents ? `, ${formatMoney(Math.abs(data.totals.clientsNegativeCents))} devendo` : ""}</small>
+          </div>
+          <div className="fs-kpi">
+            <span>Caiu e falta a lista</span>
+            <strong>{formatMoney(data.totals.pendingCents)}</strong>
+            <small>{data.pendingReceipts.length} {data.pendingReceipts.length === 1 ? "valor" : "valores"} a identificar</small>
+          </div>
+          <div className="fs-kpi fs-kpi--company">
+            <span>Sobra da empresa</span>
+            <strong>{formatMoney(data.totals.companyCents)}</strong>
+            <small>Bancos − clientes − a identificar</small>
+          </div>
+          {data.totals.daeCents !== 0 && <div className="fs-kpi">
+            <span>DAEs / despesas anotadas</span>
+            <strong>{formatMoney(data.totals.daeCents)}</strong>
+            <small>{data.daeLines.length} {data.daeLines.length === 1 ? "linha" : "linhas"} ainda não acertadas</small>
+          </div>}
+        </section>
+
+        {data.pendingReceipts.length > 0 && <section className="fs-card" aria-label="Valores a identificar">
+          <h2>Caiu na conta e ainda falta a lista de pagamento</h2>
+          <ul className="fs-lines">
+            {data.pendingReceipts.map((line) => <li key={`${line.row}-${line.label}`}>
+              <span>{line.label}{line.firstSeenAt ? <small> · desde {formatWhen(line.firstSeenAt)}</small> : null}</span>
+              <Amount cents={line.amountCents} />
+            </li>)}
+          </ul>
+        </section>}
+
+        {detail ? <AccountStatement detail={detail} onClose={() => setDetail(null)} onPeriod={() => { setPeriodAccount(detail.account.key); setTab("movements"); }} /> : <section className="fs-card" aria-label="Saldo por cliente">
+          <div className="fs-toolbar">
+            <h2>Saldo por cliente</h2>
+            <label className="fs-search"><span className="fs-visually-hidden">Pesquisar cliente</span>
+              <input type="search" placeholder="Pesquisar cliente" value={search} onChange={(event) => setSearch(event.target.value)} /></label>
+            {zeroCount > 0 && <label className="fs-check"><input type="checkbox" checked={showZero} onChange={(event) => setShowZero(event.target.checked)} /> Mostrar zerados ({zeroCount})</label>}
+          </div>
+          {accounts.length === 0 ? <p className="fs-muted">Nenhum cliente encontrado.</p> : <ul className="fs-accounts">
+            {accounts.map((account) => <li key={account.key}>
+              <button type="button" className="fs-account" onClick={() => void openAccount(account.key)}>
+                <span className="fs-account__name">{account.displayName}
+                  {account.displayName !== account.title && <small>aba {account.title}</small>}
+                  {!account.referencedInSummary && <Badge tone="warning">fora do resumo</Badge>}
+                  {!account.balanceMatchesSheet && <Badge tone="warning">saldo da aba difere</Badge>}
+                  {account.hidden && <Badge tone="neutral">aba oculta</Badge>}
+                </span>
+                <span className="fs-account__meta">{account.lastActivityAt ? `Mexeu em ${formatWhen(account.lastActivityAt)}` : `${account.creditCount + account.debitCount} lançamentos`}</span>
+                <Amount cents={account.balanceCents} signed />
+              </button>
+            </li>)}
+          </ul>}
+        </section>}
+      </>}
+
+      {tab === "movements" && <section className="fs-card" aria-label="Movimentos do período">
+        <div className="fs-toolbar">
+          <div className="fs-presets" role="group" aria-label="Período">
+            {([["today", "Hoje"], ["yesterday", "Ontem"], ["week", "Esta semana"], ["month", "Este mês"]] as const).map(([id, label]) => {
+              const preset = presetRange(id);
+              return <button key={id} type="button" className="fs-chip" aria-pressed={preset.from === range.from && preset.to === range.to} onClick={() => setRange(preset)}>{label}</button>;
+            })}
+          </div>
+          <label className="fs-date">De <input type="date" value={range.from} max={range.to} onChange={(event) => event.target.value && setRange({ ...range, from: event.target.value })} /></label>
+          <label className="fs-date">até <input type="date" value={range.to} min={range.from} onChange={(event) => event.target.value && setRange({ ...range, to: event.target.value })} /></label>
+          <label className="fs-date">Cliente <select value={periodAccount} onChange={(event) => setPeriodAccount(event.target.value)}>
+            <option value="">Todos</option>
+            {[...data.accounts].sort((a, b) => a.displayName.localeCompare(b.displayName, "pt-BR")).map((account) => <option key={account.key} value={account.key}>{account.displayName}</option>)}
+          </select></label>
+        </div>
+        {loadingPeriod && !period && <p className="fs-muted">Carregando…</p>}
+        {period && <PeriodView period={period} accountKey={periodAccount} />}
+      </section>}
+
+      {tab === "check" && <CheckView issues={data.issues} runs={runs} totals={data.totals} status={status} />}
+    </>}
+  </section>;
+}
+
+function AccountStatement({ detail, onClose, onPeriod }: { detail: AccountDetail; onClose: () => void; onPeriod: () => void }) {
+  const { account } = detail;
+  const ref = useRef<HTMLElement | null>(null);
+  useEffect(() => { ref.current?.scrollIntoView({ block: "start" }); }, [account.key]);
+  let running = 0;
+  const rows = account.entries.map((entry) => {
+    running += entry.kind === "CREDIT" ? entry.amountCents : -entry.amountCents;
+    return { entry, balance: running };
+  }).reverse();
+  return <section ref={ref} className="fs-card fs-statement" aria-label={`Extrato de ${account.displayName}`}>
+    <div className="fs-toolbar">
+      <h2>{account.displayName} <Amount cents={account.balanceCents} signed /></h2>
+      <Button variant="secondary" onClick={onPeriod}>Ver movimentos</Button>
+      <Button variant="ghost" onClick={onClose}>← Voltar para a lista</Button>
+    </div>
+    <p className="fs-muted">Aba “{account.title}” da planilha, do lançamento mais recente para o mais antigo. “Visto em” é quando o GrãoBase percebeu o lançamento.</p>
+    {rows.length === 0 ? <p className="fs-muted">Sem lançamentos.</p> : <div className="fs-table-wrap"><table className="fs-table">
+      <thead><tr><th>Linha</th><th>Data</th><th>Histórico</th><th className="fs-num">Crédito</th><th className="fs-num">Débito</th><th className="fs-num">Saldo</th><th>Visto em</th></tr></thead>
+      <tbody>{rows.map(({ entry, balance }) => <tr key={entry.row} className={entry.category === "COMPANY_CHARGE" ? "fs-row--company" : undefined}>
+        <td>{entry.row}</td>
+        <td>{entry.date ? brDay(entry.date) : ""}</td>
+        <td>{entry.description ?? ""}{entry.category === "COMPANY_CHARGE" && <> <Badge tone="accent">cobrança</Badge></>}{entry.sacks ? <small> · {entry.sacks} sc</small> : null}</td>
+        <td className="fs-num">{entry.kind === "CREDIT" ? formatMoney(entry.amountCents) : ""}</td>
+        <td className="fs-num">{entry.kind === "DEBIT" ? formatMoney(entry.amountCents) : ""}</td>
+        <td className="fs-num"><Amount cents={balance} /></td>
+        <td>{entry.firstSeenAt ? formatWhen(entry.firstSeenAt) : <span className="fs-muted">antes do início</span>}</td>
+      </tr>)}</tbody>
+    </table></div>}
+  </section>;
+}
+
+function PeriodView({ period, accountKey }: { period: Period; accountKey: string }) {
+  const { summary } = period;
+  const cards: Array<[string, Bucket, string]> = [
+    ["Pagamentos feitos", summary.payments, "Débitos novos nas abas dos clientes"],
+    ["Dinheiro que entrou", summary.receipts, "Créditos novos e valores que caíram sem lista"],
+    ["Cobranças descontadas", summary.companyCharges, "Débitos “planilha” (serviço da empresa)"],
+    ["DAEs / despesas anotadas", summary.daes, `${summary.daesSettled.count} acertadas no período`],
+    ["Correções", summary.corrections, "Lançamentos apagados ou alterados"]
+  ];
+  const opening = accountKey ? period.opening?.accounts[accountKey]?.cents ?? null : period.opening?.bankCents ?? null;
+  const closing = accountKey ? period.closing?.accounts[accountKey]?.cents ?? null : period.closing?.bankCents ?? null;
+  const byDay = new Map<string, FinanceEvent[]>();
+  for (const event of [...period.events].reverse()) {
+    const day = isoDay(new Date(event.observedAt));
+    byDay.set(day, [...(byDay.get(day) ?? []), event]);
+  }
+  return <>
+    {period.partial && <p className="fs-notice">O GrãoBase acompanha a planilha desde {formatWhen(period.historyStartsAt)}. O que foi lançado antes disso não aparece como movimento.</p>}
+    <div className="fs-period-balance">
+      <span>{accountKey ? "Saldo do cliente" : "Saldo nos bancos"} no início: <strong>{formatMoney(opening)}</strong></span>
+      <span>no fim: <strong>{formatMoney(closing)}</strong></span>
+    </div>
+    <div className="fs-summary">
+      {cards.map(([label, bucket, hint]) => <div key={label} className="fs-kpi">
+        <span>{label}</span>
+        <strong>{formatMoney(bucket.cents)}</strong>
+        <small>{bucket.count} {bucket.count === 1 ? "lançamento" : "lançamentos"} · {hint}</small>
+      </div>)}
+    </div>
+    {period.events.length === 0 ? <p className="fs-muted">Nada mudou na planilha neste período.</p> : [...byDay.entries()].map(([day, events]) => <section key={day} className="fs-day">
+      <h3>{capitalize(dayLabel.format(new Date(`${day}T12:00:00-03:00`)))}</h3>
+      <ul className="fs-events">
+        {events.map((event) => <li key={event.id}>
+          <span className="fs-events__time">{timeOnly.format(new Date(event.observedAt))}</span>
+          <span className="fs-events__what">
+            <Badge tone={eventTone(event)}>{eventLabel(event)}</Badge>
+            <strong>{event.accountName ?? event.description ?? ""}</strong>
+            {event.accountName && event.description ? <small>{event.description}</small> : null}
+            {event.kind === "ENTRY_CHANGED" || event.kind === "BANK_BALANCE" ? <small>antes: {formatMoney(event.previousAmountCents)}</small> : null}
+          </span>
+          <Amount cents={signedEventCents(event)} signed={event.kind.startsWith("ENTRY")} />
+        </li>)}
+      </ul>
+    </section>)}
+    <p className="fs-muted">O horário é quando o GrãoBase percebeu a mudança na planilha (leitura a cada poucos minutos), não a data digitada no lançamento.</p>
+  </>;
+}
+
+function CheckView({ issues, runs, totals, status }: { issues: Issue[]; runs: Run[] | null; totals: Totals; status?: Status }) {
+  const tone: Record<Issue["severity"], StatusTone> = { BLOCK: "danger", WARN: "warning", INFO: "info" };
+  const runStatus: Record<string, [string, StatusTone]> = {
+    PUBLISHED: ["Lida", "success"], REJECTED: ["Segurada", "warning"], FAILED: ["Falhou", "danger"], RUNNING: ["Lendo", "info"]
+  };
+  return <>
+    <section className="fs-card" aria-label="Pontos de atenção na planilha">
+      <h2>Pontos de atenção na planilha</h2>
+      <p className="fs-muted">O GrãoBase não corrige nada na planilha; estes avisos são para o financeiro conferir.</p>
+      {totals.reportedResultCents !== null && <p>Resultado na planilha: <strong>{formatMoney(totals.reportedResultCents)}</strong> · calculado pelo GrãoBase: <strong>{formatMoney(totals.computedResultCents)}</strong></p>}
+      {issues.length === 0 ? <p className="fs-muted">Nenhum ponto de atenção.</p> : <ul className="fs-issues">
+        {issues.map((issue, index) => <li key={`${issue.code}-${index}`}>
+          <Badge tone={tone[issue.severity]}>{issue.severity === "INFO" ? "Info" : "Atenção"}</Badge>
+          <span>{issue.message}{issue.sheet ? <small> · aba {issue.sheet}{issue.cell ? ` ${issue.cell}` : ""}</small> : null}</span>
+        </li>)}
+      </ul>}
+    </section>
+    <section className="fs-card" aria-label="Leituras da planilha">
+      <h2>Leituras da planilha</h2>
+      <p className="fs-muted">Verificação a cada {status?.syncMinutes ?? 5} minutos; a planilha só é lida de novo quando muda. Uma leitura que falha ou é segurada não apaga os números da última leitura válida.</p>
+      {!runs ? <p className="fs-muted">Carregando…</p> : <div className="fs-table-wrap"><table className="fs-table">
+        <thead><tr><th>Início</th><th>Origem</th><th>Situação</th><th className="fs-num">Mudanças</th><th className="fs-num">Avisos</th><th>Detalhe</th></tr></thead>
+        <tbody>{runs.map((run) => {
+          const [label, runTone] = runStatus[run.status] ?? [run.status, "neutral" as StatusTone];
+          return <tr key={run.id}>
+            <td>{formatWhen(run.startedAt)}</td>
+            <td>{run.trigger === "MANUAL" ? "Botão" : run.trigger === "STARTUP" ? "Início do servidor" : "Automática"}</td>
+            <td><Badge tone={runTone}>{label}</Badge>{run.isBaseline ? <small> · primeira leitura</small> : null}</td>
+            <td className="fs-num">{run.eventCount ?? ""}</td>
+            <td className="fs-num">{run.warnings || ""}</td>
+            <td>{run.error ?? ""}</td>
+          </tr>;
+        })}</tbody>
+      </table></div>}
+    </section>
+  </>;
+}

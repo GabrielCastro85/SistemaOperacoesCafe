@@ -83,7 +83,8 @@ export function AppLayout({
   const activeScreenLabel = navigationGroups.flatMap((group) => group.items).find((item) => item.id === activeRoute)?.label;
   const isNavItemVisible = (item: NavigationItem): boolean =>
     !(isWebSite() && isDesktopOnlyPath(item.path))
-    && (item.id !== "discountLetters" || (isWebSite() && session.permissions.includes("confirmations.manage")));
+    && (item.id !== "discountLetters" || (isWebSite() && session.permissions.includes("confirmations.manage")))
+    && (item.id !== "financeSheet" || (isWebSite() && session.permissions.includes("finance_sheet.view")));
   // "Mais usados": as telas que esta pessoa mais abre neste navegador ficam no topo do menu.
   const [navUsage, setNavUsage] = useState<Record<string, number>>(readNavUsage);
   useEffect(() => {

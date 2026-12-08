@@ -3889,6 +3889,21 @@ export const migrations: Migration[] = [
       }
       db.exec("CREATE INDEX IF NOT EXISTS idx_cte_sheets_receivable_charge ON cte_sheets(receivable_charge_id);");
     }
+  },
+  {
+    // Planilha Financeiro (site): consulta da planilha do financeiro no Google
+    // Sheets. Independe da empresa selecionada; comeca liberada so para o administrador.
+    name: "073_finance_sheet_permission",
+    up: (db) => {
+      db.exec(`
+        INSERT OR IGNORE INTO permissions (id, code, name, description, module, risk_level, is_active) VALUES
+          ('perm-finance-sheet-view', 'finance_sheet.view', 'Ver Planilha Financeiro', 'Permite consultar a planilha do financeiro (saldos e movimentos), somente leitura.', 'finance', 'HIGH', 1);
+
+        INSERT OR IGNORE INTO role_permissions (id, role_id, permission_id, created_at)
+        SELECT 'rp-admin-' || permissions.id, 'role-system-admin', permissions.id, datetime('now') FROM permissions
+        WHERE code = 'finance_sheet.view';
+      `);
+    }
   }
 ];
 
