@@ -7386,7 +7386,8 @@ html.site .content-section .cards.cards--six,
 
 /* Cobrancas > Gerar: atalho para abrir cobranca ja gerada do cliente no periodo. */
 .charge-existing-panel {
-  margin: 0 0 var(--space-4, 16px);
+  /* Respiro em cima: o card ficava colado nos campos Cliente/Inicio/Fim/Vencimento. */
+  margin: var(--space-3, 12px) 0 var(--space-4, 16px);
   padding: 12px 14px;
   border: 1px solid var(--color-border, #e0dbcf);
   border-radius: var(--radius-md, 10px);
