@@ -149,7 +149,7 @@ export function OperationsPage({ data }: { data: BootstrapData }): JSX.Element {
   // Compra/venda por nota: o XML define (empresa propria emitente = venda, destinataria = compra); o usuario pode trocar.
   // Valor por saca so desta nota (texto digitado e motivo); vazio = usa a regra do cliente.
   const [vulpeDevAvailable, setVulpeDevAvailable] = useState(false);
-  const [vulpeDevSources, setVulpeDevSources] = useState<Array<{ source: "VILLA_MG" | "VILLA_ES" | "VILLA_SP" | "GRAO_MG" | "GRAO_SP" | "ALL"; label: string; available: boolean }>>([]);
+  const [vulpeDevSources, setVulpeDevSources] = useState<Array<{ source: "VILLA_MG" | "VILLA_ES" | "VILLA_SP" | "GRAO_MG" | "GRAO_SP" | "WHATSAPP" | "ALL"; label: string; available: boolean }>>([]);
   const [collectorStatuses, setCollectorStatuses] = useState<CollectorMonitorStatus[]>([]);
   const [collectorMonitorError, setCollectorMonitorError] = useState<string | null>(null);
   const [collectorCommandBusy, setCollectorCommandBusy] = useState<string | null>(null);
@@ -741,7 +741,7 @@ export function OperationsPage({ data }: { data: BootstrapData }): JSX.Element {
     }
   }
 
-  async function prepareVulpeDevImport(source: "VILLA_MG" | "VILLA_ES" | "VILLA_SP" | "GRAO_MG" | "GRAO_SP" | "ALL"): Promise<void> {
+  async function prepareVulpeDevImport(source: "VILLA_MG" | "VILLA_ES" | "VILLA_SP" | "GRAO_MG" | "GRAO_SP" | "WHATSAPP" | "ALL"): Promise<void> {
     if (xmlBusy.current) return;
     try {
       if (!vulpePeriodStart || !vulpePeriodEnd) throw new Error("Informe as datas inicial e final.");

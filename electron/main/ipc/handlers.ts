@@ -50,7 +50,11 @@ const remoteCollectorSources = {
   GRAO_SP: { label: "Grao & Grao SP", cnpj: "16594876000496", sourceCode: "GRAO_GRAO" },
   VILLA_SP: { label: "Villa SP", cnpj: "44963370000108", sourceCode: "VILLA_SP" }
 } as const;
-type VulpeDevSource = keyof typeof vulpeDevSources | keyof typeof remoteCollectorSources | "ALL";
+// Notas capturadas pelo bot do WhatsApp no PC do Gabriel (app de conferencia,
+// fora deste projeto). Ja chegam com o cliente decidido por ele, entao a busca
+// nao filtra por CNPJ proprio nem por entrada/saida: notas de terceiros entram.
+const whatsappBotSource = { label: "WhatsApp (bot)", sourceCode: "WHATSAPP" } as const;
+type VulpeDevSource = keyof typeof vulpeDevSources | keyof typeof remoteCollectorSources | "WHATSAPP" | "ALL";
 
 function getChargeControlRows(repository: AppRepository, chargeIds: string[]) {
   return [...new Set(chargeIds)].map((chargeId) => {
@@ -810,6 +814,7 @@ export function registerIpcHandlers(ipcMain: IpcMain, context: AppContext, repos
       sources: [
         ...localSources,
         ...collectorSources,
+        { source: "WHATSAPP" as const, label: whatsappBotSource.label, available: collectorAvailable },
         {
           source: "ALL" as const,
           label: "Todas as empresas",
@@ -907,7 +912,7 @@ export function registerIpcHandlers(ipcMain: IpcMain, context: AppContext, repos
   });
   handle(IPC_CHANNELS.scanVulpeDevXml, async (_event, payload: unknown) => {
     const data = z.object({
-      source: z.enum(["VILLA_MG", "VILLA_ES", "VILLA_SP", "GRAO_MG", "GRAO_SP", "ALL"]),
+      source: z.enum(["VILLA_MG", "VILLA_ES", "VILLA_SP", "GRAO_MG", "GRAO_SP", "WHATSAPP", "ALL"]),
       direction: z.enum(["INBOUND", "OUTBOUND", "BOTH"]),
       periodStart: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
       periodEnd: z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
@@ -925,8 +930,11 @@ export function registerIpcHandlers(ipcMain: IpcMain, context: AppContext, repos
       ...selectedLocalSources.map((key) => vulpeDevSources[key].cnpj),
       ...selectedCollectorSources.map((key) => remoteCollectorSources[key].cnpj)
     ]);
+    const fromWhatsappBot = source === "WHATSAPP";
     const label = source === "ALL"
       ? "Todas as empresas"
+      : fromWhatsappBot
+        ? whatsappBotSource.label
       : source in vulpeDevSources
         ? vulpeDevSources[source as keyof typeof vulpeDevSources].label
         : remoteCollectorSources[source as keyof typeof remoteCollectorSources].label;
@@ -979,11 +987,11 @@ export function registerIpcHandlers(ipcMain: IpcMain, context: AppContext, repos
       ).slice(0, 10);
       const knownDocument = inspection.accessKey ? Boolean(hasAccessKey.get(inspection.accessKey, inspection.accessKey)) : false;
       const acceptedForeignCancellation = inspection.xmlType === "EVENT_CANCELLATION" && knownDocument;
-      const belongsToSelectedDirection = data.direction === "INBOUND"
+      const belongsToSelectedDirection = fromWhatsappBot || (data.direction === "INBOUND"
         ? allowedCnpjs.has(recipientCnpj)
         : data.direction === "OUTBOUND"
           ? allowedCnpjs.has(issuerCnpj)
-          : allowedCnpjs.has(recipientCnpj) || allowedCnpjs.has(issuerCnpj);
+          : allowedCnpjs.has(recipientCnpj) || allowedCnpjs.has(issuerCnpj));
       if ((!belongsToSelectedDirection && !acceptedForeignCancellation) || documentDate < data.periodStart || documentDate > data.periodEnd) return;
 
       if (inspection.xmlType === "EVENT_CANCELLATION") {
@@ -1055,8 +1063,13 @@ export function registerIpcHandlers(ipcMain: IpcMain, context: AppContext, repos
       }
     }
 
-    if (selectedCollectorSources.length > 0 || fallbackCollectorCodes.size > 0) {
-      const sourceCodes = [...new Set([...selectedCollectorSources.map((key) => remoteCollectorSources[key].sourceCode), ...fallbackCollectorCodes])];
+    if (fromWhatsappBot && !centralSync.hasSession()) throw new Error("Entre no servidor central para buscar as notas do WhatsApp.");
+    if (selectedCollectorSources.length > 0 || fallbackCollectorCodes.size > 0 || fromWhatsappBot) {
+      const sourceCodes = [...new Set([
+        ...selectedCollectorSources.map((key) => remoteCollectorSources[key].sourceCode),
+        ...fallbackCollectorCodes,
+        ...(fromWhatsappBot ? [whatsappBotSource.sourceCode] : [])
+      ])];
       const remoteFiles = (await Promise.all(sourceCodes.map((sourceCode) => centralSync.listCollectorInbox(sourceCode, data.periodStart, data.periodEnd)))).flat();
       const downloadDir = join(context.directories.xmlImportsDir, "collector-inbox");
       mkdirSync(downloadDir, { recursive: true });

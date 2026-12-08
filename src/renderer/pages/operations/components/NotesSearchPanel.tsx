@@ -4,7 +4,7 @@ import { DateInput } from "../../../design-system";
 import { FormGrid } from "../../../components/layout/SectionPrimitives";
 import { CollectorStatusList } from "./CollectorStatusList";
 
-type VulpeSource = { source: "VILLA_MG" | "VILLA_ES" | "VILLA_SP" | "GRAO_MG" | "GRAO_SP" | "ALL"; label: string; available: boolean };
+type VulpeSource = { source: "VILLA_MG" | "VILLA_ES" | "VILLA_SP" | "GRAO_MG" | "GRAO_SP" | "WHATSAPP" | "ALL"; label: string; available: boolean };
 
 // Busca de notas no coletor: monitor do coletor, periodo, fontes e resultado da ultima varredura.
 // Estado e acoes continuam na pagina; aqui so se desenha.
@@ -96,7 +96,7 @@ export function NotesSearchPanel({ part, available, vulpeDevSources, vulpePeriod
             <div className="toolbar vulpe-search-actions" data-searching={vulpeSearching ? "1" : undefined}>
               {[...vulpeDevSources].sort((left, right) => Number(right.source === "ALL") - Number(left.source === "ALL")).map((source) => (
                 <button key={source.source} className={source.source === "ALL" ? "vulpe-search-all" : undefined} type="button" disabled={!source.available || Boolean(vulpeSearching)} onClick={() => void onPrepareSource(source.source)}>
-                  {source.source === "ALL" ? "Buscar em" : "Notas da"} {source.label}
+                  {source.source === "WHATSAPP" ? "Notas do WhatsApp (bot)" : <>{source.source === "ALL" ? "Buscar em" : "Notas da"} {source.label}</>}
                 </button>
               ))}
             </div>
