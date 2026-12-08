@@ -220,6 +220,7 @@ export function FinanceSheetPage(): JSX.Element {
     try {
       const result = await queryFinanceSheet<{ outcome: { status: string; message?: string }; overview: Overview }>({ action: "refresh" });
       setOverview(result.overview);
+      setError("");
       const messages: Record<string, string> = {
         PUBLISHED: "Planilha lida agora.",
         UNCHANGED: "A planilha não mudou desde a última leitura.",
@@ -233,6 +234,12 @@ export function FinanceSheetPage(): JSX.Element {
     } finally {
       setRefreshing(false);
     }
+  }
+
+  function openToday() {
+    setRange(presetRange("today"));
+    setPeriodAccount("");
+    setTab("movements");
   }
 
   async function openAccount(key: string) {
@@ -308,21 +315,23 @@ export function FinanceSheetPage(): JSX.Element {
             <strong>{formatMoney(data.totals.pendingCents)}</strong>
             <small>{data.pendingReceipts.length} {data.pendingReceipts.length === 1 ? "valor" : "valores"} a identificar</small>
           </div>
-          <div className="fs-kpi fs-kpi--company">
-            <span>Sobra da empresa</span>
-            <strong>{formatMoney(data.totals.companyCents)}</strong>
-            <small>Bancos − clientes − a identificar</small>
-          </div>
           {data.totals.daeCents !== 0 && <div className="fs-kpi">
             <span>DAEs / despesas anotadas</span>
             <strong>{formatMoney(data.totals.daeCents)}</strong>
             <small>{data.daeLines.length} {data.daeLines.length === 1 ? "linha" : "linhas"} ainda não acertadas</small>
           </div>}
-          {today && <button type="button" className="fs-kpi fs-kpi--link" onClick={() => { setRange(presetRange("today")); setPeriodAccount(""); setTab("movements"); }} title="Ver o que foi feito hoje">
-            <span>Pagamentos hoje</span>
-            <strong>{formatMoney(today.summary.payments.cents)}</strong>
-            <small>{today.summary.payments.count} {today.summary.payments.count === 1 ? "pagamento" : "pagamentos"} · {formatMoney(today.summary.receipts.cents)} entrou · ver o dia →</small>
-          </button>}
+          {today && <>
+            <button type="button" className="fs-kpi fs-kpi--link" onClick={openToday} title="Ver o que foi feito hoje">
+              <span>Pagamentos hoje</span>
+              <strong>{formatMoney(today.summary.payments.cents)}</strong>
+              <small>{formatMoney(today.summary.receipts.cents)} entrou · ver o dia →</small>
+            </button>
+            <button type="button" className="fs-kpi fs-kpi--link" onClick={openToday} title="Ver o que foi feito hoje">
+              <span>Pagamentos registrados hoje</span>
+              <strong>{today.summary.payments.count}</strong>
+              <small>{today.summary.payments.count === 1 ? "lançamento" : "lançamentos"} de pagamento · ver o dia →</small>
+            </button>
+          </>}
         </section>
 
         {data.pendingReceipts.length > 0 && <section className="fs-card" aria-label="Valores a identificar">
