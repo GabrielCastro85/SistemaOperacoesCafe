@@ -322,6 +322,7 @@ async function invoke(channel: string, payload?: unknown): Promise<unknown> {
 
 // Cartas de Desagio: um canal so, com a acao no payload (servico no banco central).
 Object.assign(window, { graobaseDiscountLetters: (payload: unknown) => invoke("discountLetters:invoke", payload) });
+Object.assign(window, { graobaseFinanceSheet: (payload: unknown) => invoke("financeSheet:invoke", payload) });
 
 export const ipcRenderer = {
   invoke: (channel: string, payload?: unknown) => invoke(channel, payload),

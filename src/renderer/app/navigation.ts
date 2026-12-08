@@ -61,6 +61,7 @@ export const navigationGroups: NavigationGroup[] = [
   {
     title: "Financeiro", tone: "teal",
     items: [
+      { id: "financeSheet", label: "Planilha Financeiro", legacyMenu: "Planilha Financeiro", path: "/planilha-financeiro", hint: "Quem tem saldo e o que o financeiro fez", icon: "▦" },
       { id: "payables", label: "Contas a pagar", legacyMenu: "Contas a pagar", path: "/finance/payables", hint: "Contas a pagar da empresa", icon: "$" },
       { id: "finance", label: "Visão financeira", legacyMenu: "Financeiro", path: "/finance", hint: "Entradas e saídas do período", icon: "▣" },
       { id: "reports", label: "Relatórios", legacyMenu: "Relatorios", path: "/finance/reports", hint: "Relatórios para exportar", icon: "▤" }
@@ -115,6 +116,7 @@ export function legacyMenuFromPath(path: string): string {
   if (normalized.startsWith("/finance/purchase-rates")) return "Regras de entrada";
   if (normalized.startsWith("/finance/reports")) return "Relatorios";
   if (normalized.startsWith("/finance/payables") || normalized.startsWith("/finance/payments")) return "Contas a pagar";
+  if (normalized.startsWith("/planilha-financeiro")) return "Planilha Financeiro";
   if (normalized.startsWith("/finance")) return "Financeiro";
   if (normalized.startsWith("/settings/users")) return "Usuarios";
   if (normalized.startsWith("/settings/roles")) return "Roles";

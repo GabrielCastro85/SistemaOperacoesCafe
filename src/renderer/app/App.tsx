@@ -7,6 +7,7 @@ import { AuditPage } from "../pages/audit/AuditPage";
 import { FirstAdminSetupPage, LockScreen, LoginPage } from "../pages/auth/AuthPages";
 import { OrganizationPickerPage, setRememberedOrganizationId } from "../pages/auth/OrganizationPickerPage";
 import { DiscountLettersPage } from "../pages/discountLetters/DiscountLettersPage";
+import { FinanceSheetPage } from "../pages/financeSheet/FinanceSheetPage";
 import { ConfirmationsPage } from "../pages/confirmations/ConfirmationsPage";
 import { ConfirmationReportsPage } from "../pages/confirmations/ConfirmationReportsPage";
 import { ClauseLibraryPage } from "../pages/confirmations/ClauseLibraryPage";
@@ -274,6 +275,7 @@ function renderRoute(
   if (path.startsWith("/imports/xml/product-aliases")) return <ProductAliasesPage data={data} />;
   if (path.startsWith("/imports/xml/history")) return <XmlImportHistoryPage />;
   if (path.startsWith("/imports/xml")) return <XmlImportPage data={data} />;
+  if (isWebSite() && path.startsWith("/planilha-financeiro")) return <FinanceSheetPage />;
   if (isWebSite() && path.startsWith("/discount-letters")) return <DiscountLettersPage key={profile.defaultLegalEntityId ?? ""} initialNote={new URLSearchParams(path.split("?")[1]).get("nota")} />;
   if (path.startsWith("/confirmations/templates")) return <ConfirmationTemplatesPage templates={[]} />;
   if (path.startsWith("/confirmations/clauses")) return <ClauseLibraryPage clauses={[]} />;

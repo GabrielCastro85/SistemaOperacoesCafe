@@ -14,7 +14,13 @@ const schema = z.object({
   COLLECTOR_INGEST_SECRET: z.string().min(32).optional(),
   OPENAI_API_KEY: z.string().startsWith("sk-").optional(),
   OPENAI_MODEL: z.string().min(1).default("gpt-6-luna"),
-  OPENAI_MAX_OUTPUT_TOKENS: z.coerce.number().int().min(200).max(4000).default(1800)
+  OPENAI_MAX_OUTPUT_TOKENS: z.coerce.number().int().min(200).max(4000).default(1800),
+  // Planilha Financeiro (Google Sheets, somente leitura). Sem estas variaveis o modulo fica desligado.
+  GOOGLE_SHEETS_CREDENTIALS_B64: z.string().min(20).optional(),
+  GOOGLE_SHEETS_CREDENTIALS_FILE: z.string().min(1).optional(),
+  FINANCE_SHEET_SPREADSHEET_ID: z.string().regex(/^[A-Za-z0-9_-]{20,}$/).optional(),
+  FINANCE_SHEET_ORGANIZATION_ID: z.string().uuid().optional(),
+  FINANCE_SHEET_SYNC_MINUTES: z.coerce.number().int().min(2).max(120).default(5)
 });
 
 export type ServerConfig = ReturnType<typeof loadConfig>;

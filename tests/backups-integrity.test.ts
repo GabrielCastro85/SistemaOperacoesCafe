@@ -45,7 +45,7 @@ describe("backups, restore preparation and integrity", () => {
     expect(job.documentCount).toBeGreaterThan(0);
     const inspection = backups.verify({ path: job.storedFilePath });
     expect(inspection.valid).toBe(true);
-    expect(inspection.manifest?.databaseMigrationVersion).toBe("072_cte_sheet_receivable_charge");
+    expect(inspection.manifest?.databaseMigrationVersion).toBe("073_finance_sheet_permission");
     expect(inspection.manifest?.totalFileCount).toBe(job.fileCount);
   });
 
