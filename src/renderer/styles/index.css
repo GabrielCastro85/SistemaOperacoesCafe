@@ -8055,6 +8055,11 @@ html.site .fs-tab[aria-selected="true"], .fs-tab[aria-selected="true"] { border-
 .fs-kpi ul { margin: 2px 0 0; padding: 0; list-style: none; color: var(--fs-ink-2); font-size: .8rem; }
 .fs-kpi--main { border-color: color-mix(in srgb, var(--fs-action) 45%, var(--fs-line)); }
 .fs-kpi--company > strong { color: var(--fs-action); }
+html.site .fs-kpi--link, .fs-kpi--link {
+  min-height: 0 !important; margin: 0; padding: 14px 16px !important; text-align: left; white-space: normal !important; overflow: visible !important; height: auto !important; font: inherit; color: inherit !important; cursor: pointer;
+  border: 1px solid var(--fs-line) !important; border-radius: var(--fs-radius) !important; background: var(--fs-surface) !important; box-shadow: none !important; transform: none !important;
+}
+html.site .fs-kpi--link:hover, .fs-kpi--link:hover { border-color: var(--fs-action) !important; background: var(--fs-surface) !important; }
 
 .fs-card {
   display: grid; gap: 12px; min-width: 0; padding: clamp(14px, 1.8vw, 22px);

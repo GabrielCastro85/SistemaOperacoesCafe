@@ -171,6 +171,7 @@ export function FinanceSheetPage(): JSX.Element {
   const [periodAccount, setPeriodAccount] = useState("");
   const [loadingPeriod, setLoadingPeriod] = useState(false);
   const [runs, setRuns] = useState<Run[] | null>(null);
+  const [today, setToday] = useState<Period | null>(null);
 
   const loadOverview = useCallback(async () => {
     try {
@@ -197,6 +198,16 @@ export function FinanceSheetPage(): JSX.Element {
       .finally(() => { if (active) setLoadingPeriod(false); });
     return () => { active = false; };
   }, [tab, range, periodAccount, overview?.status?.publishedAt]);
+
+  useEffect(() => {
+    if (tab !== "balances" || !overview?.data) return;
+    let active = true;
+    const day = presetRange("today");
+    queryFinanceSheet<Period>({ action: "period", from: day.from, to: day.to })
+      .then((result) => { if (active) setToday(result); })
+      .catch(() => { if (active) setToday(null); });
+    return () => { active = false; };
+  }, [tab, overview?.status?.publishedAt, Boolean(overview?.data)]);
 
   useEffect(() => {
     if (tab !== "check") return;
@@ -307,6 +318,11 @@ export function FinanceSheetPage(): JSX.Element {
             <strong>{formatMoney(data.totals.daeCents)}</strong>
             <small>{data.daeLines.length} {data.daeLines.length === 1 ? "linha" : "linhas"} ainda não acertadas</small>
           </div>}
+          {today && <button type="button" className="fs-kpi fs-kpi--link" onClick={() => { setRange(presetRange("today")); setPeriodAccount(""); setTab("movements"); }} title="Ver o que foi feito hoje">
+            <span>Pagamentos hoje</span>
+            <strong>{formatMoney(today.summary.payments.cents)}</strong>
+            <small>{today.summary.payments.count} {today.summary.payments.count === 1 ? "pagamento" : "pagamentos"} · {formatMoney(today.summary.receipts.cents)} entrou · ver o dia →</small>
+          </button>}
         </section>
 
         {data.pendingReceipts.length > 0 && <section className="fs-card" aria-label="Valores a identificar">
