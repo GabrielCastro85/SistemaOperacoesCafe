@@ -17,6 +17,23 @@ html.site .auth-shell {
   background: var(--site-bg) !important;
 }
 
+/* Em telas baixas (ex.: notebook 1366x768) a lista de empresas passa da altura
+   da janela e o body do app nao rola: a propria entrada rola, com a marca fixa. */
+@media (min-width: 961px) {
+  html.site .auth-shell {
+    height: 100vh;
+    height: 100dvh;
+    overflow-y: auto;
+  }
+  html.site .auth-shell > .site-auth-brand {
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    height: 100dvh;
+    min-height: 0;
+  }
+}
+
 html.site .auth-shell::before,
 html.site .auth-shell::after {
   display: none !important;
