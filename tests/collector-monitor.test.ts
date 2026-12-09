@@ -293,4 +293,45 @@ describe("monitor remoto do coletor", () => {
     });
     await app.close();
   });
+  it("guarda o cliente sugerido pelo bot do WhatsApp e atualiza ao reenviar", async () => {
+    const { createHash } = await import("node:crypto");
+    const xml = Buffer.from("<nfeProc>teste</nfeProc>");
+    const fileHash = createHash("sha256").update(xml).digest("hex");
+    const calls: Array<{ sql: string; params: unknown[] }> = [];
+    let stored: { id: string; status: string } | null = null;
+    const pool = {
+      async query(sql: string, params: unknown[] = []) {
+        calls.push({ sql, params });
+        if (sql.includes("SELECT id, status FROM collector_inbox_files")) return { rows: stored ? [stored] : [] };
+        if (sql.includes("INSERT INTO collector_inbox_files")) { stored = { id: String(params[0]), status: "PENDING" }; return { rows: [] }; }
+        if (sql.includes("UPDATE collector_inbox_files SET suggested_partner_name")) return { rows: [] };
+        throw new Error(`SQL inesperado: ${sql}`);
+      }
+    } as unknown as pg.Pool;
+    const app = Fastify();
+    registerCollectorRoutes(app, pool, config);
+    const body = (suggestedPartnerName?: string) => ({
+      sourceCode: "WHATSAPP", sourceLabel: "WhatsApp (bot)", machineId: "pc-gabriel-bot-whatsapp",
+      originalFileName: "nota.xml", fileHash, fileSize: xml.length, accessKey: "31261238136546000228550010000013131292917920",
+      xmlType: "NFE", xmlBase64: xml.toString("base64"), ...(suggestedPartnerName ? { suggestedPartnerName } : {})
+    });
+    const headers = { authorization: `Bearer ${collectorSecret}` };
+
+    const first = await app.inject({ method: "POST", url: "/v1/collector/files", headers, payload: body("IF") });
+    expect(first.statusCode).toBe(201);
+    const insert = calls.find((call) => call.sql.includes("INSERT INTO collector_inbox_files"));
+    expect(insert?.sql).toContain("suggested_partner_name");
+    expect(insert?.params.at(-1)).toBe("IF");
+
+    const again = await app.inject({ method: "POST", url: "/v1/collector/files", headers, payload: body("DUDU") });
+    expect(again.json()).toMatchObject({ reused: true });
+    const update = calls.find((call) => call.sql.includes("UPDATE collector_inbox_files SET suggested_partner_name"));
+    expect(update?.params).toEqual([insert?.params[0], "DUDU"]);
+
+    // Coletor comum (sem sugestao) nao mexe no que o bot mandou.
+    const before = calls.length;
+    await app.inject({ method: "POST", url: "/v1/collector/files", headers, payload: body() });
+    expect(calls.slice(before).some((call) => call.sql.includes("UPDATE collector_inbox_files"))).toBe(false);
+    await app.close();
+  });
 });

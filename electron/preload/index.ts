@@ -753,7 +753,7 @@ export interface OperationsCafeApi {
     cancellationEvents: number;
     cancellationsAlreadyApplied: number;
     canceledInvoicesHidden: number;
-    files: Array<{ token: string; fileName: string; sizeBytes: number }>;
+    files: Array<{ token: string; fileName: string; sizeBytes: number; suggestedPartnerName?: string | null }>;
   }>;
   registerDroppedXmlFiles: (paths: string[]) => Promise<Array<{ token: string; fileName: string; sizeBytes: number }>>;
   getDroppedFilePaths: (files: File[]) => string[];
@@ -1208,7 +1208,7 @@ const api: OperationsCafeApi = {
     cancellationEvents: number;
     cancellationsAlreadyApplied: number;
     canceledInvoicesHidden: number;
-    files: Array<{ token: string; fileName: string; sizeBytes: number }>;
+    files: Array<{ token: string; fileName: string; sizeBytes: number; suggestedPartnerName?: string | null }>;
   }>,
   registerDroppedXmlFiles: (paths) => ipcRenderer.invoke(IPC_CHANNELS.registerDroppedXmlFiles, { paths }) as Promise<Array<{ token: string; fileName: string; sizeBytes: number }>>,
   getDroppedFilePaths: (files) => files.map((file) => webUtils.getPathForFile(file)).filter((path) => path.length > 0),

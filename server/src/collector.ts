@@ -28,7 +28,9 @@ const uploadSchema = z.object({
   fileSize: z.number().int().positive().max(1_500_000),
   accessKey: z.string().regex(/^\d{44}$/).nullable(),
   xmlType: z.enum(["NFE", "CANCELLATION"]),
-  xmlBase64: z.string().min(4).max(2_000_000)
+  xmlBase64: z.string().min(4).max(2_000_000),
+  // Nome do cliente/fornecedor sugerido (bot do WhatsApp). Opcional: coletores nao mandam.
+  suggestedPartnerName: z.string().trim().min(1).max(200).nullable().optional()
 });
 
 const heartbeatSchema = z.object({
@@ -207,14 +209,21 @@ export function registerCollectorRoutes(app: FastifyInstance, pool: pg.Pool, con
       "SELECT id, status FROM collector_inbox_files WHERE source_code = $1 AND file_hash = $2",
       [input.sourceCode, input.fileHash]
     );
-    if (existing.rows[0]) return { id: existing.rows[0].id, status: existing.rows[0].status, reused: true };
+    if (existing.rows[0]) {
+      // Mesmo XML de novo: so atualiza a sugestao enquanto a nota ainda espera revisao
+      // (o Gabriel pode ter trocado o cliente no bot e reenviado).
+      if (input.suggestedPartnerName !== undefined && existing.rows[0].status === "PENDING") {
+        await pool.query("UPDATE collector_inbox_files SET suggested_partner_name = $2 WHERE id = $1", [existing.rows[0].id, input.suggestedPartnerName]);
+      }
+      return { id: existing.rows[0].id, status: existing.rows[0].status, reused: true };
+    }
     const id = randomUUID();
     await pool.query(`
       INSERT INTO collector_inbox_files(
         id, source_code, source_label, machine_id, original_file_name, file_hash, file_size,
-        access_key, xml_type, xml_content
-      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
-    `, [id, input.sourceCode, input.sourceLabel, input.machineId, input.originalFileName, input.fileHash, input.fileSize, input.accessKey, input.xmlType, content]);
+        access_key, xml_type, xml_content, suggested_partner_name
+      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+    `, [id, input.sourceCode, input.sourceLabel, input.machineId, input.originalFileName, input.fileHash, input.fileSize, input.accessKey, input.xmlType, content, input.suggestedPartnerName ?? null]);
     return reply.code(201).send({ id, status: "PENDING", reused: false });
   });
 
@@ -233,7 +242,8 @@ export function registerCollectorRoutes(app: FastifyInstance, pool: pg.Pool, con
     const toYearMonth = query.periodEnd ? accessKeyYearMonth(query.periodEnd) : null;
     const rows = await pool.query(`
       SELECT id, source_code AS "sourceCode", source_label AS "sourceLabel", original_file_name AS "originalFileName",
-        file_hash AS "fileHash", file_size AS "fileSize", access_key AS "accessKey", xml_type AS "xmlType", received_at AS "receivedAt"
+        file_hash AS "fileHash", file_size AS "fileSize", access_key AS "accessKey", xml_type AS "xmlType", received_at AS "receivedAt",
+        suggested_partner_name AS "suggestedPartnerName"
       FROM collector_inbox_files WHERE source_code = $1 AND status = 'PENDING'
         AND ($3::text IS NULL OR substring(access_key from 3 for 4) >= $3)
         AND ($4::text IS NULL OR substring(access_key from 3 for 4) <= $4)

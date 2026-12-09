@@ -69,6 +69,8 @@ export interface CollectorInboxFile {
   accessKey: string | null;
   xmlType: "NFE" | "CANCELLATION";
   receivedAt: string;
+  /** Cliente/fornecedor sugerido (bot do WhatsApp); servidor antigo nao manda. */
+  suggestedPartnerName?: string | null;
 }
 
 export interface CollectorMonitorStatus {

@@ -958,6 +958,8 @@ export function registerIpcHandlers(ipcMain: IpcMain, context: AppContext, repos
       LIMIT 1
     `);
     const pending: Array<{ filePath: string; remoteId: string | null; accessKey: string; xmlType: "NFE" | "CANCELLATION" }> = [];
+    // Cliente/fornecedor que o bot do WhatsApp sugeriu para o arquivo da fila (id remoto -> nome).
+    const suggestedPartnerByRemoteId = new Map<string, string>();
     const acceptedCancellationKeys = new Set<string>();
     let authorized = 0;
     let alreadyImported = 0;
@@ -1074,6 +1076,9 @@ export function registerIpcHandlers(ipcMain: IpcMain, context: AppContext, repos
       const downloadDir = join(context.directories.xmlImportsDir, "collector-inbox");
       mkdirSync(downloadDir, { recursive: true });
       const allowedYearMonths = new Set(brazilYearMonthsBetween(data.periodStart, data.periodEnd).map((period) => period.slice(2)));
+      for (const remoteFile of remoteFiles) {
+        if (remoteFile.suggestedPartnerName) suggestedPartnerByRemoteId.set(remoteFile.id, remoteFile.suggestedPartnerName);
+      }
       const matchingRemoteFiles = remoteFiles.filter((remoteFile) => {
         const accessKey = remoteFile.accessKey ?? "";
         return accessKey.length === 44 && allowedYearMonths.has(accessKey.slice(2, 6));
@@ -1104,7 +1109,7 @@ export function registerIpcHandlers(ipcMain: IpcMain, context: AppContext, repos
       const [registered] = registerXmlPaths([filePath]);
       if (!registered) return [];
       if (remoteId) collectorInboxTokens.set(registered.token, remoteId);
-      return [registered];
+      return [{ ...registered, suggestedPartnerName: remoteId ? suggestedPartnerByRemoteId.get(remoteId) ?? null : null }];
     });
     return {
       source,

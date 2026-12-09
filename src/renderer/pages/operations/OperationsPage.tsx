@@ -764,7 +764,28 @@ export function OperationsPage({ data }: { data: BootstrapData }): JSX.Element {
         return;
       }
       const skipped = await inspectSelectedXmlFiles(result.files, "FOLDER", true);
-      setMessage(`${result.label} (${directionLabel}): ${result.pendingReview} NF-e nova(s) carregada(s) para classificacao.${skipped ? ` ${skipped} nota(s) de acréscimo (não cadastrar) ou de compra de produtor (lançar sem cobrar) já vieram marcadas; desmarque se for cobrar.` : ""}`);
+      // Bot do WhatsApp: a nota chega com o cliente/fornecedor que o Gabriel escolheu no
+      // app de conferencia. Ja deixa escolhido na revisao (quem lanca confere e pode trocar).
+      const normalizePartnerName = (value: string) => value.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/\s+/g, " ").trim().toUpperCase();
+      const knownPartners = [...partners, ...secondaryPartners];
+      const suggestedOverrides: Record<string, string> = {};
+      const suggestedNotFound = new Set<string>();
+      for (const file of result.files) {
+        if (!file.suggestedPartnerName) continue;
+        const target = normalizePartnerName(file.suggestedPartnerName);
+        const partner = knownPartners.find((item) => normalizePartnerName(item.displayName) === target);
+        if (partner) suggestedOverrides[file.token] = partner.id;
+        else suggestedNotFound.add(file.suggestedPartnerName);
+      }
+      const suggestedCount = Object.keys(suggestedOverrides).length;
+      if (suggestedCount) setXmlPartnerOverrides((current) => ({ ...suggestedOverrides, ...current }));
+      const suggestedText = suggestedCount
+        ? ` ${suggestedCount} nota(s) já vieram com o cliente/fornecedor escolhido no WhatsApp; confira e lance.`
+        : "";
+      const notFoundText = suggestedNotFound.size
+        ? ` Não achei no cadastro: ${[...suggestedNotFound].join(", ")}.`
+        : "";
+      setMessage(`${result.label} (${directionLabel}): ${result.pendingReview} NF-e nova(s) carregada(s) para classificacao.${skipped ? ` ${skipped} nota(s) de acréscimo (não cadastrar) ou de compra de produtor (lançar sem cobrar) já vieram marcadas; desmarque se for cobrar.` : ""}${suggestedText}${notFoundText}`);
     } catch (errorValue) {
       setMessage(`Erro Vulpe: ${errorValue instanceof Error ? errorValue.message : "falha ao buscar notas."}`);
     }
