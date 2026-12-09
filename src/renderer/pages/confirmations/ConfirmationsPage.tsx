@@ -1157,7 +1157,7 @@ export function ConfirmationsPage({ data }: { data: BootstrapData }): JSX.Elemen
                   const lineTotal = Number.isFinite(sacks) && Number.isFinite(unit) && sacks > 0 && unit > 0 ? sacks * unit : null;
                   return (
                     <div className="manual-deal-items__row" key={item.key}>
-                      <SelectField label={manualItems.length > 1 ? `Produto ${index + 1}` : "Produto"} value={item.productId} onChange={(value) => updateItem({ productId: value })} options={products.map((product) => [product.id, product.name])} />
+                      <SelectField label={manualItems.length > 1 ? `Produto ${index + 1}` : "Produto"} value={item.productId} onChange={(value) => updateItem({ productId: value })} options={[["", "Selecione o produto"], ...products.map((product): [string, string] => [product.id, product.name])]} />
                       <TextField label="Sacas" value={item.quantity} onChange={(value) => updateItem({ quantity: value })} />
                       <TextField label="Preço por saca" value={item.price} onChange={(value) => updateItem({ price: value })} />
                       <span className="manual-deal-items__total">{lineTotal !== null ? lineTotal.toLocaleString("pt-BR", { style: "currency", currency: "BRL" }) : "—"}</span>
