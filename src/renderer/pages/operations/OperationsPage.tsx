@@ -58,7 +58,6 @@ export function OperationsPage({ data }: { data: BootstrapData }): JSX.Element {
   // da Villa) contam como terceiras na leitura dos XMLs. So' para leitura.
   const contextLegalEntities = useMemo(() => legalEntitiesFromCompanyContext(data.legalEntities, data.organizations, organizationId), [data.legalEntities, data.organizations, organizationId]);
   // CNPJs das empresas proprias: na fila de XML, nota emitida por uma delas e venda (cliente); o resto e compra (fornecedor).
-  const ownCnpjs = useMemo(() => new Set(data.legalEntities.filter((item) => item.organizationId === organizationId).map((item) => (item.cnpj ?? "").replace(/\D/g, "")).filter(Boolean)), [data.legalEntities, organizationId]);
   const [partners, setPartners] = useState<BusinessPartner[]>([]);
   const [secondaryPartners, setSecondaryPartners] = useState<BusinessPartner[]>([]);
   const [partnerLegalEntities, setPartnerLegalEntities] = useState<BusinessPartnerLegalEntity[]>([]);
@@ -1515,7 +1514,7 @@ export function OperationsPage({ data }: { data: BootstrapData }): JSX.Element {
         </div>
         <fieldset className="import-columns xml-workbench" data-has-files={xmlQueue.length > 0} disabled={xmlActivity !== null} aria-label="Arquivos e classificação">
           <div className="import-column import-column--queue" ref={xmlDataRef}>
-            <XmlImportQueue ownCnpjs={ownCnpjs} includeXmlSubfolders={includeXmlSubfolders} setIncludeXmlSubfolders={setIncludeXmlSubfolders} xmlQueue={xmlQueue} xmlDeferredSelections={xmlDeferredSelections} onToggleDeferred={(token) => setXmlDeferredSelections((current) => ({ ...current, [token]: !current[token] }))} selectedXmlFile={selectedXmlFile} setSelectedXmlToken={setSelectedXmlToken} xmlQueueHasWarehouseMovement={xmlQueueHasWarehouseMovement} xmlQueueRequiresCommercialPartner={xmlQueueRequiresCommercialPartner} xmlQueueMissingPartner={xmlQueueMissingPartner} hasValidXmlSelection={hasValidXmlSelection} validated={Boolean(xmlJob)} onPrepareDropped={prepareDroppedXmlImport} onPrepare={prepareXmlImport} onValidate={validateXmlImport} />
+            <XmlImportQueue fileDirection={(file) => xmlFileOperationType(file.token, file.extractedData) === "SALE" ? "OUTBOUND" : "INBOUND"} includeXmlSubfolders={includeXmlSubfolders} setIncludeXmlSubfolders={setIncludeXmlSubfolders} xmlQueue={xmlQueue} xmlDeferredSelections={xmlDeferredSelections} onToggleDeferred={(token) => setXmlDeferredSelections((current) => ({ ...current, [token]: !current[token] }))} selectedXmlFile={selectedXmlFile} setSelectedXmlToken={setSelectedXmlToken} xmlQueueHasWarehouseMovement={xmlQueueHasWarehouseMovement} xmlQueueRequiresCommercialPartner={xmlQueueRequiresCommercialPartner} xmlQueueMissingPartner={xmlQueueMissingPartner} hasValidXmlSelection={hasValidXmlSelection} validated={Boolean(xmlJob)} onPrepareDropped={prepareDroppedXmlImport} onPrepare={prepareXmlImport} onValidate={validateXmlImport} />
           </div>
 
           <div className="import-column xml-file-preview">

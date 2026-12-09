@@ -1,12 +1,13 @@
 import React from "react";
 import type { XmlFileInspection } from "../../../../shared/types/domain";
 import { EmptyState, FileDropzone, StatusBadge } from "../../../design-system";
-import { xmlFileDirection, xmlPartySummary, xmlQueueSummaryLine } from "../operationsFormatters";
+import { xmlPartySummary, xmlQueueSummaryLine } from "../operationsFormatters";
 
 // Coluna da fila de importacao de XML: arrastar/selecionar arquivos, a fila e o botao de validar.
 // Estado e acoes continuam na pagina (ou no hook de XML); aqui so se desenha.
-export function XmlImportQueue({ ownCnpjs, includeXmlSubfolders, setIncludeXmlSubfolders, xmlQueue, xmlDeferredSelections, onToggleDeferred, selectedXmlFile, setSelectedXmlToken, xmlQueueHasWarehouseMovement, xmlQueueRequiresCommercialPartner, xmlQueueMissingPartner, hasValidXmlSelection, validated, onPrepareDropped, onPrepare, onValidate }: {
-  ownCnpjs: Set<string>;
+export function XmlImportQueue({ fileDirection, includeXmlSubfolders, setIncludeXmlSubfolders, xmlQueue, xmlDeferredSelections, onToggleDeferred, selectedXmlFile, setSelectedXmlToken, xmlQueueHasWarehouseMovement, xmlQueueRequiresCommercialPartner, xmlQueueMissingPartner, hasValidXmlSelection, validated, onPrepareDropped, onPrepare, onValidate }: {
+  /** Venda (OUTBOUND) mostra o destinatario; compra (INBOUND), o emitente. Mesma regra dos botoes Compra/Venda. */
+  fileDirection: (file: XmlFileInspection) => "INBOUND" | "OUTBOUND";
   includeXmlSubfolders: boolean;
   setIncludeXmlSubfolders: React.Dispatch<React.SetStateAction<boolean>>;
   xmlQueue: XmlFileInspection[];
@@ -44,7 +45,7 @@ export function XmlImportQueue({ ownCnpjs, includeXmlSubfolders, setIncludeXmlSu
             {xmlQueue.length ? (
               <ul className="xml-queue-list">
                   {xmlQueue.map((file) => {
-                    const party = xmlPartySummary(file, xmlFileDirection(file, ownCnpjs));
+                    const party = xmlPartySummary(file, fileDirection(file));
                     return (
                   <li key={file.token} className={xmlDeferredSelections[file.token] ? "xml-queue-item--deferred" : undefined}>
                     <button type="button" aria-pressed={file.token === selectedXmlFile?.token} className={file.token === selectedXmlFile?.token ? "active" : ""} onClick={() => setSelectedXmlToken(file.token)}>
