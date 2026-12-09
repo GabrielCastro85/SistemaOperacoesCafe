@@ -958,8 +958,13 @@ export function registerIpcHandlers(ipcMain: IpcMain, context: AppContext, repos
       LIMIT 1
     `);
     const pending: Array<{ filePath: string; remoteId: string | null; accessKey: string; xmlType: "NFE" | "CANCELLATION" }> = [];
-    // Cliente/fornecedor que o bot do WhatsApp sugeriu para o arquivo da fila (id remoto -> nome).
-    const suggestedPartnerByRemoteId = new Map<string, string>();
+    // Cliente/fornecedor que o bot do WhatsApp sugeriu (chave de acesso -> nome). Por chave, para
+    // valer tambem quando a mesma nota chega pelo coletor da empresa e pelo bot.
+    const suggestedPartnerByAccessKey = new Map<string, string>();
+    // Arquivos da fila do bot: entram sem o filtro de CNPJ proprio e de entrada/saida.
+    const whatsappRemoteIds = new Set<string>();
+    // "Todas as empresas" traz tambem as notas do bot (pedido do Gabriel, 09/12/2026).
+    const includeWhatsapp = fromWhatsappBot || (source === "ALL" && centralSync.hasSession());
     const acceptedCancellationKeys = new Set<string>();
     let authorized = 0;
     let alreadyImported = 0;
@@ -989,7 +994,7 @@ export function registerIpcHandlers(ipcMain: IpcMain, context: AppContext, repos
       ).slice(0, 10);
       const knownDocument = inspection.accessKey ? Boolean(hasAccessKey.get(inspection.accessKey, inspection.accessKey)) : false;
       const acceptedForeignCancellation = inspection.xmlType === "EVENT_CANCELLATION" && knownDocument;
-      const belongsToSelectedDirection = fromWhatsappBot || (data.direction === "INBOUND"
+      const belongsToSelectedDirection = fromWhatsappBot || (remoteId !== null && whatsappRemoteIds.has(remoteId)) || (data.direction === "INBOUND"
         ? allowedCnpjs.has(recipientCnpj)
         : data.direction === "OUTBOUND"
           ? allowedCnpjs.has(issuerCnpj)
@@ -1066,18 +1071,25 @@ export function registerIpcHandlers(ipcMain: IpcMain, context: AppContext, repos
     }
 
     if (fromWhatsappBot && !centralSync.hasSession()) throw new Error("Entre no servidor central para buscar as notas do WhatsApp.");
-    if (selectedCollectorSources.length > 0 || fallbackCollectorCodes.size > 0 || fromWhatsappBot) {
+    if (selectedCollectorSources.length > 0 || fallbackCollectorCodes.size > 0 || includeWhatsapp) {
       const sourceCodes = [...new Set([
         ...selectedCollectorSources.map((key) => remoteCollectorSources[key].sourceCode),
-        ...fallbackCollectorCodes,
-        ...(fromWhatsappBot ? [whatsappBotSource.sourceCode] : [])
+        ...fallbackCollectorCodes
       ])];
       const remoteFiles = (await Promise.all(sourceCodes.map((sourceCode) => centralSync.listCollectorInbox(sourceCode, data.periodStart, data.periodEnd)))).flat();
+      if (includeWhatsapp) {
+        // Em "Todas as empresas" uma falha na fila do bot nao derruba a busca das empresas.
+        const whatsappFiles = fromWhatsappBot
+          ? await centralSync.listCollectorInbox(whatsappBotSource.sourceCode, data.periodStart, data.periodEnd)
+          : await centralSync.listCollectorInbox(whatsappBotSource.sourceCode, data.periodStart, data.periodEnd).catch(() => []);
+        whatsappFiles.forEach((remoteFile) => whatsappRemoteIds.add(remoteFile.id));
+        remoteFiles.push(...whatsappFiles);
+      }
       const downloadDir = join(context.directories.xmlImportsDir, "collector-inbox");
       mkdirSync(downloadDir, { recursive: true });
       const allowedYearMonths = new Set(brazilYearMonthsBetween(data.periodStart, data.periodEnd).map((period) => period.slice(2)));
       for (const remoteFile of remoteFiles) {
-        if (remoteFile.suggestedPartnerName) suggestedPartnerByRemoteId.set(remoteFile.id, remoteFile.suggestedPartnerName);
+        if (remoteFile.suggestedPartnerName && remoteFile.accessKey) suggestedPartnerByAccessKey.set(remoteFile.accessKey, remoteFile.suggestedPartnerName);
       }
       const matchingRemoteFiles = remoteFiles.filter((remoteFile) => {
         const accessKey = remoteFile.accessKey ?? "";
@@ -1100,16 +1112,23 @@ export function registerIpcHandlers(ipcMain: IpcMain, context: AppContext, repos
         .map((item) => centralSync.resolveCollectorInboxFile(item.id, item.status, item.note)));
     }
 
+    // A mesma nota pode vir do coletor da empresa e do bot: entra uma vez so na revisao.
+    // A copia que sobra continua na fila do servidor e e baixada como "ja cadastrada"
+    // na proxima busca, depois que a nota for lancada.
+    const seenPending = new Set<string>();
     const visiblePending = pending.filter((candidate) => {
+      const pendingKey = `${candidate.xmlType}:${candidate.accessKey}`;
+      if (seenPending.has(pendingKey)) return false;
+      seenPending.add(pendingKey);
       if (candidate.xmlType !== "NFE" || !acceptedCancellationKeys.has(candidate.accessKey)) return true;
       canceledInvoicesHidden += 1;
       return false;
     });
-    const files = visiblePending.flatMap(({ filePath, remoteId }) => {
+    const files = visiblePending.flatMap(({ filePath, remoteId, accessKey, xmlType }) => {
       const [registered] = registerXmlPaths([filePath]);
       if (!registered) return [];
       if (remoteId) collectorInboxTokens.set(registered.token, remoteId);
-      return [{ ...registered, suggestedPartnerName: remoteId ? suggestedPartnerByRemoteId.get(remoteId) ?? null : null }];
+      return [{ ...registered, suggestedPartnerName: xmlType === "NFE" ? suggestedPartnerByAccessKey.get(accessKey) ?? null : null }];
     });
     return {
       source,
