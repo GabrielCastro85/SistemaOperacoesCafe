@@ -218,12 +218,25 @@ export function registerCollectorRoutes(app: FastifyInstance, pool: pg.Pool, con
       return { id: existing.rows[0].id, status: existing.rows[0].status, reused: true };
     }
     const id = randomUUID();
-    await pool.query(`
+    // Dois processos do coletor podem enviar o mesmo arquivo no mesmo instante
+    // (ex.: um aberto pelo Windows e outro aberto manualmente). O segundo nao
+    // vira erro 500: recebe o registro que o primeiro acabou de gravar.
+    const inserted = await pool.query<{ id: string }>(`
       INSERT INTO collector_inbox_files(
         id, source_code, source_label, machine_id, original_file_name, file_hash, file_size,
         access_key, xml_type, xml_content, suggested_partner_name
       ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+      ON CONFLICT (source_code, file_hash) DO NOTHING
+      RETURNING id
     `, [id, input.sourceCode, input.sourceLabel, input.machineId, input.originalFileName, input.fileHash, input.fileSize, input.accessKey, input.xmlType, content, input.suggestedPartnerName ?? null]);
+    if (!inserted.rows[0]) {
+      const concurrent = await pool.query<{ id: string; status: string }>(
+        "SELECT id, status FROM collector_inbox_files WHERE source_code = $1 AND file_hash = $2",
+        [input.sourceCode, input.fileHash]
+      );
+      if (!concurrent.rows[0]) throw new Error("Arquivo do coletor em conflito, mas nao encontrado.");
+      return { id: concurrent.rows[0].id, status: concurrent.rows[0].status, reused: true };
+    }
     return reply.code(201).send({ id, status: "PENDING", reused: false });
   });
 

@@ -303,7 +303,7 @@ describe("monitor remoto do coletor", () => {
       async query(sql: string, params: unknown[] = []) {
         calls.push({ sql, params });
         if (sql.includes("SELECT id, status FROM collector_inbox_files")) return { rows: stored ? [stored] : [] };
-        if (sql.includes("INSERT INTO collector_inbox_files")) { stored = { id: String(params[0]), status: "PENDING" }; return { rows: [] }; }
+        if (sql.includes("INSERT INTO collector_inbox_files")) { stored = { id: String(params[0]), status: "PENDING" }; return { rows: [{ id: stored.id }] }; }
         if (sql.includes("UPDATE collector_inbox_files SET suggested_partner_name")) return { rows: [] };
         throw new Error(`SQL inesperado: ${sql}`);
       }
@@ -332,6 +332,43 @@ describe("monitor remoto do coletor", () => {
     const before = calls.length;
     await app.inject({ method: "POST", url: "/v1/collector/files", headers, payload: body() });
     expect(calls.slice(before).some((call) => call.sql.includes("UPDATE collector_inbox_files"))).toBe(false);
+    await app.close();
+  });
+
+  it("mesmo XML enviado ao mesmo tempo por dois processos nao vira erro 500", async () => {
+    const { createHash } = await import("node:crypto");
+    const xml = Buffer.from("<nfeProc>corrida</nfeProc>");
+    const fileHash = createHash("sha256").update(xml).digest("hex");
+    let selects = 0;
+    const pool = {
+      async query(sql: string) {
+        // 1o SELECT: ainda nao existe. O outro processo grava antes do INSERT,
+        // que entao cai no ON CONFLICT e nao devolve linha. 2o SELECT acha o registro.
+        if (sql.includes("SELECT id, status FROM collector_inbox_files")) {
+          selects += 1;
+          return { rows: selects === 1 ? [] : [{ id: "gravado-pelo-outro", status: "PENDING" }] };
+        }
+        if (sql.includes("INSERT INTO collector_inbox_files")) {
+          expect(sql).toContain("ON CONFLICT (source_code, file_hash) DO NOTHING");
+          return { rows: [] };
+        }
+        throw new Error(`SQL inesperado: ${sql}`);
+      }
+    } as unknown as pg.Pool;
+    const app = Fastify();
+    registerCollectorRoutes(app, pool, config);
+    const response = await app.inject({
+      method: "POST",
+      url: "/v1/collector/files",
+      headers: { authorization: `Bearer ${collectorSecret}` },
+      payload: {
+        sourceCode: "GRAO_GRAO", sourceLabel: "Grao e Grao", machineId: "pc-grao-principal",
+        originalFileName: "nota.xml", fileHash, fileSize: xml.length, accessKey: "35260816594876000496550010000027921882801353",
+        xmlType: "NFE", xmlBase64: xml.toString("base64")
+      }
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({ id: "gravado-pelo-outro", status: "PENDING", reused: true });
     await app.close();
   });
 });
