@@ -1165,6 +1165,11 @@ export function OperationsPage({ data }: { data: BootstrapData }): JSX.Element {
     xmlOperationTypeOverrides[token] ?? inferXmlOperationType(parseNfeExtractedPreview(extractedData ?? null), contextLegalEntities) ?? operationType;
   const selectedXmlView = buildSelectedXmlView({ selectedXmlFile, partnerId, vulpeScan, xmlPartnerOverrides, legalEntities: contextLegalEntities, ownLegalEntity, xmlScopeOverrides, scope, operationType, resolveOperationType: xmlFileOperationType });
   const { selectedXmlIsEvent, selectedXmlPartnerId, selectedWarehouseMovement, selectedXmlParties, selectedXmlSacks, selectedXmlScope, selectedXmlOperationType } = selectedXmlView;
+  // A lista de parceiros (clientes x fornecedores) segue o tipo da nota aberta na fila:
+  // nota de compra ja abre com os fornecedores, sem precisar clicar em "Compra".
+  useEffect(() => {
+    if (selectedXmlFile && selectedXmlOperationType !== operationType) setOperationType(selectedXmlOperationType);
+  }, [selectedXmlFile, selectedXmlOperationType, operationType, setOperationType]);
   const hasValidXmlSelection = xmlQueue.some((file) => file.status !== "ERROR");
   const xmlQueueRequiresCommercialPartner = xmlQueue.some((file) =>
     file.status !== "ERROR"
