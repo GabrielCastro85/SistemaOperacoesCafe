@@ -189,6 +189,7 @@ export const rateTypeSchema = z.enum(["PER_SACK"]);
 
 export const businessPartnerInputSchema = z.object({
   requiresContract: z.boolean().optional(),
+  icmsFullInternalSince: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
   organizationId: z.string().uuid(),
   displayName: z.string().trim().min(1),
   notes: nullableText,
@@ -308,7 +309,9 @@ export const resolveRateInputSchema = z.object({
   productId: z.string().uuid().nullable(),
   operationScope: operationScopeSchema.exclude(["ALL"]),
   operationDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-  hasFinancialService: z.boolean().optional().default(false)
+  hasFinancialService: z.boolean().optional().default(false),
+  // A nota diz que o ICMS foi recolhido integralmente (informacoes complementares).
+  icmsFullyCollected: z.boolean().optional().default(false)
 });
 
 // Mesma forma de service_rate_rules -- preco por saca que PAGAMOS ao

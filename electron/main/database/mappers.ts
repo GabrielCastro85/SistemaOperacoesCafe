@@ -172,6 +172,7 @@ export function mapInstallationProfile(row: DbRecord): InstallationProfile {
 export function mapBusinessPartner(row: DbRecord, roles: BusinessPartner["roles"] = []): BusinessPartner {
   return {
     requiresContract: bool(row.requires_contract),
+    icmsFullInternalSince: textOrNull(row.icms_full_internal_since),
     id: String(row.id),
     organizationId: String(row.organization_id),
     displayName: String(row.display_name),

@@ -45,7 +45,8 @@ const emptyClientForm = {
   city: "",
   state: "",
   notes: "",
-  requiresContract: false
+  requiresContract: false,
+  icmsFullInternalSince: null as string | null
 };
 
 const emptyBrokerRuleForm = {
@@ -56,6 +57,12 @@ const emptyBrokerRuleForm = {
 };
 
 type ClientForm = typeof emptyClientForm;
+
+// Data local de hoje (aaaa-mm-dd) -- a opcao do ICMS vale para notas a partir dela.
+function todayIsoDate(): string {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+}
 type LegalEntityForm = typeof emptyLegalEntityForm;
 type BrokerRuleForm = typeof emptyBrokerRuleForm;
 
@@ -261,7 +268,8 @@ export function PartnersPage({ data }: { data: BootstrapData; refresh?: () => Pr
       city: partner.city ?? "",
       state: partner.state ?? "",
       notes: partner.notes ?? "",
-      requiresContract: partner.requiresContract ?? false
+      requiresContract: partner.requiresContract ?? false,
+      icmsFullInternalSince: partner.icmsFullInternalSince ?? null
     };
   }
 
@@ -386,6 +394,7 @@ export function PartnersPage({ data }: { data: BootstrapData; refresh?: () => Pr
       displayName: name,
       notes: normalizeTextInput(form.notes),
       requiresContract: form.requiresContract,
+      icmsFullInternalSince: form.icmsFullInternalSince,
       roles: partnerRoles,
       isActive,
       creditLimitCents: creditLimitValue.trim() ? parseCurrencyToCents(creditLimitValue) : null,
@@ -832,6 +841,7 @@ export function PartnersPage({ data }: { data: BootstrapData; refresh?: () => Pr
                       <TextField label="Cidade" value={clientForm.city} onChange={(value) => updateClientForm("city", value)} />
                       <TextField label="UF" value={clientForm.state} onChange={(value) => updateClientForm("state", value)} />
                       <label><input type="checkbox" checked={clientForm.requiresContract} onChange={(event) => setClientForm((current) => ({ ...current, requiresContract: event.target.checked }))} /> Exigir contrato nas notas deste cliente</label>
+                      <label title="Quando a nota diz que o ICMS foi recolhido integralmente (ex.: venda MG x RJ), a venda externa usa o valor por saca da venda interna."><input type="checkbox" checked={Boolean(clientForm.icmsFullInternalSince)} onChange={(event) => setClientForm((current) => ({ ...current, icmsFullInternalSince: event.target.checked ? current.icmsFullInternalSince ?? todayIsoDate() : null }))} /> Venda externa com ICMS recolhido integralmente cobra como venda interna</label>
                       <TextField label="Observacoes" value={clientForm.notes} onChange={(value) => updateClientForm("notes", value)} />
                     </div>
                     <section className="broker-rules-panel">
@@ -884,6 +894,7 @@ export function PartnersPage({ data }: { data: BootstrapData; refresh?: () => Pr
                       <TextField label="Cidade" value={editClientForm.city} onChange={(value) => updateEditClientForm("city", value)} />
                       <TextField label="UF" value={editClientForm.state} onChange={(value) => updateEditClientForm("state", value)} />
                       <label><input type="checkbox" checked={editClientForm.requiresContract} onChange={(event) => setEditClientForm((current) => ({ ...current, requiresContract: event.target.checked }))} /> Exigir contrato nas notas deste cliente</label>
+                      <label title="Quando a nota diz que o ICMS foi recolhido integralmente (ex.: venda MG x RJ), a venda externa usa o valor por saca da venda interna."><input type="checkbox" checked={Boolean(editClientForm.icmsFullInternalSince)} onChange={(event) => setEditClientForm((current) => ({ ...current, icmsFullInternalSince: event.target.checked ? current.icmsFullInternalSince ?? todayIsoDate() : null }))} /> Venda externa com ICMS recolhido integralmente cobra como venda interna{editClientForm.icmsFullInternalSince ? ` (notas a partir de ${formatDateBr(editClientForm.icmsFullInternalSince)})` : ""}</label>
                       <TextField label="Observacoes" value={editClientForm.notes} onChange={(value) => updateEditClientForm("notes", value)} />
                     </div>
                     <button className="partner-action-button partner-action-button--primary" disabled={!editPartnerName.trim() || editPartnerRoles.length === 0} onClick={() => void savePartnerEdit()}>

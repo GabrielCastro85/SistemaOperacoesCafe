@@ -257,6 +257,12 @@ type DealItemInput = ReturnType<typeof dealConfirmationItemInputSchema.parse> & 
 
 type DealPartySnapshotBase = Omit<DealPartySnapshot, "representativeName" | "role">;
 
+// "ICMS ... RECOLHIDO INTEGRALMENTE" nas informacoes complementares da NF-e.
+export function isIcmsFullyCollectedText(value: string): boolean {
+  const normalized = value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().replace(/\s+/g, " ");
+  return /ICMS[^.]{0,120}RECOLHID[OA] INTEGRALMENTE/.test(normalized);
+}
+
 export class AppRepository {
   constructor(private readonly db: Database.Database, private readonly directories?: AppDirectories) {
     this.repairLegacyReferencedCoffeeProducts();
@@ -760,7 +766,7 @@ export class AppRepository {
       credit_limit_cents: data.creditLimitCents ?? null, document_number: data.documentNumber ?? null, email: data.email ?? null,
       phone: data.phone ?? null, mobile: data.mobile ?? null, postal_code: data.postalCode ?? null, address_line: data.addressLine,
       address_number: data.addressNumber, address_complement: data.addressComplement, district: data.district, city: data.city,
-      state: data.state, requires_contract: data.requiresContract ? 1 : 0, created_at: now, updated_at: now
+      state: data.state, requires_contract: data.requiresContract ? 1 : 0, icms_full_internal_since: data.icmsFullInternalSince ?? null, created_at: now, updated_at: now
     };
     // business_partners + business_partner_roles precisam ser gravados
     // atomicamente -- o REST do Supabase nao abrange 2 tabelas numa
@@ -783,7 +789,9 @@ export class AppRepository {
       credit_limit_cents: data.creditLimitCents ?? null, document_number: data.documentNumber ?? null, email: data.email ?? null,
       phone: data.phone ?? null, mobile: data.mobile ?? null, postal_code: data.postalCode ?? null, address_line: data.addressLine,
       address_number: data.addressNumber, address_complement: data.addressComplement, district: data.district, city: data.city,
-      state: data.state, requires_contract: (data.requiresContract ?? this.getBusinessPartner(id).requiresContract) ? 1 : 0, updated_at: new Date().toISOString()
+      state: data.state, requires_contract: (data.requiresContract ?? this.getBusinessPartner(id).requiresContract) ? 1 : 0,
+      icms_full_internal_since: data.icmsFullInternalSince !== undefined ? data.icmsFullInternalSince : this.getBusinessPartner(id).icmsFullInternalSince ?? null,
+      updated_at: new Date().toISOString()
     };
     const transaction = this.db.transaction(() => {
       this.patchLocalRow("business_partners", id, row);
@@ -1486,8 +1494,15 @@ export class AppRepository {
   }
 
   resolveServiceRateRule(input: unknown): ResolveRateResult {
-    const data = resolveRateInputSchema.parse(input);
-    this.assertClientPartner(data.businessPartnerId, data.organizationId);
+    const parsed = resolveRateInputSchema.parse(input);
+    this.assertClientPartner(parsed.businessPartnerId, parsed.organizationId);
+    // Venda externa com ICMS recolhido integralmente (dito na nota): para o
+    // cliente que liga essa opcao, cobra o valor da venda interna -- so' em
+    // notas a partir da data em que a opcao foi ligada.
+    const icmsSince = parsed.operationScope === "EXTERNAL" && parsed.icmsFullyCollected
+      ? this.getBusinessPartner(parsed.businessPartnerId).icmsFullInternalSince ?? null
+      : null;
+    const data = icmsSince && parsed.operationDate >= icmsSince ? { ...parsed, operationScope: "INTERNAL" as const } : parsed;
     const activeRules = this.listServiceRateRules({ businessPartnerId: data.businessPartnerId, status: "active" })
       .filter((rule) => rule.effectiveFrom <= data.operationDate && (!rule.effectiveTo || rule.effectiveTo >= data.operationDate))
       .filter((rule) => !rule.ownLegalEntityId || rule.ownLegalEntityId === data.ownLegalEntityId)
@@ -2096,7 +2111,7 @@ export class AppRepository {
           this.db.prepare("UPDATE operations SET responsible_partner_id = ?, updated_at = ? WHERE id = ?").run(data.responsiblePartnerId, now, op.id);
           continue;
         }
-        const input = { organizationId: op.organizationId, businessPartnerId: data.responsiblePartnerId, ownLegalEntityId: op.ownLegalEntityId, counterpartyPartnerLegalEntityId: data.partnerLegalEntityId, productId: op.productId, operationScope: op.operationScope, operationDate: op.operationDate, hasFinancialService, destinationStateUf: this.destinationStateUfForDocument(previous.document.id, op.ownLegalEntityId) };
+        const input = { organizationId: op.organizationId, businessPartnerId: data.responsiblePartnerId, ownLegalEntityId: op.ownLegalEntityId, counterpartyPartnerLegalEntityId: data.partnerLegalEntityId, productId: op.productId, operationScope: op.operationScope, operationDate: op.operationDate, hasFinancialService, destinationStateUf: this.destinationStateUfForDocument(previous.document.id, op.ownLegalEntityId), icmsFullyCollected: this.fiscalDocumentIcmsFullyCollected(previous.document.id) };
         const resolved = op.operationType === "PURCHASE" ? this.resolvePurchaseRateRule(input) : this.resolveServiceRateRule(input);
         if (resolved.status === "conflict") throw new Error("O novo responsavel possui tarifas conflitantes. Ajuste as regras antes de trocar.");
         const rate = resolved.rateValueCents ?? 0;
@@ -2319,7 +2334,8 @@ export class AppRepository {
           operationScope: data.operationScope,
           operationDate: data.operationDate,
           hasFinancialService: detail.document.hasFinancialService,
-          destinationStateUf: this.destinationStateUfForDocument(detail.document.id, data.ownLegalEntityId)
+          destinationStateUf: this.destinationStateUfForDocument(detail.document.id, data.ownLegalEntityId),
+          icmsFullyCollected: this.fiscalDocumentIcmsFullyCollected(detail.document.id)
         });
     if (resolved.status === "conflict") throw new Error(isPurchase ? "Conflito ao resolver preco de compra por saca." : "Conflito ao resolver regra por saca.");
     const manual = data.manualRateValueCents !== null;
@@ -3572,7 +3588,8 @@ export class AppRepository {
         operationScope: operation.operationScope,
         operationDate: operation.operationDate,
         hasFinancialService: this.fiscalDocumentHasFinancialService(operation.fiscalDocumentId),
-        destinationStateUf: this.destinationStateUfForDocument(operation.fiscalDocumentId, operation.ownLegalEntityId)
+        destinationStateUf: this.destinationStateUfForDocument(operation.fiscalDocumentId, operation.ownLegalEntityId),
+        icmsFullyCollected: this.fiscalDocumentIcmsFullyCollected(operation.fiscalDocumentId)
       });
       const backfilled = resolved;
       if (backfilled.status !== "found" || backfilled.rateValueCents === null) continue;
@@ -10001,6 +10018,21 @@ export class AppRepository {
     const recipientDocument = this.onlyDigits(String(party("recipient")?.cnpjCpf ?? ""));
     const destination = ownDocument && recipientDocument === ownDocument ? party("issuer") : party("recipient");
     return this.stringOrNull(destination?.state)?.toUpperCase() ?? null;
+  }
+
+  // A nota declara nas informacoes complementares que o ICMS foi recolhido
+  // integralmente (ex.: "ICMS APURADO PELO REGIME NORMAL E RECOLHIDO
+  // INTEGRALMENTE POR MEIO DE DAE" -- venda MG x RJ). As demais vendas
+  // interestaduais dizem "COM DAE EMITIDO NOS TERMOS DO ART. 115".
+  private fiscalDocumentIcmsFullyCollected(fiscalDocumentId: string): boolean {
+    const row = this.db.prepare("SELECT fiscal_snapshot_json FROM fiscal_documents WHERE id = ?").get(fiscalDocumentId) as { fiscal_snapshot_json: string | null } | undefined;
+    if (!row?.fiscal_snapshot_json) return false;
+    try {
+      const info = (JSON.parse(row.fiscal_snapshot_json) as { additionalInfo?: { complementary?: unknown; fiscal?: unknown } }).additionalInfo ?? {};
+      return isIcmsFullyCollectedText(`${String(info.complementary ?? "")} ${String(info.fiscal ?? "")}`);
+    } catch {
+      return false;
+    }
   }
 
   private fiscalDocumentHasFinancialService(fiscalDocumentId: string): boolean {

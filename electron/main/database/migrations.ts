@@ -3904,6 +3904,19 @@ export const migrations: Migration[] = [
         WHERE code = 'finance_sheet.view';
       `);
     }
+  },
+  {
+    // Cliente que, em venda externa com ICMS recolhido integralmente (dito na
+    // propria nota), cobra o valor da venda interna. Guarda a data em que a
+    // opcao foi ligada: vale so' para notas a partir dela.
+    name: "074_partner_icms_full_internal_rate",
+    up: (db) => {
+      const columns = (db.prepare("PRAGMA table_info(business_partners)").all() as Array<{ name: string }>).map((column) => column.name);
+      if (!columns.includes("icms_full_internal_since")) {
+        db.exec("ALTER TABLE business_partners ADD COLUMN icms_full_internal_since TEXT;");
+        rebaselineAddedNullColumns(db, "business_partners", ["icms_full_internal_since"]);
+      }
+    }
   }
 ];
 

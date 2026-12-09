@@ -438,6 +438,8 @@ export type RateType = "PER_SACK";
 
 export interface BusinessPartner {
   requiresContract?: boolean;
+  // Data em que passou a valer "venda externa com ICMS recolhido integralmente cobra como interna" (null = desligado).
+  icmsFullInternalSince?: string | null;
   id: string;
   organizationId: string;
   displayName: string;
