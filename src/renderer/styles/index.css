@@ -4651,14 +4651,17 @@ table tbody tr:hover {
   color: var(--color-text-muted);
 }
 
+/* Sem gap no grid: o espaco entre barras vem do padding de cada coluna, assim
+   o centro de cada coluna fica exatamente em (i + 0,5) / 12 -- a linha de
+   sacas, os valores e os meses usam essa mesma conta. */
 .mini-chart {
   position: relative;
   height: 220px;
   display: grid;
   grid-template-columns: repeat(12, 1fr);
-  gap: 10px;
+  gap: 0;
   align-items: end;
-  padding: 38px 18px 18px;
+  padding: 38px 13px 18px;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
   background:
@@ -4681,6 +4684,7 @@ table tbody tr:hover {
   align-self: stretch;
   height: 100%;
   min-width: 0;
+  padding: 0 5px;
 }
 
 .mini-chart__col span {
@@ -4690,7 +4694,7 @@ table tbody tr:hover {
 .mini-chart__sacks-labels {
   position: absolute;
   z-index: 3;
-  inset: 38px 18px 18px;
+  inset: 38px 13px 18px;
   pointer-events: none;
 }
 
@@ -4710,8 +4714,8 @@ table tbody tr:hover {
 .mini-chart__line {
   position: absolute;
   z-index: 2;
-  inset: 38px 18px 18px;
-  width: calc(100% - 36px);
+  inset: 38px 13px 18px;
+  width: calc(100% - 26px);
   height: calc(100% - 56px);
   overflow: visible;
   pointer-events: none;
@@ -4755,7 +4759,9 @@ table tbody tr:hover {
 
 .chart-months {
   display: grid;
-  grid-template-columns: repeat(6, 1fr);
+  grid-template-columns: repeat(12, 1fr);
+  /* mesmo recuo lateral do grafico (13px + 1px de borda) */
+  padding: 6px 14px 0;
   color: var(--color-text-muted);
   font-size: 12px;
   text-align: center;

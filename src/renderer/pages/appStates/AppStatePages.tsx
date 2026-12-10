@@ -447,7 +447,9 @@ export function Dashboard({ organizations, legalEntities, locations, organizatio
   const maxMonthlySacks = Math.max(1, ...monthlyTotals.map((item) => Number(item.sacksDecimal)));
   const monthBars = monthlyTotals.length ? monthlyTotals.map((item) => Math.round((item.amountCents / maxMonthlyAmount) * 100)) : Array.from({ length: 12 }, () => 0);
   const monthLine = monthlyTotals.length ? monthlyTotals.map((item) => Math.round((Number(item.sacksDecimal) / maxMonthlySacks) * 100)) : Array.from({ length: 12 }, () => 0);
-  const linePoints = monthLine.map((value, index) => `${(index / Math.max(1, monthLine.length - 1)) * 100},${100 - value}`).join(" ");
+  // Ponto de cada mes no centro da coluna (12 colunas iguais, sem gap no grid).
+  const monthCenterPercent = (index: number): number => ((index + 0.5) / Math.max(1, monthLine.length)) * 100;
+  const linePoints = monthLine.map((value, index) => `${monthCenterPercent(index)},${100 - value}`).join(" ");
   const hasMonthlyData = monthlyTotals.some((item) => item.operationCount > 0);
   const statusSlices = [
     { label: "Confirmadas", value: confirmationSummary?.issued ?? 0 },
@@ -715,7 +717,7 @@ export function Dashboard({ organizations, legalEntities, locations, organizatio
                         key={index}
                         className="mini-chart__sacks-label"
                         style={{
-                          left: `${(index / Math.max(1, monthLine.length - 1)) * 100}%`,
+                          left: `${monthCenterPercent(index)}%`,
                           bottom: `${value}%`
                         }}
                       >
@@ -725,7 +727,9 @@ export function Dashboard({ organizations, legalEntities, locations, organizatio
                   })}
                 </div>
               </div>
-              <div className="chart-months"><span>Jan</span><span>Mar</span><span>Mai</span><span>Jul</span><span>Set</span><span>Nov</span></div>
+              <div className="chart-months">
+                {["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"].map((month) => <span key={month}>{month}</span>)}
+              </div>
             </>
           ) : !monthlyTotalsLoaded ? (
             <p className="muted" role="status">Carregando totais de {chartYear}…</p>
