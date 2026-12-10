@@ -5877,8 +5877,8 @@ export class AppRepository {
     // ou nota terceirizada: a contraparte que define a tarifa e' o destinatario (ex.: Futura
     // emitindo para Primavera). Senao a regra da Primavera nao casa e o emitente vira contraparte.
     const counterpartyIsRecipient = isThirdPartyDocument || this.ownIsNeitherPartyOfXml(extracted, own.ownLegalEntityId);
-    // Empresa da nota ainda nao cadastrada: cadastra com os dados do XML,
-    // vinculada ao cliente/fornecedor responsavel pela nota.
+    // Empresa da nota ainda nao cadastrada: cadastra com os dados do XML em
+    // Empresas/CNPJs, sem vincular a nenhum cliente (o site so' precisa reconhece-la).
     const counterpartyLegalEntityId = (counterpartyIsRecipient
       ? this.resolveRecipientLegalEntityForXml(extracted)
       : this.resolveCounterpartyLegalEntityForXml(extracted, own.ownLegalEntityId, own.direction))
@@ -5886,7 +5886,6 @@ export class AppRepository {
       // ou terceirizada a outra ponta nao e' necessariamente empresa do responsavel.
       ?? (counterpartyIsRecipient ? null : this.ensurePartnerLegalEntityFromXmlParty(
         documentOrganizationId,
-        responsiblePartnerId,
         this.resolveXmlCounterparty(extracted, own.ownLegalEntityId, own.direction).party
       ));
     const totals = extracted.totals as Record<string, unknown> | undefined;
@@ -6382,22 +6381,17 @@ export class AppRepository {
   }
 
   /**
-   * Cadastra a empresa (CNPJ) de quem esta na nota com os dados do XML, ligada
-   * ao cliente/fornecedor responsavel. So' cria se o CNPJ e' valido, nao e' de
+   * Cadastra a empresa (CNPJ) de quem esta na nota com os dados do XML, sem
+   * cliente vinculado (empresa avulsa em Empresas/CNPJs). So' cria se o CNPJ e' valido, nao e' de
    * uma empresa propria e ainda nao existe nenhum cadastro com ele (ativo ou
    * nao -- o CNPJ e' unico). Devolve o id criado, ou null se nao criou.
    */
-  private ensurePartnerLegalEntityFromXmlParty(organizationId: string, businessPartnerId: string | null, party: Record<string, unknown> | undefined): string | null {
+  private ensurePartnerLegalEntityFromXmlParty(organizationId: string, party: Record<string, unknown> | undefined): string | null {
     if (!party) return null;
     const cnpj = this.onlyDigits(String(party.cnpjCpf ?? ""));
     if (cnpj.length !== 14 || !isValidCnpj(cnpj)) return null;
     if (this.db.prepare("SELECT 1 FROM partner_legal_entities WHERE cnpj = ?").get(cnpj)) return null;
     if ((this.db.prepare("SELECT cnpj FROM legal_entities").all() as Array<{ cnpj: string | null }>).some((row) => this.onlyDigits(String(row.cnpj ?? "")) === cnpj)) return null;
-    if (businessPartnerId) {
-      // Clientes valem para as duas organizacoes (ex.: THADEU NOTAS, da Villa,
-      // responde por notas da Grao SP): vincula mesmo se o cliente for da outra.
-      if (!this.db.prepare("SELECT 1 FROM business_partners WHERE id = ?").get(businessPartnerId)) businessPartnerId = null;
-    }
     const textOf = (value: unknown): string | null => {
       const cleaned = typeof value === "string" ? value.trim() : "";
       return cleaned ? cleaned : null;
@@ -6410,7 +6404,7 @@ export class AppRepository {
     const id = randomUUID();
     const now = new Date().toISOString();
     this.upsertLocalRow("partner_legal_entities", {
-      id, organization_id: organizationId, business_partner_id: businessPartnerId, legal_name: legalName, trade_name: textOf(party.tradeName) ?? legalName,
+      id, organization_id: organizationId, business_partner_id: null, legal_name: legalName, trade_name: textOf(party.tradeName) ?? legalName,
       cnpj, state_registration: textOf(party.stateRegistration), municipal_registration: null, email: null,
       phone: phone.length >= 8 && phone.length <= 13 ? phone : null,
       address_line: textOf(party.street), address_number: textOf(party.number), address_complement: textOf(party.complement), district: textOf(party.district),
@@ -6421,8 +6415,7 @@ export class AppRepository {
   }
 
   /**
-   * Notas ja lancadas sem empresa vinculada: acha (ou cadastra, ligada ao
-   * responsavel) a empresa de quem esta no XML gravado e vincula a nota. Nao
+   * Notas ja lancadas sem empresa vinculada: acha (ou cadastra, avulsa) a empresa de quem esta no XML gravado e vincula a nota. Nao
    * mexe em valores, operacoes nem cobrancas. dryRun so' conta.
    */
   linkMissingXmlCompanies(input: { organizationId?: string | null; dryRun?: boolean } = {}): { documents: number; linkedExisting: number; created: number; skipped: number; createdCompanies: string[] } {
@@ -6460,7 +6453,7 @@ export class AppRepository {
           result.documents += 1;
           continue;
         } else {
-          entityId = this.ensurePartnerLegalEntityFromXmlParty(row.organization_id, row.responsible_partner_id, party);
+          entityId = this.ensurePartnerLegalEntityFromXmlParty(row.organization_id, party);
           if (!entityId) { result.skipped += 1; continue; }
           result.created += 1;
           result.createdCompanies.push(String(party?.legalName ?? cnpj));

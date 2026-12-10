@@ -1225,7 +1225,7 @@ describe("remessa de sacaria (big bag vazio)", () => {
 });
 
 describe("empresa da nota nao cadastrada", () => {
-  it("ao importar, cadastra a empresa do destinatario com os dados do XML e vincula ao cliente responsavel", async () => {
+  it("ao importar, cadastra a empresa do destinatario com os dados do XML, sem vincular a cliente", async () => {
     const { repo, db, partnerId, productId, dir } = await setup();
     try {
       const key = makeAccessKey(9101);
@@ -1241,7 +1241,8 @@ describe("empresa da nota nao cadastrada", () => {
       expect(detail.document.partnerLegalEntityId).not.toBeNull();
       const company = (repo as unknown as { getPartnerLegalEntity(id: string): Record<string, unknown> }).getPartnerLegalEntity(detail.document.partnerLegalEntityId as string);
       expect(company).toMatchObject({ cnpj: partnerCnpj, legalName: "Cliente XML Ltda", stateRegistration: "456", city: "Sao Paulo", state: "SP", postalCode: "01000000", addressLine: "Rua B", addressNumber: "2" });
-      expect(repo.listPartnerLegalEntities(partnerId).map((entity) => entity.cnpj)).toContain(partnerCnpj);
+      expect(company.businessPartnerId).toBeNull();
+      expect(repo.listPartnerLegalEntities(partnerId).map((entity) => entity.cnpj)).not.toContain(partnerCnpj);
     } finally { db.close(); }
   });
 
@@ -1260,7 +1261,7 @@ describe("empresa da nota nao cadastrada", () => {
       const applied = repo.linkMissingXmlCompanies({ dryRun: false });
       expect(applied).toMatchObject({ documents: 1, created: 1, createdCompanies: ["BARREIRAS CAFE LTDA"] });
       const linkedId = repo.getFiscalDocument(doc.document.id).document.partnerLegalEntityId as string;
-      expect((repo as unknown as { getPartnerLegalEntity(id: string): Record<string, unknown> }).getPartnerLegalEntity(linkedId)).toMatchObject({ cnpj: "12775208000161", businessPartnerId: partnerId, state: "BA", postalCode: "47800000" });
+      expect((repo as unknown as { getPartnerLegalEntity(id: string): Record<string, unknown> }).getPartnerLegalEntity(linkedId)).toMatchObject({ cnpj: "12775208000161", businessPartnerId: null, state: "BA", postalCode: "47800000" });
       expect(repo.linkMissingXmlCompanies({ dryRun: false }).documents).toBe(0);
     } finally { db.close(); }
   });
