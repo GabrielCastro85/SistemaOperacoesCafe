@@ -1223,3 +1223,45 @@ describe("remessa de sacaria (big bag vazio)", () => {
     } finally { ctx.db.close(); }
   });
 });
+
+describe("empresa da nota nao cadastrada", () => {
+  it("ao importar, cadastra a empresa do destinatario com os dados do XML e vincula ao cliente responsavel", async () => {
+    const { repo, db, partnerId, productId, dir } = await setup();
+    try {
+      const key = makeAccessKey(9101);
+      const filePath = join(dir, "nfe-empresa-nova.xml");
+      writeFileSync(filePath, nfeXml(key), "utf8");
+      const inspection = inspectXmlFile(filePath, "11111111-1111-4111-8111-111111111121");
+      const job = repo.createXmlImportDraft({ organizationId: villaId, sourceType: "FILE", selectedFolder: null, includeSubfolders: false, settings: { ownLegalEntityId, clientPartnerId: partnerId, operationScope: "EXTERNAL", productId, createOperations: true } });
+      const file = repo.addXmlImportFile({ importJobId: job.id, originalFileName: inspection.originalFileName, fileHash: inspection.fileHash, fileSize: inspection.fileSize, xmlType: inspection.xmlType, accessKey: inspection.accessKey, status: inspection.status, errorCode: null, errorMessage: null, warningCodes: inspection.warnings, extractedData: inspection.extractedData, resolutionData: null });
+      repo.setXmlImportFileStoredPath(file.id, filePath);
+      const result = await repo.executeXmlImportJob(job.id);
+      expect(result.files[0].errorMessage).toBeNull();
+      const detail = repo.getFiscalDocument(result.files[0].fiscalDocumentId as string);
+      expect(detail.document.partnerLegalEntityId).not.toBeNull();
+      const company = repo.getPartnerLegalEntity(detail.document.partnerLegalEntityId as string);
+      expect(company).toMatchObject({ cnpj: partnerCnpj, legalName: "Cliente XML Ltda", stateRegistration: "456", city: "Sao Paulo", state: "SP", postalCode: "01000000", addressLine: "Rua B", addressNumber: "2" });
+      expect(repo.listPartnerLegalEntities(partnerId).map((entity) => entity.cnpj)).toContain(partnerCnpj);
+    } finally { db.close(); }
+  });
+
+  it("notas antigas sem empresa: a passada cadastra/vincula pelo XML gravado e o dryRun so' conta", async () => {
+    const { repo, db, partnerId } = await setup();
+    try {
+      const doc = repo.createFiscalDocument({ organizationId: villaId, ownLegalEntityId, responsiblePartnerId: partnerId, partnerLegalEntityId: null, accessKey: null, documentNumber: "3129", series: "1", issueDate: "2026-09-28", totalAmountCents: 100000, hasPendingIssues: false, pendingNotes: null, notes: null });
+      db.prepare("UPDATE fiscal_documents SET direction = 'OUTBOUND', fiscal_snapshot_json = ? WHERE id = ?").run(JSON.stringify({
+        issuer: { legalName: "Villa Coffee MG", cnpjCpf: ownCnpj, state: "MG" },
+        recipient: { legalName: "BARREIRAS CAFE LTDA", tradeName: null, cnpjCpf: "12775208000161", stateRegistration: "99", city: "Barreiras", state: "BA", cep: "47800000" }
+      }), doc.document.id);
+      const preview = repo.linkMissingXmlCompanies({ dryRun: true });
+      expect(preview).toMatchObject({ documents: 1, created: 1, linkedExisting: 0 });
+      expect(repo.getFiscalDocument(doc.document.id).document.partnerLegalEntityId).toBeNull();
+
+      const applied = repo.linkMissingXmlCompanies({ dryRun: false });
+      expect(applied).toMatchObject({ documents: 1, created: 1, createdCompanies: ["BARREIRAS CAFE LTDA"] });
+      const linkedId = repo.getFiscalDocument(doc.document.id).document.partnerLegalEntityId as string;
+      expect(repo.getPartnerLegalEntity(linkedId)).toMatchObject({ cnpj: "12775208000161", businessPartnerId: partnerId, state: "BA", postalCode: "47800000" });
+      expect(repo.linkMissingXmlCompanies({ dryRun: false }).documents).toBe(0);
+    } finally { db.close(); }
+  });
+});

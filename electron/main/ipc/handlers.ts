@@ -1492,6 +1492,10 @@ export function registerIpcHandlers(ipcMain: IpcMain, context: AppContext, repos
       if (!printWindow.isDestroyed()) printWindow.destroy();
     }
   });
+  handle(IPC_CHANNELS.linkMissingXmlCompanies, (_event, payload: unknown) => {
+    const data = z.object({ organizationId: z.string().uuid().nullable().optional(), dryRun: z.boolean().optional() }).parse(payload ?? {});
+    return repository.linkMissingXmlCompanies({ organizationId: data.organizationId ?? null, dryRun: data.dryRun ?? true });
+  });
   handle(IPC_CHANNELS.removeDuplicateFiscalDocumentItems, (_event, payload: unknown) => {
     const data = z.object({ fiscalDocumentId: z.string().uuid(), dryRun: z.boolean().optional() }).parse(payload);
     return repository.removeDuplicateFiscalDocumentItems(data.fiscalDocumentId, data.dryRun ?? true);

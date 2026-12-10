@@ -343,6 +343,7 @@ const IPC_CHANNELS = {
   exportChargeCteSheet: "clientCharges:exportCteSheet",
   createChargeCteReceivable: "clientCharges:createCteReceivable",
   removeDuplicateFiscalDocumentItems: "fiscalDocuments:removeDuplicateItems",
+  linkMissingXmlCompanies: "fiscalDocuments:linkMissingCompanies",
   openChargeDocument: "clientCharges:openDocument",
   listLedgerEntries: "clientLedger:listEntries",
   createLedgerEntry: "clientLedger:createEntry",
@@ -811,6 +812,7 @@ export interface OperationsCafeApi {
   listClientCharges: (filters?: { organizationId?: string; clientPartnerId?: string; status?: string; readOnly?: boolean }) => Promise<ClientCharge[]>;
   getClientCharge: (id: string) => Promise<ClientChargeDetail>;
   regenerateChargeDocuments: (id: string) => Promise<ClientChargeDetail>;
+  linkMissingXmlCompanies: (input: { organizationId?: string | null; dryRun?: boolean }) => Promise<{ documents: number; linkedExisting: number; created: number; skipped: number; createdCompanies: string[] }>;
   removeDuplicateFiscalDocumentItems: (input: { fiscalDocumentId: string; dryRun?: boolean }) => Promise<{ fiscalDocumentId: string; documentNumber: string; status: "FIXED" | "WOULD_FIX" | "NOTHING" | "BLOCKED"; removedItems: number; removedOperations: number; reason: string | null }>;
   exportChargeCteSheet: (input: { chargeId: string; format: "pdf" | "xlsx" }) => Promise<boolean>;
   createChargeCteReceivable: (chargeId: string) => Promise<ClientChargeDetail>;
@@ -1266,6 +1268,7 @@ const api: OperationsCafeApi = {
   listClientCharges: (filters) => ipcRenderer.invoke(IPC_CHANNELS.listClientCharges, filters) as Promise<ClientCharge[]>,
   getClientCharge: (id) => ipcRenderer.invoke(IPC_CHANNELS.getClientCharge, id) as Promise<ClientChargeDetail>,
   regenerateChargeDocuments: (id) => ipcRenderer.invoke(IPC_CHANNELS.regenerateChargeDocuments, id) as Promise<ClientChargeDetail>,
+  linkMissingXmlCompanies: (input) => ipcRenderer.invoke(IPC_CHANNELS.linkMissingXmlCompanies, input) as Promise<{ documents: number; linkedExisting: number; created: number; skipped: number; createdCompanies: string[] }>,
   removeDuplicateFiscalDocumentItems: (input) => ipcRenderer.invoke(IPC_CHANNELS.removeDuplicateFiscalDocumentItems, input) as Promise<{ fiscalDocumentId: string; documentNumber: string; status: "FIXED" | "WOULD_FIX" | "NOTHING" | "BLOCKED"; removedItems: number; removedOperations: number; reason: string | null }>,
   exportChargeCteSheet: (input) => ipcRenderer.invoke(IPC_CHANNELS.exportChargeCteSheet, input) as Promise<boolean>,
   createChargeCteReceivable: (chargeId) => ipcRenderer.invoke(IPC_CHANNELS.createChargeCteReceivable, chargeId) as Promise<ClientChargeDetail>,

@@ -39,6 +39,26 @@ const xmlTypeLabels: Record<XmlImportFile["xmlType"], string> = {
   UNKNOWN: "Tipo não identificado"
 };
 
+// Nome e CNPJ do emitente e do destinatario gravados do XML (fiscal_snapshot_json).
+// Nota sem empresa vinculada (so' o cliente responsavel) tambem e' achada pela
+// busca pelo nome/CNPJ de quem esta na nota. Cache por texto do snapshot.
+const snapshotPartiesCache = new Map<string, string[]>();
+function fiscalSnapshotSearchValues(snapshotJson: string | null | undefined): string[] {
+  if (!snapshotJson) return [];
+  const cached = snapshotPartiesCache.get(snapshotJson);
+  if (cached) return cached;
+  let values: string[] = [];
+  try {
+    const snapshot = JSON.parse(snapshotJson) as Record<string, { legalName?: unknown; tradeName?: unknown; cnpjCpf?: unknown } | null | undefined>;
+    values = [snapshot.issuer, snapshot.recipient]
+      .flatMap((party) => (party ? [party.legalName, party.tradeName, party.cnpjCpf] : []))
+      .filter((value): value is string => typeof value === "string" && value.trim() !== "");
+  } catch {
+    values = [];
+  }
+  snapshotPartiesCache.set(snapshotJson, values);
+  return values;
+}
 export function OperationsPage({ data }: { data: BootstrapData }): JSX.Element {
 
   function currentBrazilMonthRange(): { start: string; end: string } {
@@ -1345,7 +1365,8 @@ export function OperationsPage({ data }: { data: BootstrapData }): JSX.Element {
       ownEntity?.cnpj,
       partnerEntity?.legalName,
       partnerEntity?.tradeName,
-      partnerEntity?.cnpj
+      partnerEntity?.cnpj,
+      ...fiscalSnapshotSearchValues(document.fiscalSnapshotJson)
     ];
 
     return searchableValues.some((value) => normalizeDocumentSearch(value).includes(term));
