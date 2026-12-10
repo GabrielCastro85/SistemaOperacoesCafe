@@ -1239,7 +1239,7 @@ describe("empresa da nota nao cadastrada", () => {
       expect(result.files[0].errorMessage).toBeNull();
       const detail = repo.getFiscalDocument(result.files[0].fiscalDocumentId as string);
       expect(detail.document.partnerLegalEntityId).not.toBeNull();
-      const company = repo.getPartnerLegalEntity(detail.document.partnerLegalEntityId as string);
+      const company = (repo as unknown as { getPartnerLegalEntity(id: string): Record<string, unknown> }).getPartnerLegalEntity(detail.document.partnerLegalEntityId as string);
       expect(company).toMatchObject({ cnpj: partnerCnpj, legalName: "Cliente XML Ltda", stateRegistration: "456", city: "Sao Paulo", state: "SP", postalCode: "01000000", addressLine: "Rua B", addressNumber: "2" });
       expect(repo.listPartnerLegalEntities(partnerId).map((entity) => entity.cnpj)).toContain(partnerCnpj);
     } finally { db.close(); }
@@ -1260,7 +1260,7 @@ describe("empresa da nota nao cadastrada", () => {
       const applied = repo.linkMissingXmlCompanies({ dryRun: false });
       expect(applied).toMatchObject({ documents: 1, created: 1, createdCompanies: ["BARREIRAS CAFE LTDA"] });
       const linkedId = repo.getFiscalDocument(doc.document.id).document.partnerLegalEntityId as string;
-      expect(repo.getPartnerLegalEntity(linkedId)).toMatchObject({ cnpj: "12775208000161", businessPartnerId: partnerId, state: "BA", postalCode: "47800000" });
+      expect((repo as unknown as { getPartnerLegalEntity(id: string): Record<string, unknown> }).getPartnerLegalEntity(linkedId)).toMatchObject({ cnpj: "12775208000161", businessPartnerId: partnerId, state: "BA", postalCode: "47800000" });
       expect(repo.linkMissingXmlCompanies({ dryRun: false }).documents).toBe(0);
     } finally { db.close(); }
   });

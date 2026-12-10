@@ -6394,8 +6394,9 @@ export class AppRepository {
     if (this.db.prepare("SELECT 1 FROM partner_legal_entities WHERE cnpj = ?").get(cnpj)) return null;
     if ((this.db.prepare("SELECT cnpj FROM legal_entities").all() as Array<{ cnpj: string | null }>).some((row) => this.onlyDigits(String(row.cnpj ?? "")) === cnpj)) return null;
     if (businessPartnerId) {
-      const partner = this.db.prepare("SELECT organization_id FROM business_partners WHERE id = ?").get(businessPartnerId) as { organization_id: string } | undefined;
-      if (!partner || partner.organization_id !== organizationId) businessPartnerId = null;
+      // Clientes valem para as duas organizacoes (ex.: THADEU NOTAS, da Villa,
+      // responde por notas da Grao SP): vincula mesmo se o cliente for da outra.
+      if (!this.db.prepare("SELECT 1 FROM business_partners WHERE id = ?").get(businessPartnerId)) businessPartnerId = null;
     }
     const textOf = (value: unknown): string | null => {
       const cleaned = typeof value === "string" ? value.trim() : "";
