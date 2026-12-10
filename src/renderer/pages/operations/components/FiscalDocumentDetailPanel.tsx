@@ -10,6 +10,7 @@ import { SelectField, TextField } from "../../../components/forms/LegacyFields";
 import { PartnerQuickSearch } from "../../../components/forms/PartnerQuickSearch";
 import { requestTextInput } from "../../../utils/dialogs";
 import { decimalTextBr } from "../operationsFormatters";
+import { NfeDataCard } from "./NfeDataCard";
 import { AdminBlock, FormGrid } from "../../../components/layout/SectionPrimitives";
 import type { useFiscalDocumentDetailState } from "../hooks/useFiscalDocumentDetailState";
 
@@ -48,6 +49,7 @@ export function FiscalDocumentDetailPanel({ detail, state, message, operationTyp
   const saleLeg = detail.operations.find((op) => op.operationType === "SALE") ?? null;
   return (
     <AdminBlock title={`Detalhe da nota ${detail.document.documentNumber}`}>
+        <NfeDataCard document={detail.document} />
         <FormGrid>
           <PartnerQuickSearch label="Corrigir responsavel da nota" value={replacementPartnerId} onChange={setReplacementPartnerId} partners={[...partners, ...secondaryPartners].filter((partner, index, all) => all.findIndex((item) => item.id === partner.id) === index && partner.roles.includes(detail.document.direction === "INBOUND" ? "SUPPLIER" : "CLIENT"))} legalEntities={partnerLegalEntities} />
           <button disabled={!replacementPartnerId || replacementPartnerId === detail.document.responsiblePartnerId || detail.document.status === "CANCELED" || detail.operations.some((op) => op.billingStatus !== "UNBILLED" || op.purchaseSettlementStatus !== "UNSETTLED")} onClick={async () => {

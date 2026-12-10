@@ -8134,3 +8134,25 @@ html.site .fs-account[aria-current="true"], .fs-account[aria-current="true"] { b
   .fs-search input { width: 100%; }
   .fs-search { flex-basis: 100%; }
 }
+
+/* Dados da NF-e no detalhe da nota (NfeDataCard). */
+.nfe-data { margin-top: 0; }
+.nfe-data__key { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 12px 20px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px; background: color-mix(in srgb, var(--surface) 70%, #fff); }
+.nfe-data__key > div:first-child { display: grid; gap: 4px; min-width: 0; }
+.nfe-data__key span, .nfe-data__party > span, .nfe-data__facts dt { color: var(--muted); font-size: .75rem; text-transform: uppercase; letter-spacing: .04em; }
+.nfe-data__key code { font-size: 1rem; font-weight: 600; letter-spacing: .02em; word-break: break-word; }
+.nfe-data__key-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.nfe-data__key-actions small { color: var(--muted); }
+.nfe-data__link { display: inline-flex; align-items: center; min-height: 38px; padding: 0 14px; border: 1px solid var(--border); border-radius: 10px; color: inherit; font-weight: 600; text-decoration: none; background: #fff; }
+.nfe-data__link:hover { border-color: currentColor; }
+.nfe-data__parties { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; margin-top: 14px; }
+.nfe-data__party { display: grid; gap: 3px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px; }
+.nfe-data__party small { color: var(--muted); }
+.nfe-data__facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px 20px; margin: 14px 0 0; }
+.nfe-data__facts > div { display: grid; gap: 3px; min-width: 0; }
+.nfe-data__facts dd { margin: 0; word-break: break-word; }
+.nfe-data__facts dd code { display: block; font-size: .85rem; }
+.nfe-data__wide { grid-column: 1 / -1; }
+.nfe-data__info { margin-top: 14px; }
+.nfe-data__info summary { cursor: pointer; font-weight: 600; }
+.nfe-data__info p { margin: 8px 0 0; white-space: pre-wrap; color: var(--muted); }
