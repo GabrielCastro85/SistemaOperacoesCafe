@@ -127,9 +127,9 @@ describe("renderer design system", () => {
     const handlerSource = readFileSync("electron/main/ipc/handlers.ts", "utf8");
 
     expect(pageSource).toContain("generateDealConfirmationPreview(detail.confirmation.id, currentDraftFields())");
-    expect(pageSource).toContain("issueDealConfirmation(detail.confirmation.id, currentDraftFields())");
+    expect(pageSource).toContain("issueDealConfirmation(detail.confirmation.id, currentDraftFields(), { skipDigitalSignature })");
     expect(handlerSource).toContain("repository.generateDealConfirmationPreview(id, data.draftInput)");
-    expect(handlerSource).toContain("repository.issueDealConfirmation(id, data.draftInput)");
+    expect(handlerSource).toContain("repository.issueDealConfirmation(id, data.draftInput, ");
   });
 
   it("keeps received and issued invoices in one Notas tab (direction from the XML) and requires the exact counterparty CNPJ in manual entry", () => {

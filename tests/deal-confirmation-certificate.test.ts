@@ -74,6 +74,23 @@ describe("confirmacao assinada com certificado", () => {
     expect(pdfText).toMatch(/\/URI\s*\(https:\/\/validar\.iti\.gov\.br\/\)/);
     expect(issued.confirmation.status).toBe("ISSUED");
 
+    // Com o certificado cadastrado, da para emitir sem assinatura (caixa desmarcada na tela).
+    const unsignedDraft = repo.createDealConfirmationDraft({ organizationId: villaId, ownLegalEntityId, confirmationDate: "2026-12-03", paymentTermsSnapshot: "A vista", deliveryLocationSnapshot: "Armazem", qualityTermsSnapshot: "Padrao", generalTermsSnapshot: "Revisado" });
+    repo.addDealConfirmationParty({ dealConfirmationId: unsignedDraft.confirmation.id, partyRole: "SELLER", businessPartnerId: seller.id, partnerLegalEntityId: null, ownLegalEntityId: null, manualName: null, representativeName: null, sortOrder: 1 });
+    repo.addDealConfirmationParty({ dealConfirmationId: unsignedDraft.confirmation.id, partyRole: "BUYER", businessPartnerId: null, partnerLegalEntityId: null, ownLegalEntityId, manualName: null, representativeName: null, sortOrder: 2 });
+    repo.addDealConfirmationItem({
+      dealConfirmationId: unsignedDraft.confirmation.id, sortOrder: 0, productId: product.id, productNameSnapshot: "Cafe", productDescriptionSnapshot: "Cafe arabica", cropSnapshot: "2026",
+      qualitySnapshot: "Bebida dura", packagingSnapshot: "Sacas", originSnapshot: "Sul de Minas", destinationSnapshot: "Armazem", quantitySacksDecimal: "100", sackWeightKgDecimal: "60",
+      unitPriceDecimal: "930", totalAmountCents: null, totalOverrideReason: null, deliveryStartDate: "2026-12-03", deliveryEndDate: "2026-12-10", deliveryLocationSnapshot: "Armazem", notes: null
+    });
+    draw.mockClear();
+    const unsigned = await repo.issueDealConfirmation(unsignedDraft.confirmation.id, undefined, { skipDigitalSignature: true });
+    const unsignedDoc = unsigned.documents.find((doc) => doc.documentType === "ISSUED_ORIGINAL")!;
+    expect(readFileSync(unsignedDoc.storedFilePath!).toString("latin1")).not.toContain("/ByteRange");
+    expect(draw.mock.calls.some(([value]) => String(value) === "Assinado digitalmente por")).toBe(false);
+    expect(unsignedDoc.notes ?? "").not.toContain("assinado digitalmente");
+    expect(unsigned.confirmation.status).toBe("ISSUED");
+
     // Certificado removido: a proxima emissao sai sem assinatura (empresa sem certificado).
     repo.removeLegalEntityCertificate(ownLegalEntityId);
     expect(repo.listLegalEntityCertificates().find((item) => item.legalEntityId === ownLegalEntityId)?.certificate).toBeNull();

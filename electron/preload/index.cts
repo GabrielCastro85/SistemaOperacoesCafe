@@ -925,7 +925,7 @@ export interface OperationsCafeApi {
   validateDealForIssue: (id: string) => Promise<DealConfirmationDetail["pendingIssues"]>;
   submitDealConfirmationForReview: (id: string) => Promise<DealConfirmationDetail>;
   generateDealConfirmationPreview: (id: string, draftInput?: unknown) => Promise<DealConfirmationDetail | null>;
-  issueDealConfirmation: (id: string, draftInput?: unknown) => Promise<DealConfirmationDetail | null>;
+  issueDealConfirmation: (id: string, draftInput?: unknown, options?: { skipDigitalSignature?: boolean }) => Promise<DealConfirmationDetail | null>;
   markDealConfirmationSentForSignature: (id: string) => Promise<DealConfirmationDetail>;
   listLegalEntityCertificates: () => Promise<Array<{ legalEntityId: string; tradeName: string; legalName: string; cnpj: string | null; certificate: { legalEntityId: string; subjectName: string; cnpj: string | null; issuerName: string; validFrom: string; validTo: string; uploadedAt: string; uploadedBy: string | null } | null }>>;
   saveLegalEntityCertificate: (input: { legalEntityId: string; password: string }) => Promise<boolean>;
@@ -1381,7 +1381,7 @@ const api: OperationsCafeApi = {
   validateDealForIssue: (id) => ipcRenderer.invoke(IPC_CHANNELS.validateDealForIssue, id) as Promise<DealConfirmationDetail["pendingIssues"]>,
   submitDealConfirmationForReview: (id) => ipcRenderer.invoke(IPC_CHANNELS.submitDealConfirmationForReview, id) as Promise<DealConfirmationDetail>,
   generateDealConfirmationPreview: (id, draftInput) => ipcRenderer.invoke(IPC_CHANNELS.generateDealConfirmationPreview, { id, draftInput }) as Promise<DealConfirmationDetail | null>,
-  issueDealConfirmation: (id, draftInput) => ipcRenderer.invoke(IPC_CHANNELS.issueDealConfirmation, { id, draftInput }) as Promise<DealConfirmationDetail | null>,
+  issueDealConfirmation: (id, draftInput, options) => ipcRenderer.invoke(IPC_CHANNELS.issueDealConfirmation, { id, draftInput, skipDigitalSignature: options?.skipDigitalSignature === true }) as Promise<DealConfirmationDetail | null>,
   markDealConfirmationSentForSignature: (id) => ipcRenderer.invoke(IPC_CHANNELS.markDealConfirmationSentForSignature, id) as Promise<DealConfirmationDetail>,
   listLegalEntityCertificates: () => ipcRenderer.invoke(IPC_CHANNELS.listLegalEntityCertificates) as Promise<Array<{ legalEntityId: string; tradeName: string; legalName: string; cnpj: string | null; certificate: { legalEntityId: string; subjectName: string; cnpj: string | null; issuerName: string; validFrom: string; validTo: string; uploadedAt: string; uploadedBy: string | null } | null }>>,
   saveLegalEntityCertificate: (input) => ipcRenderer.invoke(IPC_CHANNELS.saveLegalEntityCertificate, input) as Promise<boolean>,

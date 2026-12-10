@@ -115,6 +115,16 @@ export function ConfirmationsPage({ data }: { data: BootstrapData }): JSX.Elemen
   const [confirmations, setConfirmations] = useState<DealConfirmation[]>([]);
   const [confirmationsLoaded, setConfirmationsLoaded] = useState(false);
   const [detail, setDetail] = useState<DealConfirmationDetail | null>(null);
+  // Empresas com certificado A1: so' para elas aparece a escolha de assinar ao emitir.
+  const [certifiedEntityIds, setCertifiedEntityIds] = useState<Set<string>>(new Set());
+  const [signDigitally, setSignDigitally] = useState(true);
+  useEffect(() => {
+    let alive = true;
+    window.operationsCafe.listLegalEntityCertificates()
+      .then((rows) => { if (alive) setCertifiedEntityIds(new Set(rows.filter((row) => row.certificate).map((row) => row.legalEntityId))); })
+      .catch(() => undefined);
+    return () => { alive = false; };
+  }, []);
   const [previewBase64, setPreviewBase64] = useState<string | null>(null);
   const [summary, setSummary] = useState<DealConfirmationSummary | null>(null);
   const [partners, setPartners] = useState<BusinessPartner[]>([]);
@@ -612,14 +622,15 @@ export function ConfirmationsPage({ data }: { data: BootstrapData }): JSX.Elemen
   async function issue(): Promise<void> {
     if (!detail) return;
     try {
-      const updated = await window.operationsCafe.issueDealConfirmation(detail.confirmation.id, currentDraftFields());
+      const skipDigitalSignature = certifiedEntityIds.has(detail.confirmation.ownLegalEntityId) && !signDigitally;
+      const updated = await window.operationsCafe.issueDealConfirmation(detail.confirmation.id, currentDraftFields(), { skipDigitalSignature });
       if (!updated) {
         setMessage("Emissao cancelada. Nenhuma pasta foi escolhida.");
         return;
       }
       setDetail(updated);
       await refreshPreview(updated);
-      setMessage("Fechamento emitido e salvo na pasta escolhida.");
+      setMessage(skipDigitalSignature ? "Fechamento emitido sem assinatura digital e salvo na pasta escolhida." : "Fechamento emitido e salvo na pasta escolhida.");
       await load();
       scrollTo(detailRef);
     } catch (errorValue) {
@@ -1276,7 +1287,8 @@ export function ConfirmationsPage({ data }: { data: BootstrapData }): JSX.Elemen
                 </div>
                 <div className="actions">
                   {detailIsEditable ? <button onClick={() => void generatePreview()}>Salvar e gerar prévia</button> : null}
-                  {detailIsEditable ? <button className="primary" onClick={() => void issue()}>Salvar e emitir fechamento</button> : null}
+                  {detailIsEditable && certifiedEntityIds.has(detail.confirmation.ownLegalEntityId) ? <label className="inline-check confirmation-sign-check" title="Desmarque para emitir este fechamento sem a assinatura do certificado A1 da empresa"><input type="checkbox" checked={signDigitally} onChange={(event) => setSignDigitally(event.target.checked)} /> Assinar com o certificado digital</label> : null}
+                  {detailIsEditable ? <button className="primary" onClick={() => void issue()}>{certifiedEntityIds.has(detail.confirmation.ownLegalEntityId) && !signDigitally ? "Salvar e emitir sem assinatura" : "Salvar e emitir fechamento"}</button> : null}
                   {detailStatus === "ISSUED" ? <button onClick={() => void markSentForSignature()} disabled={markingSentForSignature}>{markingSentForSignature ? "Marcando..." : "Enviada para assinatura"}</button> : null}
                   {detailStatus === "SENT_FOR_SIGNATURE" ? <span className="confirmation-sent-note">✓ Enviada para assinatura{detail.confirmation.sentForSignatureAt ? ` em ${formatDateBr(detail.confirmation.sentForSignatureAt.slice(0, 10))}` : ""}</span> : null}
                   {detailCanImportSigned ? <button onClick={() => void importSigned()}>Importar assinada</button> : null}

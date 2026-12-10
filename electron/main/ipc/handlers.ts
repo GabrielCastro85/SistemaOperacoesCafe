@@ -1930,7 +1930,7 @@ export function registerIpcHandlers(ipcMain: IpcMain, context: AppContext, repos
   handle(IPC_CHANNELS.issueDealConfirmation, async (_event, payload: unknown) => {
     const data = z.union([
       z.string().uuid().transform((id) => ({ id, draftInput: undefined as unknown })),
-      z.object({ id: z.string().uuid(), draftInput: z.unknown().optional() })
+      z.object({ id: z.string().uuid(), draftInput: z.unknown().optional(), skipDigitalSignature: z.boolean().optional() })
     ]).parse(payload);
     const { id } = data;
     const current = repository.getDealConfirmation(id);
@@ -1938,7 +1938,7 @@ export function registerIpcHandlers(ipcMain: IpcMain, context: AppContext, repos
     const targetPath = await selectExportPdfPath("Salvar fechamento emitido", suggestedName);
     if (!targetPath) return null;
 
-    const detail = await repository.issueDealConfirmation(id, data.draftInput);
+    const detail = await repository.issueDealConfirmation(id, data.draftInput, { skipDigitalSignature: "skipDigitalSignature" in data ? data.skipDigitalSignature === true : false });
     copyCurrentDealDocumentToPath(repository, detail.confirmation.issuedDocumentVersionId, targetPath);
     return detail;
   });

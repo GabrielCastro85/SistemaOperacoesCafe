@@ -8682,7 +8682,9 @@ export class AppRepository {
     return this.generateDealDocument(id, true);
   }
 
-  async issueDealConfirmation(id: string, draftInput?: unknown): Promise<DealConfirmationDetail> {
+  // skipDigitalSignature: emite sem o certificado A1 mesmo que a empresa tenha um
+  // (pedido do Gabriel, 10/12/2026: escolher na hora de emitir).
+  async issueDealConfirmation(id: string, draftInput?: unknown, options: { skipDigitalSignature?: boolean } = {}): Promise<DealConfirmationDetail> {
     if (draftInput !== undefined) this.updateDealConfirmationDraft(id, draftInput);
     const issues = this.validateDealForIssue(id);
     if (issues.some((issue) => issue.severity === "critical")) throw new Error(`Pendencias criticas impedem emissao: ${issues.map((issue) => issue.message).join("; ")}`);
@@ -8698,7 +8700,7 @@ export class AppRepository {
     });
     prepare();
     const versionId = randomUUID();
-    const generated = await this.generateDealDocumentVersion(id, "ISSUED_ORIGINAL", versionId, false, "Documento original emitido");
+    const generated = await this.generateDealDocumentVersion(id, "ISSUED_ORIGINAL", versionId, false, "Documento original emitido", !options.skipDigitalSignature);
     const issuedAt = new Date().toISOString();
     const finalize = this.db.transaction(() => {
       this.db.prepare("UPDATE deal_confirmations SET status = 'ISSUED', signature_status = 'NOT_SENT', issued_at = ?, issued_document_version_id = ?, updated_at = ? WHERE id = ?")
@@ -9697,14 +9699,14 @@ export class AppRepository {
     return number;
   }
 
-  private async generateDealDocumentVersion(id: string, documentType: DealConfirmationDocumentVersion["documentType"], versionId: string, draft: boolean, notes: string): Promise<DealConfirmationDocumentVersion> {
+  private async generateDealDocumentVersion(id: string, documentType: DealConfirmationDocumentVersion["documentType"], versionId: string, draft: boolean, notes: string, signDigitally = true): Promise<DealConfirmationDocumentVersion> {
     if (!this.directories) throw new Error("Diretorios locais nao configurados.");
     const detail = this.getDealConfirmation(id);
     const organization = this.getOrganization(detail.confirmation.organizationId);
     const ownLegalEntity = this.getLegalEntity(detail.confirmation.ownLegalEntityId);
     // Emissao definitiva sai assinada com o certificado A1 da empresa, quando
     // ela tem um cadastrado (Configuracoes > Certificados digitais).
-    const certificate = draft ? null : getCertificate(this.directories.settingsDir, ownLegalEntity.id);
+    const certificate = draft || !signDigitally ? null : getCertificate(this.directories.settingsDir, ownLegalEntity.id);
     const settingsDir = this.directories.settingsDir;
     const digitalSignature = certificate ? {
       stampLines: certificateStampLines(certificate, new Date()),
