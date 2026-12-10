@@ -2152,3 +2152,70 @@ export interface CompanyPeriodNotesResult {
 }
 
 export interface CompanyPeriodNotesTotal { documents: number; sacksDecimal: string; totalAmountCents: number }
+
+// ---------- Consulta de NF-e ----------
+export type FiscalDocumentAttachmentKind = "PAYMENT_PROOF" | "DEAL_CONFIRMATION" | "NFE_PDF" | "MDFE_XML" | "MDFE_PDF" | "OTHER";
+
+export interface FiscalDocumentAttachment {
+  id: string;
+  fiscalDocumentId: string;
+  kind: FiscalDocumentAttachmentKind;
+  originalFileName: string;
+  mimeType: string;
+  fileSize: number;
+  notes: string | null;
+  createdByUsername: string | null;
+  createdAt: string;
+}
+
+export interface NfeConsultRow {
+  id: string;
+  organizationId: string;
+  documentNumber: string;
+  series: string | null;
+  issueDate: string;
+  importedAt: string | null;
+  status: FiscalDocumentStatus;
+  direction: string | null;
+  accessKey: string | null;
+  totalAmountCents: number;
+  ownEntityLabel: string;
+  issuerName: string | null;
+  issuerCnpj: string | null;
+  recipientName: string | null;
+  recipientCnpj: string | null;
+  clientName: string | null;
+  hasXml: boolean;
+  attachmentCount: number;
+  dealConfirmationCount: number;
+}
+
+export interface NfeConsultSearchResult {
+  rows: NfeConsultRow[];
+  total: number;
+  limited: boolean;
+}
+
+export interface NfeDossierDealDocument {
+  id: string;
+  documentType: string;
+  originalFileName: string;
+  isCurrent: boolean;
+  createdAt: string;
+}
+
+export interface NfeDossierDeal {
+  id: string;
+  confirmationNumber: string | null;
+  confirmationDate: string;
+  status: string;
+  documents: NfeDossierDealDocument[];
+}
+
+export interface NfeDossier {
+  row: NfeConsultRow;
+  xmlAvailable: boolean;
+  cancellationXmlAvailable: boolean;
+  deals: NfeDossierDeal[];
+  attachments: FiscalDocumentAttachment[];
+}

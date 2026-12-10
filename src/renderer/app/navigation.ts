@@ -28,6 +28,7 @@ export const navigationGroups: NavigationGroup[] = [
     items: [
       { id: "invoices", label: "Notas e operações", legacyMenu: "Notas e operacoes", path: "/operations", hint: "Lançar, importar XML e conferir as notas", icon: "▦" },
       { id: "companyNotes", label: "Notas por fornecedor", legacyMenu: "Notas por fornecedor", path: "/company-notes", hint: "Notas de um fornecedor ou empresa no período", icon: "▤" },
+      { id: "nfeConsult", label: "Consulta de NF-e", legacyMenu: "Consulta de NF-e", path: "/nfe-consult", hint: "Acha qualquer nota e baixa XML, PDF, fechamentos e comprovantes", icon: "⌕" },
       { id: "warehouseStock", label: "Cafés armazenados", legacyMenu: "Cafes armazenados", path: "/warehouse-stock", hint: "Saldo de café guardado nos armazéns", icon: "▣" },
       { id: "productAliases", label: "Reconhecimento de produtos", legacyMenu: "Aliases de produto", path: "/imports/xml/product-aliases", hint: "Ensina o sistema a reconhecer os produtos do XML", icon: "≈" }
     ]
@@ -101,6 +102,7 @@ export function legacyMenuFromPath(path: string): string {
   if (normalized.startsWith("/operations")) return "Notas e operacoes";
   if (normalized.startsWith("/warehouse-stock")) return "Cafes armazenados";
   if (normalized.startsWith("/company-notes")) return "Notas por fornecedor";
+  if (normalized.startsWith("/nfe-consult")) return "Consulta de NF-e";
   if (normalized.startsWith("/assistant")) return "Assistente";
   if (normalized.startsWith("/products")) return "Produtos";
   if (normalized.startsWith("/billing/rates")) return "Regras por saca";

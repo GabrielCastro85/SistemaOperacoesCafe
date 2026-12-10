@@ -85,8 +85,7 @@ import type {
   DealConfirmationTemplate,
   DealPaymentTerm,
   Organization,
-  OrganizationListItem
-} from "../../src/shared/types/domain.js";
+  OrganizationListItem, FiscalDocumentAttachment, FiscalDocumentAttachmentKind, NfeConsultSearchResult, NfeDossier } from "../../src/shared/types/domain.js";
 import type { UpdateStatus } from "../../src/shared/types/updater.js";
 import type { PeriodComparisonInput, PeriodComparisonReport } from "../../src/shared/utils/periodComparison.js";
 import type { saveInstallationProfileSchema } from "../../src/shared/schemas/domainSchemas.js";
@@ -343,6 +342,15 @@ const IPC_CHANNELS = {
   exportChargeCteSheet: "clientCharges:exportCteSheet",
   createChargeCteReceivable: "clientCharges:createCteReceivable",
   removeDuplicateFiscalDocumentItems: "fiscalDocuments:removeDuplicateItems",
+  nfeConsultSearch: "nfeConsult:search",
+  nfeConsultDossier: "nfeConsult:dossier",
+  nfeConsultDownloadXml: "nfeConsult:downloadXml",
+  nfeConsultDownloadDanfe: "nfeConsult:downloadDanfe",
+  nfeConsultDownloadAttachment: "nfeConsult:downloadAttachment",
+  nfeConsultDownloadDealDocument: "nfeConsult:downloadDealDocument",
+  nfeConsultDownloadZip: "nfeConsult:downloadZip",
+  nfeConsultAddAttachments: "nfeConsult:addAttachments",
+  nfeConsultRemoveAttachment: "nfeConsult:removeAttachment",
   linkMissingXmlCompanies: "fiscalDocuments:linkMissingCompanies",
   openChargeDocument: "clientCharges:openDocument",
   listLedgerEntries: "clientLedger:listEntries",
@@ -812,6 +820,15 @@ export interface OperationsCafeApi {
   listClientCharges: (filters?: { organizationId?: string; clientPartnerId?: string; status?: string; readOnly?: boolean }) => Promise<ClientCharge[]>;
   getClientCharge: (id: string) => Promise<ClientChargeDetail>;
   regenerateChargeDocuments: (id: string) => Promise<ClientChargeDetail>;
+  nfeConsultSearch: (input: { search?: string | null; status?: "ALL" | "ACTIVE" | "CANCELED"; organizationId?: string | null; ownLegalEntityId?: string | null; periodStart?: string | null; periodEnd?: string | null; limit?: number }) => Promise<NfeConsultSearchResult>;
+  nfeConsultDossier: (id: string) => Promise<NfeDossier>;
+  nfeConsultDownloadXml: (id: string) => Promise<boolean>;
+  nfeConsultDownloadDanfe: (id: string) => Promise<boolean>;
+  nfeConsultDownloadAttachment: (id: string) => Promise<boolean>;
+  nfeConsultDownloadDealDocument: (id: string) => Promise<boolean>;
+  nfeConsultDownloadZip: (id: string) => Promise<boolean>;
+  nfeConsultAddAttachments: (input: { fiscalDocumentId: string; kind: FiscalDocumentAttachmentKind; notes?: string | null }) => Promise<FiscalDocumentAttachment[]>;
+  nfeConsultRemoveAttachment: (input: { id: string; reason?: string | null }) => Promise<void>;
   linkMissingXmlCompanies: (input: { organizationId?: string | null; dryRun?: boolean }) => Promise<{ documents: number; linkedExisting: number; created: number; skipped: number; createdCompanies: string[] }>;
   removeDuplicateFiscalDocumentItems: (input: { fiscalDocumentId: string; dryRun?: boolean }) => Promise<{ fiscalDocumentId: string; documentNumber: string; status: "FIXED" | "WOULD_FIX" | "NOTHING" | "BLOCKED"; removedItems: number; removedOperations: number; reason: string | null }>;
   exportChargeCteSheet: (input: { chargeId: string; format: "pdf" | "xlsx" }) => Promise<boolean>;
@@ -1268,6 +1285,15 @@ const api: OperationsCafeApi = {
   listClientCharges: (filters) => ipcRenderer.invoke(IPC_CHANNELS.listClientCharges, filters) as Promise<ClientCharge[]>,
   getClientCharge: (id) => ipcRenderer.invoke(IPC_CHANNELS.getClientCharge, id) as Promise<ClientChargeDetail>,
   regenerateChargeDocuments: (id) => ipcRenderer.invoke(IPC_CHANNELS.regenerateChargeDocuments, id) as Promise<ClientChargeDetail>,
+  nfeConsultSearch: (input) => ipcRenderer.invoke(IPC_CHANNELS.nfeConsultSearch, input) as Promise<NfeConsultSearchResult>,
+  nfeConsultDossier: (id) => ipcRenderer.invoke(IPC_CHANNELS.nfeConsultDossier, id) as Promise<NfeDossier>,
+  nfeConsultDownloadXml: (id) => ipcRenderer.invoke(IPC_CHANNELS.nfeConsultDownloadXml, id) as Promise<boolean>,
+  nfeConsultDownloadDanfe: (id) => ipcRenderer.invoke(IPC_CHANNELS.nfeConsultDownloadDanfe, id) as Promise<boolean>,
+  nfeConsultDownloadAttachment: (id) => ipcRenderer.invoke(IPC_CHANNELS.nfeConsultDownloadAttachment, id) as Promise<boolean>,
+  nfeConsultDownloadDealDocument: (id) => ipcRenderer.invoke(IPC_CHANNELS.nfeConsultDownloadDealDocument, id) as Promise<boolean>,
+  nfeConsultDownloadZip: (id) => ipcRenderer.invoke(IPC_CHANNELS.nfeConsultDownloadZip, id) as Promise<boolean>,
+  nfeConsultAddAttachments: (input) => ipcRenderer.invoke(IPC_CHANNELS.nfeConsultAddAttachments, input) as Promise<FiscalDocumentAttachment[]>,
+  nfeConsultRemoveAttachment: (input) => ipcRenderer.invoke(IPC_CHANNELS.nfeConsultRemoveAttachment, input) as Promise<void>,
   linkMissingXmlCompanies: (input) => ipcRenderer.invoke(IPC_CHANNELS.linkMissingXmlCompanies, input) as Promise<{ documents: number; linkedExisting: number; created: number; skipped: number; createdCompanies: string[] }>,
   removeDuplicateFiscalDocumentItems: (input) => ipcRenderer.invoke(IPC_CHANNELS.removeDuplicateFiscalDocumentItems, input) as Promise<{ fiscalDocumentId: string; documentNumber: string; status: "FIXED" | "WOULD_FIX" | "NOTHING" | "BLOCKED"; removedItems: number; removedOperations: number; reason: string | null }>,
   exportChargeCteSheet: (input) => ipcRenderer.invoke(IPC_CHANNELS.exportChargeCteSheet, input) as Promise<boolean>,

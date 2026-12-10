@@ -9,6 +9,8 @@ import { createHash, randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { join as joinPath } from "node:path";
 import { deterministicUuid } from "./deterministicId.js";
+import { buildZip, safeFileName, storeFiscalDocumentAttachment } from "./fiscalDocumentFiles.js";
+import { buildDanfePdf } from "./danfePdf.js";
 import { isPackagingDocument, isPackagingXmlItem, PACKAGING_OVERRIDE_PREFIX, PACKAGING_PENDING_NOTE, packagingOverrideReason, removePendingNote } from "../../../src/shared/utils/packagingBilling.js";
 import { buildPeriodComparisonReport, periodComparisonInputSchema, type ComparisonSaleRow } from "./periodComparison.js";
 import type { PeriodComparisonReport } from "../../../src/shared/utils/periodComparison.js";
@@ -169,8 +171,7 @@ import type {
   CompanyPeriodNotesResult,
   ReceivedContract,
   ReceivedContractDetail,
-  SkippedXmlNote
-} from "../../../src/shared/types/domain.js";
+  SkippedXmlNote, FiscalDocumentAttachment, FiscalDocumentAttachmentKind, NfeConsultRow, NfeConsultSearchResult, NfeDossier, NfeDossierDeal } from "../../../src/shared/types/domain.js";
 import { formatCurrencyFromCents, isValidCnpj } from "../../../src/shared/utils/format.js";
 import { CHARGE_BANK_FIELD_LABELS } from "../../../src/shared/utils/chargeBankDetails.js";
 import {
@@ -6464,6 +6465,282 @@ export class AppRepository {
     });
     run();
     return result;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Consulta de NF-e: busca de notas (inclusive canceladas) e tudo o que esta
+  // ligado a cada uma (XML, fechamentos, anexos), com download e anexos novos.
+  // ---------------------------------------------------------------------------
+
+  // No site, o XML das notas coletadas fica no banco central (collector_inbox_files).
+  private fiscalXmlProvider: ((accessKey: string) => Promise<Array<{ xmlType: string; content: Buffer }>>) | null = null;
+
+  setFiscalXmlProvider(provider: ((accessKey: string) => Promise<Array<{ xmlType: string; content: Buffer }>>) | null): void {
+    this.fiscalXmlProvider = provider;
+  }
+
+  private nfeConsultTableReady(): boolean {
+    return this.tableExists("fiscal_document_attachments");
+  }
+
+  searchNfeConsult(input: { search?: string | null; status?: "ALL" | "ACTIVE" | "CANCELED" | null; organizationId?: string | null; ownLegalEntityId?: string | null; periodStart?: string | null; periodEnd?: string | null; limit?: number | null }): NfeConsultSearchResult {
+    const normalize = (value: unknown): string => String(value ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^A-Z0-9]/gi, "").toUpperCase();
+    const term = normalize(input.search);
+    const clauses: string[] = [];
+    const params: unknown[] = [];
+    if (input.organizationId) { clauses.push("d.organization_id = ?"); params.push(input.organizationId); }
+    if (input.ownLegalEntityId) { clauses.push("d.own_legal_entity_id = ?"); params.push(input.ownLegalEntityId); }
+    if (input.periodStart) { clauses.push("d.issue_date >= ?"); params.push(input.periodStart); }
+    if (input.periodEnd) { clauses.push("d.issue_date <= ?"); params.push(input.periodEnd); }
+    if (input.status === "CANCELED") clauses.push("d.status = 'CANCELED'");
+    else if (input.status === "ACTIVE") clauses.push("d.status <> 'CANCELED'");
+    type Row = { id: string; organization_id: string; document_number: string | null; series: string | null; issue_date: string; created_at: string | null; status: string; direction: string | null; access_key: string | null; total_amount_cents: number | null; own_legal_entity_id: string; fiscal_snapshot_json: string | null; xml_file_path: string | null; contract_number: string | null; client_name: string | null; partner_name: string | null; partner_trade: string | null; partner_cnpj: string | null };
+    const rows = this.db.prepare(`
+      SELECT d.id, d.organization_id, d.document_number, d.series, d.issue_date, d.created_at, d.status, d.direction, d.access_key, d.total_amount_cents,
+        d.own_legal_entity_id, d.fiscal_snapshot_json, d.xml_file_path, d.contract_number,
+        bp.display_name AS client_name, ple.legal_name AS partner_name, ple.trade_name AS partner_trade, ple.cnpj AS partner_cnpj
+      FROM fiscal_documents d
+      LEFT JOIN business_partners bp ON bp.id = d.responsible_partner_id
+      LEFT JOIN partner_legal_entities ple ON ple.id = d.partner_legal_entity_id
+      ${clauses.length ? `WHERE ${clauses.join(" AND ")}` : ""}
+      ORDER BY d.issue_date DESC, d.created_at DESC
+    `).all(...params) as Row[];
+    const ownLabels = new Map<string, string>();
+    const ownLabel = (id: string): string => {
+      if (!ownLabels.has(id)) {
+        try {
+          const entity = this.getLegalEntity(id);
+          ownLabels.set(id, this.isThirdPartyLegalEntity(entity, input.organizationId ?? null) ? "Terceiro" : ownEntityShortLabel(entity));
+        } catch { ownLabels.set(id, "-"); }
+      }
+      return ownLabels.get(id)!;
+    };
+    const attachmentCounts = new Map<string, number>();
+    if (this.nfeConsultTableReady()) {
+      for (const row of this.db.prepare("SELECT fiscal_document_id AS id, COUNT(*) AS total FROM fiscal_document_attachments WHERE removed_at IS NULL GROUP BY fiscal_document_id").all() as Array<{ id: string; total: number }>) attachmentCounts.set(row.id, Number(row.total));
+    }
+    const dealCounts = new Map<string, number>();
+    for (const row of this.db.prepare(`
+      SELECT fiscal_document_id AS id, COUNT(DISTINCT deal_confirmation_id) AS total FROM (
+        SELECT fiscal_document_id, deal_confirmation_id FROM deal_confirmation_fiscal_documents
+        UNION SELECT o.fiscal_document_id, dco.deal_confirmation_id FROM deal_confirmation_operations dco JOIN operations o ON o.id = dco.operation_id
+      ) GROUP BY fiscal_document_id
+    `).all() as Array<{ id: string; total: number }>) dealCounts.set(row.id, Number(row.total));
+    const partyName = (party?: Record<string, unknown>): string | null => this.stringOrNull(party?.legalName) ?? this.stringOrNull(party?.tradeName);
+    const result: NfeConsultRow[] = [];
+    let total = 0;
+    const limit = Math.max(1, Math.min(Number(input.limit) || 200, 1000));
+    for (const row of rows) {
+      if (!this.isOrganizationAllowed(row.organization_id)) continue;
+      let snapshot: { issuer?: Record<string, unknown>; recipient?: Record<string, unknown> } | null = null;
+      try { snapshot = row.fiscal_snapshot_json ? JSON.parse(row.fiscal_snapshot_json) : null; } catch { snapshot = null; }
+      const issuerName = partyName(snapshot?.issuer);
+      const recipientName = partyName(snapshot?.recipient);
+      const issuerCnpj = this.onlyDigits(String(snapshot?.issuer?.cnpjCpf ?? "")) || this.issuerCnpjFromAccessKey(row.access_key) || null;
+      const recipientCnpj = this.onlyDigits(String(snapshot?.recipient?.cnpjCpf ?? "")) || null;
+      const own = ownLabel(row.own_legal_entity_id);
+      if (term) {
+        const numberDigits = (row.document_number ?? "").replace(/^0+/, "");
+        const haystack = [row.document_number, row.series, row.access_key, row.contract_number, row.client_name, row.partner_name, row.partner_trade, row.partner_cnpj,
+          issuerName, snapshot?.issuer?.tradeName, issuerCnpj, recipientName, snapshot?.recipient?.tradeName, recipientCnpj, own].map(normalize);
+        const numericTerm = /^\d+$/.test(term) ? term.replace(/^0+/, "") : null;
+        if (!(numericTerm && numberDigits === numericTerm) && !haystack.some((value) => value.includes(term))) continue;
+      }
+      total += 1;
+      if (result.length >= limit) continue;
+      result.push({
+        id: row.id,
+        organizationId: row.organization_id,
+        documentNumber: row.document_number ?? "-",
+        series: row.series,
+        issueDate: row.issue_date,
+        importedAt: row.created_at,
+        status: row.status as FiscalDocumentStatus,
+        direction: row.direction,
+        accessKey: row.access_key,
+        totalAmountCents: Number(row.total_amount_cents ?? 0),
+        ownEntityLabel: own,
+        issuerName,
+        issuerCnpj,
+        recipientName,
+        recipientCnpj,
+        clientName: row.client_name,
+        hasXml: Boolean((row.xml_file_path && existsSync(row.xml_file_path)) || (row.access_key && (this.fiscalXmlProvider || row.xml_file_path))),
+        attachmentCount: attachmentCounts.get(row.id) ?? 0,
+        dealConfirmationCount: dealCounts.get(row.id) ?? 0
+      });
+    }
+    return { rows: result, total, limited: total > result.length };
+  }
+
+  private nfeConsultRow(fiscalDocumentId: string): NfeConsultRow {
+    const document = this.getFiscalDocument(fiscalDocumentId).document;
+    const found = this.searchNfeConsult({ organizationId: document.organizationId, search: document.accessKey ?? document.documentNumber, limit: 1000 })
+      .rows.find((row) => row.id === fiscalDocumentId);
+    if (!found) throw new Error("Nota nao encontrada.");
+    return found;
+  }
+
+  private mapFiscalDocumentAttachment(row: DbRecord): FiscalDocumentAttachment {
+    return {
+      id: String(row.id),
+      fiscalDocumentId: String(row.fiscal_document_id),
+      kind: row.attachment_kind as FiscalDocumentAttachmentKind,
+      originalFileName: String(row.original_file_name),
+      mimeType: String(row.mime_type),
+      fileSize: Number(row.file_size),
+      notes: this.stringOrNull(row.notes),
+      createdByUsername: this.stringOrNull(row.created_by_username),
+      createdAt: String(row.created_at)
+    };
+  }
+
+  listFiscalDocumentAttachments(fiscalDocumentId: string): FiscalDocumentAttachment[] {
+    this.getFiscalDocument(fiscalDocumentId);
+    if (!this.nfeConsultTableReady()) return [];
+    return (this.db.prepare("SELECT * FROM fiscal_document_attachments WHERE fiscal_document_id = ? AND removed_at IS NULL ORDER BY created_at").all(fiscalDocumentId) as DbRecord[])
+      .map((row) => this.mapFiscalDocumentAttachment(row));
+  }
+
+  private nfeDossierDeals(fiscalDocumentId: string): NfeDossierDeal[] {
+    const ids = (this.db.prepare(`
+      SELECT deal_confirmation_id AS id FROM deal_confirmation_fiscal_documents WHERE fiscal_document_id = ?
+      UNION SELECT dco.deal_confirmation_id FROM deal_confirmation_operations dco JOIN operations o ON o.id = dco.operation_id WHERE o.fiscal_document_id = ?
+    `).all(fiscalDocumentId, fiscalDocumentId) as Array<{ id: string }>).map((row) => row.id);
+    const deals: NfeDossierDeal[] = [];
+    for (const id of ids) {
+      const deal = this.db.prepare("SELECT id, confirmation_number, confirmation_date, status FROM deal_confirmations WHERE id = ?").get(id) as { id: string; confirmation_number: string | null; confirmation_date: string; status: string } | undefined;
+      if (!deal) continue;
+      const documents = (this.db.prepare("SELECT id, document_type, original_file_name, is_current, created_at FROM deal_confirmation_document_versions WHERE deal_confirmation_id = ? AND document_type <> 'GENERATED_DRAFT' ORDER BY version_number DESC").all(id) as Array<{ id: string; document_type: string; original_file_name: string; is_current: number; created_at: string }>)
+        .map((row) => ({ id: row.id, documentType: row.document_type, originalFileName: row.original_file_name, isCurrent: Boolean(row.is_current), createdAt: row.created_at }));
+      deals.push({ id: deal.id, confirmationNumber: deal.confirmation_number, confirmationDate: deal.confirmation_date, status: deal.status, documents });
+    }
+    return deals.sort((left, right) => right.confirmationDate.localeCompare(left.confirmationDate));
+  }
+
+  getNfeDossier(fiscalDocumentId: string): NfeDossier {
+    const row = this.nfeConsultRow(fiscalDocumentId);
+    const document = this.getFiscalDocument(fiscalDocumentId).document;
+    const localXml = Boolean(document.xmlFilePath && existsSync(document.xmlFilePath));
+    return {
+      row,
+      xmlAvailable: localXml || Boolean(document.accessKey && this.fiscalXmlProvider),
+      cancellationXmlAvailable: document.status === "CANCELED" && Boolean(document.accessKey && this.fiscalXmlProvider),
+      deals: this.nfeDossierDeals(fiscalDocumentId),
+      attachments: this.listFiscalDocumentAttachments(fiscalDocumentId)
+    };
+  }
+
+  // XML(s) da nota: o arquivo local (importado neste motor) ou, no site, o que o
+  // coletor enviou ao central (a nota e, se houver, o evento de cancelamento).
+  async readFiscalDocumentXmls(fiscalDocumentId: string): Promise<Array<{ name: string; data: Buffer }>> {
+    const document = this.getFiscalDocument(fiscalDocumentId).document;
+    const base = `NF ${document.documentNumber || "sem-numero"}`;
+    const files: Array<{ name: string; data: Buffer }> = [];
+    if (document.accessKey && this.fiscalXmlProvider) {
+      const remote = await this.fiscalXmlProvider(document.accessKey);
+      const nfe = remote.find((item) => item.xmlType !== "CANCELLATION");
+      if (nfe) files.push({ name: `${base} - ${document.accessKey}.xml`, data: nfe.content });
+      const cancellation = remote.find((item) => item.xmlType === "CANCELLATION");
+      if (cancellation) files.push({ name: `${base} - cancelamento.xml`, data: cancellation.content });
+    }
+    if (!files.length && document.xmlFilePath && existsSync(document.xmlFilePath)) {
+      files.push({ name: `${base}${document.accessKey ? ` - ${document.accessKey}` : ""}.xml`, data: readFileSync(document.xmlFilePath) });
+    }
+    return files;
+  }
+
+  addFiscalDocumentAttachments(input: { fiscalDocumentId: string; kind: FiscalDocumentAttachmentKind; notes?: string | null; sourcePaths: string[]; username?: string | null }): FiscalDocumentAttachment[] {
+    if (!this.directories) throw new Error("Diretorios da aplicacao indisponiveis.");
+    if (!this.nfeConsultTableReady()) throw new Error("Atualize o banco para anexar arquivos.");
+    const document = this.getFiscalDocument(input.fiscalDocumentId).document;
+    this.assertOrganizationWritable(document.organizationId);
+    if (!input.sourcePaths.length) return [];
+    const baseDir = joinPath(this.directories.invoicesDir, "attachments");
+    const now = new Date().toISOString();
+    const created: string[] = [];
+    const insert = this.db.prepare(`INSERT INTO fiscal_document_attachments (
+      id, fiscal_document_id, organization_id, attachment_kind, original_file_name, stored_file_path, file_hash, mime_type, file_size, notes, created_by_username, created_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+    // Copia tudo antes de gravar: um arquivo invalido no meio nao deixa metade anexada.
+    const stored = input.sourcePaths.map((sourcePath) => {
+      const id = randomUUID();
+      return { id, ...storeFiscalDocumentAttachment({ sourcePath, baseDir, fiscalDocumentId: document.id, attachmentId: id }) };
+    });
+    this.db.transaction(() => {
+      for (const file of stored) {
+        insert.run(file.id, document.id, document.organizationId, input.kind, file.originalFileName, file.storedFilePath, file.fileHash, file.mimeType, file.fileSize, input.notes?.trim() || null, input.username ?? null, now);
+        created.push(file.id);
+      }
+    })();
+    return this.listFiscalDocumentAttachments(document.id).filter((item) => created.includes(item.id));
+  }
+
+  getFiscalDocumentAttachmentFile(id: string): { path: string; name: string } {
+    const row = this.nfeConsultTableReady() ? this.db.prepare("SELECT * FROM fiscal_document_attachments WHERE id = ? AND removed_at IS NULL").get(id) as DbRecord | undefined : undefined;
+    if (!row) throw new Error("Anexo nao encontrado.");
+    this.getFiscalDocument(String(row.fiscal_document_id));
+    const path = String(row.stored_file_path);
+    if (!existsSync(path)) throw new Error("Arquivo do anexo nao esta mais no servidor.");
+    return { path, name: String(row.original_file_name) };
+  }
+
+  removeFiscalDocumentAttachment(input: { id: string; reason?: string | null; username?: string | null }): void {
+    const row = this.nfeConsultTableReady() ? this.db.prepare("SELECT fiscal_document_id FROM fiscal_document_attachments WHERE id = ? AND removed_at IS NULL").get(input.id) as { fiscal_document_id: string } | undefined : undefined;
+    if (!row) throw new Error("Anexo nao encontrado.");
+    const document = this.getFiscalDocument(row.fiscal_document_id).document;
+    this.assertOrganizationWritable(document.organizationId);
+    // Remocao logica: o arquivo continua guardado e o registro diz quem tirou.
+    this.db.prepare("UPDATE fiscal_document_attachments SET removed_at = ?, removed_by_username = ?, removed_reason = ? WHERE id = ?")
+      .run(new Date().toISOString(), input.username ?? null, input.reason?.trim() || null, input.id);
+  }
+
+  // PDF da nota (DANFE) refeito a partir do XML -- para notas que chegam so com
+  // o XML (terceiros como Prime e Rodrigues). Nota cancelada sai com a marca.
+  async buildNfeDanfe(fiscalDocumentId: string): Promise<{ fileName: string; data: Buffer }> {
+    const document = this.getFiscalDocument(fiscalDocumentId).document;
+    const xml = (await this.readFiscalDocumentXmls(fiscalDocumentId)).find((item) => !item.name.endsWith("cancelamento.xml"));
+    if (!xml) throw new Error("Esta nota nao tem o XML guardado; sem ele nao da para gerar o PDF.");
+    const data = Buffer.from(await buildDanfePdf({ xml: xml.data, canceled: document.status === "CANCELED" }));
+    return { fileName: `NF ${safeFileName(document.documentNumber || "sem-numero")} - DANFE.pdf`, data };
+  }
+
+  getDealDocumentFileForNfe(versionId: string): { path: string; name: string } {
+    const version = this.getDealDocumentVersion(versionId);
+    if (!existsSync(version.storedFilePath)) throw new Error("Arquivo do fechamento nao esta mais no servidor.");
+    return { path: version.storedFilePath, name: version.originalFileName };
+  }
+
+  // Tudo o que esta ligado a nota num ZIP so: XML(s), fechamentos e anexos.
+  async buildNfeDossierZip(fiscalDocumentId: string): Promise<{ fileName: string; data: Buffer }> {
+    const dossier = this.getNfeDossier(fiscalDocumentId);
+    const entries: Array<{ name: string; data: Buffer }> = [];
+    const xmls = await this.readFiscalDocumentXmls(fiscalDocumentId);
+    for (const xml of xmls) entries.push({ name: `XML/${safeFileName(xml.name)}`, data: xml.data });
+    // Sem o PDF original anexado, vai o DANFE gerado do XML.
+    if (!dossier.attachments.some((item) => item.kind === "NFE_PDF") && xmls.length) {
+      try {
+        const danfe = await this.buildNfeDanfe(fiscalDocumentId);
+        entries.push({ name: `PDF da nota/${danfe.fileName}`, data: danfe.data });
+      } catch { /* XML sem leiaute de NF-e: segue sem o PDF */ }
+    }
+    for (const deal of dossier.deals) {
+      for (const doc of deal.documents.filter((item) => item.isCurrent || item.documentType === "SUPPORTING_DOCUMENT")) {
+        try {
+          const file = this.getDealDocumentFileForNfe(doc.id);
+          entries.push({ name: `Fechamento ${safeFileName(deal.confirmationNumber ?? deal.confirmationDate)}/${safeFileName(file.name)}`, data: readFileSync(file.path) });
+        } catch { /* arquivo ausente: segue com o resto */ }
+      }
+    }
+    const folderByKind: Record<FiscalDocumentAttachmentKind, string> = { PAYMENT_PROOF: "Comprovantes", DEAL_CONFIRMATION: "Fechamentos anexados", NFE_PDF: "PDF da nota", MDFE_XML: "MDF-e", MDFE_PDF: "MDF-e", OTHER: "Outros" };
+    for (const attachment of dossier.attachments) {
+      try {
+        const file = this.getFiscalDocumentAttachmentFile(attachment.id);
+        entries.push({ name: `${folderByKind[attachment.kind]}/${safeFileName(file.name)}`, data: readFileSync(file.path) });
+      } catch { /* arquivo ausente */ }
+    }
+    if (!entries.length) throw new Error("Esta nota ainda nao tem arquivos para baixar.");
+    return { fileName: `NF ${safeFileName(dossier.row.documentNumber)} - documentos.zip`, data: buildZip(entries) };
   }
 
   private resolveRecipientLegalEntityForXml(extracted: Record<string, unknown>): string | null {

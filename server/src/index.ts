@@ -101,7 +101,7 @@ const loadEngine = (): Promise<Engine> => {
     process.env.ENGINE_DATA_DIR = dataDir;
     const modulePath = new URL("../../../dist-engine/host.mjs", import.meta.url).href;
     type CentralStorage = { bytes: number; largestTables: Array<{ name: string; bytes: number }> };
-    const { createEngine } = await import(modulePath) as { createEngine(options: { dataDir: string; version: string; centralStorage?: () => Promise<CentralStorage>; discountLetters?: (actor: DiscountActor, payload: unknown) => Promise<unknown>; financeSheet?: (actor: { username: string }, payload: unknown) => Promise<unknown> }): Engine };
+    const { createEngine } = await import(modulePath) as { createEngine(options: { dataDir: string; version: string; centralStorage?: () => Promise<CentralStorage>; discountLetters?: (actor: DiscountActor, payload: unknown) => Promise<unknown>; financeSheet?: (actor: { username: string }, payload: unknown) => Promise<unknown>; fiscalXml?: (accessKey: string) => Promise<Array<{ xmlType: string; content: Buffer }>> }): Engine };
     app.log.info({ dataDir }, "Motor do app carregado para o site");
     // Tamanho do banco central (Neon) para o aviso de armazenamento do dono.
     const centralStorage = async (): Promise<CentralStorage> => {
@@ -115,6 +115,14 @@ const loadEngine = (): Promise<Engine> => {
       financeSheet: async (actor, payload) => {
         if (!financeSheet) return { configured: false };
         return financeSheet.invoke(actor, payload);
+      },
+      // Consulta de NF-e: o XML que o coletor enviou (nota e evento de cancelamento).
+      fiscalXml: async (accessKey) => {
+        const result = await pool.query<{ xml_type: string; xml_content: Buffer }>(
+          "SELECT xml_type, xml_content FROM collector_inbox_files WHERE access_key = $1 ORDER BY received_at DESC LIMIT 10",
+          [accessKey]
+        );
+        return result.rows.map((row) => ({ xmlType: row.xml_type, content: row.xml_content }));
       }
     });
   })().catch((error: unknown) => { enginePromise = null; throw error; });

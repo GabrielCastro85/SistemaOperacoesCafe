@@ -3917,6 +3917,34 @@ export const migrations: Migration[] = [
         rebaselineAddedNullColumns(db, "business_partners", ["icms_full_internal_since"]);
       }
     }
+  },
+  {
+    // Consulta de NF-e: arquivos ligados a nota (comprovantes de pagamento,
+    // fechamentos, MDF-e e outros). Os arquivos ficam na pasta de documentos;
+    // a tabela fica no banco local (como os anexos do contas a pagar).
+    name: "075_fiscal_document_attachments",
+    up: (db) => {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS fiscal_document_attachments (
+          id TEXT PRIMARY KEY,
+          fiscal_document_id TEXT NOT NULL,
+          organization_id TEXT NOT NULL,
+          attachment_kind TEXT NOT NULL CHECK (attachment_kind IN ('PAYMENT_PROOF','DEAL_CONFIRMATION','NFE_PDF','MDFE_XML','MDFE_PDF','OTHER')),
+          original_file_name TEXT NOT NULL,
+          stored_file_path TEXT NOT NULL,
+          file_hash TEXT NOT NULL,
+          mime_type TEXT NOT NULL,
+          file_size INTEGER NOT NULL,
+          notes TEXT,
+          created_by_username TEXT,
+          created_at TEXT NOT NULL,
+          removed_at TEXT,
+          removed_by_username TEXT,
+          removed_reason TEXT
+        );
+        CREATE INDEX IF NOT EXISTS idx_fiscal_document_attachments_document ON fiscal_document_attachments(fiscal_document_id, removed_at);
+      `);
+    }
   }
 ];
 

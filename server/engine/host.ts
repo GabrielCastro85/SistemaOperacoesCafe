@@ -75,6 +75,8 @@ export function createEngine(options: {
   centralStorage?: () => Promise<DatabaseUsage>;
   discountLetters?: (actor: DiscountActor, payload: unknown) => Promise<unknown>;
   financeSheet?: (actor: { username: string }, payload: unknown) => Promise<unknown>;
+  /** XML(s) que o coletor mandou ao central para uma chave de acesso (Consulta de NF-e). */
+  fiscalXml?: (accessKey: string) => Promise<Array<{ xmlType: string; content: Buffer }>>;
 }) {
   const directories = resolveAppDirectories(options.dataDir);
   ensureAppDirectories(directories);
@@ -85,6 +87,7 @@ export function createEngine(options: {
   const db = initializeDatabase(directories);
   const context = { version: options.version, directories, db };
   const repository = new AppRepository(db, directories);
+  if (options.fiscalXml) repository.setFiscalXmlProvider(options.fiscalXml);
   const centralSync = new CentralSyncService(db, options.version);
   // Telas como o Resumo, o Comparativo e o Assistente esperam uma sincronizacao
   // completa com o central antes de responder. Num PC isso e o certo; aqui o

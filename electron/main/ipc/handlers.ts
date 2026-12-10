@@ -1492,6 +1492,65 @@ export function registerIpcHandlers(ipcMain: IpcMain, context: AppContext, repos
       if (!printWindow.isDestroyed()) printWindow.destroy();
     }
   });
+  // ---------- Consulta de NF-e ----------
+  const nfeDownload = async (fileName: string, data: Buffer): Promise<boolean> => {
+    const dir = mkdtempSync(join(tmpdir(), "nfe-"));
+    const target = join(dir, fileName.replace(/[\\/:*?"<>|]/g, "-"));
+    writeFileSync(target, data);
+    const result = await shell.openPath(target);
+    if (result) throw new Error(result);
+    return true;
+  };
+  const nfeCopyDownload = async (file: { path: string; name: string }): Promise<boolean> => nfeDownload(file.name, readFileSync(file.path));
+  handle(IPC_CHANNELS.nfeConsultSearch, (_event, payload: unknown) => {
+    const data = z.object({
+      search: z.string().max(200).nullable().optional(),
+      status: z.enum(["ALL", "ACTIVE", "CANCELED"]).optional(),
+      organizationId: z.string().uuid().nullable().optional(),
+      ownLegalEntityId: z.string().uuid().nullable().optional(),
+      periodStart: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+      periodEnd: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+      limit: z.number().int().min(1).max(1000).optional()
+    }).parse(payload ?? {});
+    return repository.searchNfeConsult(data);
+  });
+  handle(IPC_CHANNELS.nfeConsultDossier, (_event, payload: unknown) => repository.getNfeDossier(z.string().uuid().parse(payload)));
+  handle(IPC_CHANNELS.nfeConsultDownloadXml, async (_event, payload: unknown) => {
+    const files = await repository.readFiscalDocumentXmls(z.string().uuid().parse(payload));
+    if (!files.length) throw new Error("O XML desta nota nao esta guardado.");
+    for (const file of files) await nfeDownload(file.name, file.data);
+    return true;
+  });
+  handle(IPC_CHANNELS.nfeConsultDownloadDanfe, async (_event, payload: unknown) => {
+    const pdf = await repository.buildNfeDanfe(z.string().uuid().parse(payload));
+    return nfeDownload(pdf.fileName, pdf.data);
+  });
+  handle(IPC_CHANNELS.nfeConsultDownloadAttachment, (_event, payload: unknown) => nfeCopyDownload(repository.getFiscalDocumentAttachmentFile(z.string().uuid().parse(payload))));
+  handle(IPC_CHANNELS.nfeConsultDownloadDealDocument, (_event, payload: unknown) => nfeCopyDownload(repository.getDealDocumentFileForNfe(z.string().uuid().parse(payload))));
+  handle(IPC_CHANNELS.nfeConsultDownloadZip, async (_event, payload: unknown) => {
+    const zip = await repository.buildNfeDossierZip(z.string().uuid().parse(payload));
+    return nfeDownload(zip.fileName, zip.data);
+  });
+  handle(IPC_CHANNELS.nfeConsultAddAttachments, async (_event, payload: unknown) => {
+    const data = z.object({
+      fiscalDocumentId: z.string().uuid(),
+      kind: z.enum(["PAYMENT_PROOF", "DEAL_CONFIRMATION", "NFE_PDF", "MDFE_XML", "MDFE_PDF", "OTHER"]),
+      notes: z.string().max(300).nullable().optional()
+    }).parse(payload);
+    const result = await dialog.showOpenDialog({
+      title: "Escolha os arquivos da nota",
+      properties: ["openFile", "multiSelections"],
+      filters: [{ name: "Documentos", extensions: ["pdf", "png", "jpg", "jpeg", "webp", "xml", "txt", "doc", "docx", "xls", "xlsx", "zip"] }]
+    });
+    if (result.canceled || result.filePaths.length === 0) return [];
+    const session = auth.requireSession("operations.manage");
+    return repository.addFiscalDocumentAttachments({ ...data, sourcePaths: result.filePaths, username: session.user.username });
+  });
+  handle(IPC_CHANNELS.nfeConsultRemoveAttachment, (_event, payload: unknown) => {
+    const data = z.object({ id: z.string().uuid(), reason: z.string().max(300).nullable().optional() }).parse(payload);
+    const session = auth.requireSession("operations.manage");
+    repository.removeFiscalDocumentAttachment({ ...data, username: session.user.username });
+  });
   handle(IPC_CHANNELS.linkMissingXmlCompanies, (_event, payload: unknown) => {
     const data = z.object({ organizationId: z.string().uuid().nullable().optional(), dryRun: z.boolean().optional() }).parse(payload ?? {});
     return repository.linkMissingXmlCompanies({ organizationId: data.organizationId ?? null, dryRun: data.dryRun ?? true });

@@ -54,7 +54,10 @@ export const CHANNEL_PERMISSION_RULES: Array<{ pattern: RegExp; policy: IpcPolic
   // Certificado digital das empresas: so administrador envia ou remove.
   { pattern: /^certificates:(save|remove)$/, policy: { mode: "permission", permission: "users.manage" } },
   // Passada unica que cadastra/vincula a empresa das notas antigas: so administrador.
-  { pattern: /^fiscalDocuments:linkMissingCompanies$/, policy: { mode: "permission", permission: "users.manage" } }
+  { pattern: /^fiscalDocuments:linkMissingCompanies$/, policy: { mode: "permission", permission: "users.manage" } },
+  // Consulta de NF-e: ver e baixar com "ver operacoes"; anexar/remover com "gerenciar operacoes".
+  { pattern: /^nfeConsult:(addAttachments|removeAttachment)$/, policy: { mode: "permission", permission: "operations.manage" } },
+  { pattern: /^nfeConsult:/, policy: { mode: "permission", permission: "operations.view" } }
 ];
 
 export function getIpcPolicy(channel: string): IpcPolicy {

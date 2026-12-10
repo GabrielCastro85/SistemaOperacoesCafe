@@ -26,6 +26,7 @@ import { AccountsPayablePage } from "../pages/finance/AccountsPayablePage";
 import { PeriodComparisonPage } from "../pages/comparison/PeriodComparisonPage";
 import { ClientLedgerPage } from "../pages/clientLedger/ClientLedgerPage";
 import { CompanyNotesPage } from "../pages/companyNotes/CompanyNotesPage";
+import { NfeConsultPage } from "../pages/nfeConsult/NfeConsultPage";
 import { Dashboard, NotFoundPage, SetupWizard, Splash } from "../pages/appStates/AppStatePages";
 import { AssistantPage } from "../pages/assistant/AssistantPage";
 import { CostCentersPage } from "../pages/finance/CostCentersPage";
@@ -268,6 +269,7 @@ function renderRoute(
   if (path.startsWith("/operations")) return <OperationsPage data={data} />;
   if (path.startsWith("/warehouse-stock")) return <WarehouseStockPage data={data} />;
   if (path.startsWith("/company-notes")) return <CompanyNotesPage data={data} />;
+  if (path.startsWith("/nfe-consult")) return <NfeConsultPage data={data} />;
   if (path.startsWith("/imports/spreadsheets/history")) return <SpreadsheetImportHistoryPage />;
   if (path.startsWith("/imports/spreadsheets/templates")) return <SpreadsheetMappingTemplatesPage />;
   if (path.startsWith("/imports/spreadsheets")) return <SpreadsheetImportPage data={data} />;

@@ -8,6 +8,7 @@ const PATHS: Partial<Record<AppRouteId, string[]>> = {
   assistant: ["M12 3l1.8 4.2L18 9l-4.2 1.8L12 15l-1.8-4.2L6 9l4.2-1.8z", "M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9z", "M5 16l.6 1.4L7 18l-1.4.6L5 20l-.6-1.4L3 18l1.4-.6z"],
   invoices: ["M6 2h9l5 5v15H6z", "M14 2v6h6", "M9 13h8", "M9 17h8", "M9 9h2"],
   companyNotes: ["M3 21V8l6-4 6 4v13", "M15 21h6V11l-6-3", "M7 12h4", "M7 16h4"],
+  nfeConsult: ["M5 2h9l4 4v6", "M13 2v5h5", "M5 2v20h7", "M17 17m-3 0a3 3 0 1 0 6 0a3 3 0 1 0 -6 0", "M19.2 19.2L22 22"],
   warehouseStock: ["M3 9l9-6 9 6v12H3z", "M7 21v-8h10v8", "M7 17h10"],
   productAliases: ["M4 7h11", "M4 12h7", "M4 17h5", "M15 13l3 3 4-5"],
   partners: ["M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2", "M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z", "M22 21v-2a4 4 0 0 0-3-3.9", "M16 3.1a4 4 0 0 1 0 7.8"],
