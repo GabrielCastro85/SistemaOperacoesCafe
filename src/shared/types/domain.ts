@@ -2212,10 +2212,43 @@ export interface NfeDossierDeal {
   documents: NfeDossierDealDocument[];
 }
 
+export type CollectorDocumentKind = "NFE_PDF" | "NFE_EVENT_PDF" | "MDFE_XML" | "MDFE_PDF" | "MDFE_EVENT_XML" | "MDFE_EVENT_PDF";
+
+/** Documento que o coletor enviou ao servidor (PDF da nota, MDF-e e eventos). */
+export interface CollectorDocumentInfo {
+  id: string;
+  kind: CollectorDocumentKind;
+  accessKey: string;
+  eventType: string | null;
+  documentNumber: string | null;
+  issuedAt: string | null;
+  originalFileName: string;
+  fileSize: number;
+  receivedAt: string;
+}
+
+export interface CollectorDocumentsProvider {
+  list(nfeAccessKey: string): Promise<CollectorDocumentInfo[]>;
+  read(id: string): Promise<{ name: string; content: Uint8Array; nfeKeys: string[] } | null>;
+}
+
+export interface NfeDossierMdfe {
+  accessKey: string;
+  number: string | null;
+  issuedAt: string | null;
+  status: "AUTHORIZED" | "CANCELED" | "CLOSED";
+  files: CollectorDocumentInfo[];
+}
+
 export interface NfeDossier {
   row: NfeConsultRow;
   xmlAvailable: boolean;
   cancellationXmlAvailable: boolean;
   deals: NfeDossierDeal[];
   attachments: FiscalDocumentAttachment[];
+  /** PDF original da nota enviado pelo coletor (Vulpe). */
+  collectorPdf: CollectorDocumentInfo | null;
+  /** PDFs dos eventos da nota (cancelamento, carta de correcao). */
+  eventPdfs: CollectorDocumentInfo[];
+  mdfes: NfeDossierMdfe[];
 }

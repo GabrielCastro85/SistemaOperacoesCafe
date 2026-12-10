@@ -11,6 +11,7 @@ import { AuthError, AuthService } from "../../electron/main/services/security.js
 import { IPC_CHANNELS } from "../../src/shared/ipc/channels.js";
 import { NeedsUploadError, requestContext, type EngineRequestContext } from "./requestContext.js";
 import type { DiscountActor } from "../src/discountLetters.js";
+import type { CollectorDocumentsProvider } from "../../src/shared/types/domain.js";
 import { canManageDiscountLetters } from "./discountLetterAccess.js";
 import {
   ADMIN_NOTICE_USERNAMES, brazilDate, buildAdminNotices, completeNotice, dailyGrowthBytes, recordSample, snoozeNotice,
@@ -77,6 +78,8 @@ export function createEngine(options: {
   financeSheet?: (actor: { username: string }, payload: unknown) => Promise<unknown>;
   /** XML(s) que o coletor mandou ao central para uma chave de acesso (Consulta de NF-e). */
   fiscalXml?: (accessKey: string) => Promise<Array<{ xmlType: string; content: Buffer }>>;
+  /** PDF da nota e MDF-e que o coletor enviou ao servidor (Consulta de NF-e). */
+  collectorDocuments?: CollectorDocumentsProvider;
 }) {
   const directories = resolveAppDirectories(options.dataDir);
   ensureAppDirectories(directories);
@@ -88,6 +91,7 @@ export function createEngine(options: {
   const context = { version: options.version, directories, db };
   const repository = new AppRepository(db, directories);
   if (options.fiscalXml) repository.setFiscalXmlProvider(options.fiscalXml);
+  if (options.collectorDocuments) repository.setCollectorDocumentsProvider(options.collectorDocuments);
   const centralSync = new CentralSyncService(db, options.version);
   // Telas como o Resumo, o Comparativo e o Assistente esperam uma sincronizacao
   // completa com o central antes de responder. Num PC isso e o certo; aqui o

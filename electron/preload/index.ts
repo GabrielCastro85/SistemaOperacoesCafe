@@ -348,6 +348,7 @@ const IPC_CHANNELS = {
   nfeConsultDownloadDanfe: "nfeConsult:downloadDanfe",
   nfeConsultDownloadAttachment: "nfeConsult:downloadAttachment",
   nfeConsultDownloadDealDocument: "nfeConsult:downloadDealDocument",
+  nfeConsultDownloadCollectorDocument: "nfeConsult:downloadCollectorDocument",
   nfeConsultDownloadZip: "nfeConsult:downloadZip",
   nfeConsultAddAttachments: "nfeConsult:addAttachments",
   nfeConsultRemoveAttachment: "nfeConsult:removeAttachment",
@@ -826,6 +827,7 @@ export interface OperationsCafeApi {
   nfeConsultDownloadDanfe: (id: string) => Promise<boolean>;
   nfeConsultDownloadAttachment: (id: string) => Promise<boolean>;
   nfeConsultDownloadDealDocument: (id: string) => Promise<boolean>;
+  nfeConsultDownloadCollectorDocument: (id: string) => Promise<boolean>;
   nfeConsultDownloadZip: (id: string) => Promise<boolean>;
   nfeConsultAddAttachments: (input: { fiscalDocumentId: string; kind: FiscalDocumentAttachmentKind; notes?: string | null }) => Promise<FiscalDocumentAttachment[]>;
   nfeConsultRemoveAttachment: (input: { id: string; reason?: string | null }) => Promise<void>;
@@ -1291,6 +1293,7 @@ const api: OperationsCafeApi = {
   nfeConsultDownloadDanfe: (id) => ipcRenderer.invoke(IPC_CHANNELS.nfeConsultDownloadDanfe, id) as Promise<boolean>,
   nfeConsultDownloadAttachment: (id) => ipcRenderer.invoke(IPC_CHANNELS.nfeConsultDownloadAttachment, id) as Promise<boolean>,
   nfeConsultDownloadDealDocument: (id) => ipcRenderer.invoke(IPC_CHANNELS.nfeConsultDownloadDealDocument, id) as Promise<boolean>,
+  nfeConsultDownloadCollectorDocument: (id) => ipcRenderer.invoke(IPC_CHANNELS.nfeConsultDownloadCollectorDocument, id) as Promise<boolean>,
   nfeConsultDownloadZip: (id) => ipcRenderer.invoke(IPC_CHANNELS.nfeConsultDownloadZip, id) as Promise<boolean>,
   nfeConsultAddAttachments: (input) => ipcRenderer.invoke(IPC_CHANNELS.nfeConsultAddAttachments, input) as Promise<FiscalDocumentAttachment[]>,
   nfeConsultRemoveAttachment: (input) => ipcRenderer.invoke(IPC_CHANNELS.nfeConsultRemoveAttachment, input) as Promise<void>,

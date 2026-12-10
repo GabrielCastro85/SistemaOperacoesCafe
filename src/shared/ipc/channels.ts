@@ -255,6 +255,7 @@ export const IPC_CHANNELS = {
   nfeConsultDownloadDanfe: "nfeConsult:downloadDanfe",
   nfeConsultDownloadAttachment: "nfeConsult:downloadAttachment",
   nfeConsultDownloadDealDocument: "nfeConsult:downloadDealDocument",
+  nfeConsultDownloadCollectorDocument: "nfeConsult:downloadCollectorDocument",
   nfeConsultDownloadZip: "nfeConsult:downloadZip",
   nfeConsultAddAttachments: "nfeConsult:addAttachments",
   nfeConsultRemoveAttachment: "nfeConsult:removeAttachment",

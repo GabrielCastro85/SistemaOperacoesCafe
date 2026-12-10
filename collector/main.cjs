@@ -6,6 +6,7 @@ const { spawn, spawnSync } = require("node:child_process");
 const { Readable } = require("node:stream");
 const { pipeline } = require("node:stream/promises");
 const { XMLParser } = require("fast-xml-parser");
+const { DOCUMENT_MAX_BYTES, inspectMdfeEventXml, inspectMdfeXml, listDocumentCandidates, mdfeRootsFor } = require("./documents.cjs");
 const { compareVersions, newestCollectorExecutableName, powershellLiteral, sha256File, updateErrorForHeartbeat, updateRetryDelayMs } = require("./update-utils.cjs");
 
 const parser = new XMLParser({ ignoreAttributes: false, attributeNamePrefix: "@_", removeNSPrefix: true, parseTagValue: false, trimValues: true });
@@ -367,6 +368,76 @@ async function upload(config, filePath, metadata, content, fileHash) {
   if (!response.ok) throw new Error(`Servidor ${response.status}: ${body.slice(0, 300)}`);
 }
 
+// PDF da nota, MDF-e e eventos: vao para a Consulta de NF-e (nao para a fila de importacao).
+async function uploadDocument(config, filePath, metadata, content, fileHash) {
+  const response = await fetchWithTimeout(`${config.serverUrl}/v1/collector/documents`, {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: `Bearer ${config.collectorSecret}` },
+    body: JSON.stringify({
+      sourceCode: config.sourceCode,
+      sourceLabel: config.sourceLabel,
+      machineId: config.machineId,
+      originalFileName: basename(filePath),
+      fileHash,
+      fileSize: content.length,
+      kind: metadata.kind,
+      accessKey: metadata.accessKey,
+      eventType: metadata.eventType || null,
+      documentNumber: metadata.documentNumber || null,
+      issuedAt: metadata.issuedAt || null,
+      linkedNfeKeys: metadata.nfeKeys || [],
+      contentBase64: content.toString("base64")
+    })
+  }, 120_000);
+  const body = await response.text();
+  if (!response.ok) {
+    const error = new Error(`Servidor ${response.status}: ${body.slice(0, 300)}`);
+    error.status = response.status;
+    throw error;
+  }
+}
+
+async function scanDocuments(config, state, { minimumModifiedAt, inPeriod, onProgress }) {
+  const result = { eligible: 0, uploaded: 0, pending: 0 };
+  const roots = [...new Set([...config.xmlRoots, ...mdfeRootsFor(config.xmlRoots, config.mdfeRoots)])];
+  for (const file of listDocumentCandidates(roots)) {
+    // So documentos das empresas deste coletor (CNPJ do emitente na chave).
+    if (!config.emitterCnpjs.includes(file.accessKey.slice(6, 20)) || !inPeriod(file.accessKey)) continue;
+    if (onProgress) await onProgress(result);
+    let stats;
+    try { stats = statSync(file.path); } catch { continue; }
+    if (stats.size <= 0 || stats.size > DOCUMENT_MAX_BYTES || stats.mtimeMs < minimumModifiedAt) continue;
+    const content = readFileSync(file.path);
+    const fileHash = createHash("sha256").update(content).digest("hex");
+    if (state.uploadedHashes[fileHash]) continue;
+    const metadata = { kind: file.kind, accessKey: file.accessKey, eventType: file.eventType, documentNumber: null, issuedAt: null, nfeKeys: [] };
+    try {
+      if (file.kind === "MDFE_XML") {
+        const info = inspectMdfeXml(content.toString("utf8"));
+        if (!info || info.accessKey !== file.accessKey) continue;
+        Object.assign(metadata, info);
+      } else if (file.kind === "MDFE_EVENT_XML") {
+        const info = inspectMdfeEventXml(content.toString("utf8"));
+        if (!info || info.accessKey !== file.accessKey) continue;
+        Object.assign(metadata, info);
+      } else if (content.subarray(0, 5).toString("latin1") !== "%PDF-") continue;
+    } catch { continue; }
+    result.eligible += 1;
+    try {
+      await uploadDocument(config, file.path, metadata, content, fileHash);
+      state.uploadedHashes[fileHash] = { fileName: basename(file.path), uploadedAt: new Date().toISOString(), accessKey: file.accessKey, document: file.kind };
+      saveState(state);
+      result.uploaded += 1;
+    } catch (error) {
+      result.pending += 1;
+      log("Falha ao enviar documento", { file: basename(file.path), error: error instanceof Error ? error.message : String(error) });
+      // Servidor sem a rota (versao antiga): tenta de novo na proxima varredura.
+      if (error && (error.status === 404 || error.status === 401)) break;
+    }
+  }
+  return result;
+}
+
 async function sendHeartbeat(config, status) {
   const response = await fetchWithTimeout(`${config.serverUrl}/v1/collector/heartbeat`, {
     method: "POST",
@@ -640,6 +711,24 @@ async function scan(backfill = null) {
         pendingUpload += 1;
         log("Falha ao enviar XML", { file: basename(filePath), error: error instanceof Error ? error.message : String(error) });
       }
+    }
+    try {
+      const documents = await scanDocuments(config, state, {
+        minimumModifiedAt,
+        inPeriod,
+        // Envio de periodo: renova o status como na leitura dos XML (vigilancia).
+        onProgress: backfill ? async (partial) => {
+          if (Date.now() - lastProgressAt <= 60_000) return;
+          lastProgressAt = Date.now();
+          writeStatus({ status: "BACKFILL", ...backfill, inspected, eligible: eligible + partial.eligible, uploaded: uploaded + partial.uploaded, pendingUpload, source: config.sourceLabel });
+          await reportHeartbeat(config, { status: "OK", inspected, eligible: eligible + partial.eligible, uploaded: uploaded + partial.uploaded, pendingUpload, error: `Enviando PDFs e MDF-e de ${backfill.periodStart} a ${backfill.periodEnd}: ${partial.uploaded} enviados ate agora.` });
+        } : null
+      });
+      eligible += documents.eligible;
+      uploaded += documents.uploaded;
+      pendingUpload += documents.pending;
+    } catch (error) {
+      log("Falha ao ler PDFs e MDF-e", { error: error instanceof Error ? error.message : String(error) });
     }
     const currentStatus = { status: pendingUpload ? "PENDING_RETRY" : "OK", inspected, eligible, uploaded, pendingUpload, source: config.sourceLabel, xmlRoot: config.xmlRoot };
     writeStatus(currentStatus);

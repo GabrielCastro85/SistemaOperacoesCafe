@@ -90,10 +90,10 @@ describe("Consulta de NF-e", () => {
       const exe = join(dir, "virus.exe");
       writeFileSync(exe, "x");
       expect(() => repo.addFiscalDocumentAttachments({ fiscalDocumentId: id, kind: "OTHER", sourcePaths: [files[0], exe] })).toThrow(/Formato nao permitido/);
-      expect(repo.getNfeDossier(id).attachments).toHaveLength(3);
+      expect((await repo.getNfeDossier(id)).attachments).toHaveLength(3);
 
       repo.removeFiscalDocumentAttachment({ id: added[1].id, username: "gabriel" });
-      expect(repo.getNfeDossier(id).attachments.map((item) => item.originalFileName)).toEqual(["parcela 1.pdf", "parcela 3.jpg"]);
+      expect((await repo.getNfeDossier(id)).attachments.map((item) => item.originalFileName)).toEqual(["parcela 1.pdf", "parcela 3.jpg"]);
       expect(() => repo.getFiscalDocumentAttachmentFile(added[1].id)).toThrow(/Anexo nao encontrado/);
     } finally { db.close(); }
   });
@@ -102,9 +102,9 @@ describe("Consulta de NF-e", () => {
     const { repo, db, dir, makeDoc } = await setup();
     try {
       const id = makeDoc("1327", { legalName: "PAIVA COMERCIO DE CAFE LTDA", cnpjCpf: "63587722000104" }, primeKey);
-      expect(repo.getNfeDossier(id).xmlAvailable).toBe(false);
+      expect((await repo.getNfeDossier(id)).xmlAvailable).toBe(false);
       repo.setFiscalXmlProvider(async (key) => (key === primeKey ? [{ xmlType: "NFE", content: Buffer.from(sampleNfeXml()) }] : []));
-      expect(repo.getNfeDossier(id).xmlAvailable).toBe(true);
+      expect((await repo.getNfeDossier(id)).xmlAvailable).toBe(true);
       const xmls = await repo.readFiscalDocumentXmls(id);
       expect(xmls.map((item) => item.name)).toEqual([`NF 1327 - ${primeKey}.xml`]);
 
@@ -119,6 +119,41 @@ describe("Consulta de NF-e", () => {
       const names = Object.keys((await JSZip.loadAsync(zip.data)).files).sort();
       expect(names).toEqual(["Comprovantes/comprovante.pdf", "PDF da nota/NF 1327 - DANFE.pdf", `XML/NF 1327 - ${primeKey}.xml`]);
       expect(await (await JSZip.loadAsync(zip.data)).file("Comprovantes/comprovante.pdf")!.async("string")).toBe("%PDF-1.4 comprovante");
+    } finally { db.close(); }
+  });
+});
+
+describe("Consulta de NF-e: documentos do coletor", () => {
+  it("mostra o PDF do Vulpe e o MDF-e cancelado, baixa so de nota visivel e junta no ZIP", async () => {
+    const { repo, db, makeDoc } = await setup();
+    try {
+      const id = makeDoc("1327", { legalName: "PAIVA COMERCIO DE CAFE LTDA", cnpjCpf: "63587722000104" }, primeKey);
+      const mdfeKey = "32261244963370000280580000000003571154888878";
+      const at = "2026-12-08T13:00:00.000Z";
+      const docs = [
+        { id: "aaaaaaaa-0000-4000-8000-000000000001", kind: "NFE_PDF" as const, accessKey: primeKey, eventType: null, documentNumber: null, issuedAt: null, originalFileName: `${primeKey}-nfe.pdf`, fileSize: 10, receivedAt: at },
+        { id: "aaaaaaaa-0000-4000-8000-000000000002", kind: "MDFE_XML" as const, accessKey: mdfeKey, eventType: null, documentNumber: "357", issuedAt: "2026-12-08T13:00:00.000Z", originalFileName: `${mdfeKey}-mdfe.xml`, fileSize: 10, receivedAt: at },
+        { id: "aaaaaaaa-0000-4000-8000-000000000003", kind: "MDFE_EVENT_XML" as const, accessKey: mdfeKey, eventType: "110111", documentNumber: null, issuedAt: null, originalFileName: `110111${mdfeKey}01-procEventoMDFe.xml`, fileSize: 10, receivedAt: at }
+      ];
+      const contents: Record<string, { name: string; content: Buffer; nfeKeys: string[] }> = {
+        [docs[0].id]: { name: docs[0].originalFileName, content: Buffer.from("%PDF-vulpe"), nfeKeys: [primeKey] },
+        [docs[1].id]: { name: docs[1].originalFileName, content: Buffer.from("<mdfe/>"), nfeKeys: [primeKey] },
+        [docs[2].id]: { name: docs[2].originalFileName, content: Buffer.from("<cancelamento/>"), nfeKeys: [primeKey] },
+        "bbbbbbbb-0000-4000-8000-000000000009": { name: "outra.pdf", content: Buffer.from("x"), nfeKeys: ["32261244963370000280550010000099991287167555"] }
+      };
+      repo.setCollectorDocumentsProvider({ list: async (key) => (key === primeKey ? docs : []), read: async (docId) => contents[docId] ?? null });
+      const dossier = await repo.getNfeDossier(id);
+      expect(dossier.collectorPdf?.id).toBe(docs[0].id);
+      expect(dossier.mdfes).toEqual([expect.objectContaining({ accessKey: mdfeKey, number: "357", status: "CANCELED" })]);
+      expect(dossier.mdfes[0].files).toHaveLength(2);
+      expect((await repo.readCollectorDocumentForNfe(docs[0].id)).data.toString()).toBe("%PDF-vulpe");
+      await expect(repo.readCollectorDocumentForNfe("bbbbbbbb-0000-4000-8000-000000000009")).rejects.toThrow(/nao encontrado/);
+
+      repo.setFiscalXmlProvider(async (key) => (key === primeKey ? [{ xmlType: "NFE", content: Buffer.from(sampleNfeXml()) }] : []));
+      const zip = await JSZip.loadAsync((await repo.buildNfeDossierZip(id)).data);
+      const names = Object.keys(zip.files).filter((name) => !name.endsWith("/")).sort();
+      // Com o PDF do Vulpe, o DANFE gerado nao entra.
+      expect(names).toEqual([`MDF-e 357/${docs[2].originalFileName}`, `MDF-e 357/${docs[1].originalFileName}`, `PDF da nota/${primeKey}-nfe.pdf`, `XML/NF 1327 - ${primeKey}.xml`].sort());
     } finally { db.close(); }
   });
 });

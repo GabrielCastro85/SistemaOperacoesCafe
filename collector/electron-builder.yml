@@ -7,6 +7,7 @@ directories:
 files:
   - collector/main.cjs
   - collector/update-utils.cjs
+  - collector/documents.cjs
   - package.json
   - node_modules/fast-xml-parser/**
 extraMetadata:

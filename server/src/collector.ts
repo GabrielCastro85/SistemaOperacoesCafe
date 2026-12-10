@@ -6,6 +6,7 @@ import type pg from "pg";
 import { z } from "zod";
 import type { ServerConfig } from "./config.js";
 import { resolveSession } from "./auth.js";
+import { registerCollectorDocumentRoutes } from "./collectorDocuments.js";
 
 const releaseOwner = "GabrielCastro85";
 const releaseRepository = "SistemaOperacoesCafe-releases";
@@ -71,6 +72,7 @@ function collectorAuthorized(config: ServerConfig, request: FastifyRequest): boo
 }
 
 export function registerCollectorRoutes(app: FastifyInstance, pool: pg.Pool, config: ServerConfig): void {
+  registerCollectorDocumentRoutes(app, pool, (request) => collectorAuthorized(config, request));
   app.get("/v1/collector/ping", async (request, reply) => {
     if (!collectorAuthorized(config, request)) return reply.code(401).send({ error: "COLLECTOR_UNAUTHORIZED" });
     return { status: "ready" };

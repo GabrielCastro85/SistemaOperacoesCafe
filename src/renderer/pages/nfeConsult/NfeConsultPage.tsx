@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import type { BootstrapData, FiscalDocumentAttachment, FiscalDocumentAttachmentKind, NfeConsultRow, NfeConsultSearchResult, NfeDossier } from "../../../shared/types/domain";
+import type { BootstrapData, CollectorDocumentInfo, FiscalDocumentAttachment, FiscalDocumentAttachmentKind, NfeConsultRow, NfeConsultSearchResult, NfeDossier } from "../../../shared/types/domain";
 import { formatCnpj, formatCurrencyFromCents, formatDateBr } from "../../../shared/utils/format";
 import { Button, DateInput, Drawer, Input, PageHeader, Select } from "../../design-system";
 import { AdminBlock } from "../../components/layout/SectionPrimitives";
@@ -25,6 +25,21 @@ const STATUS_LABEL: Record<string, string> = { DRAFT: "Rascunho", PENDING: "Pend
 const DEAL_DOC_LABEL: Record<string, string> = {
   ISSUED_ORIGINAL: "Emitido", SIGNED_EXTERNAL: "Assinado", SUPPORTING_DOCUMENT: "Documento de apoio", CANCELLED_COPY: "Cópia cancelada", REPLACEMENT_COPY: "Substituição"
 };
+
+const NFE_EVENT_LABEL: Record<string, string> = { "110110": "Carta de correção", "110111": "Cancelamento" };
+const MDFE_EVENT_LABEL: Record<string, string> = { "110111": "Cancelamento", "110112": "Encerramento", "110114": "Inclusão de condutor", "110115": "Inclusão de DF-e" };
+const MDFE_STATUS: Record<string, { label: string; tone: string }> = {
+  AUTHORIZED: { label: "Autorizado", tone: "confirmed" }, CLOSED: { label: "Encerrado", tone: "confirmed" }, CANCELED: { label: "Cancelado", tone: "canceled" }
+};
+
+function collectorFileLabel(file: CollectorDocumentInfo): string {
+  if (file.kind === "MDFE_XML") return "XML do MDF-e";
+  if (file.kind === "MDFE_PDF") return "PDF do MDF-e (DAMDFE)";
+  if (file.kind === "MDFE_EVENT_XML") return `XML do evento: ${MDFE_EVENT_LABEL[file.eventType ?? ""] ?? file.eventType ?? "evento"}`;
+  if (file.kind === "MDFE_EVENT_PDF") return `PDF do evento: ${MDFE_EVENT_LABEL[file.eventType ?? ""] ?? file.eventType ?? "evento"}`;
+  if (file.kind === "NFE_EVENT_PDF") return `PDF do evento: ${NFE_EVENT_LABEL[file.eventType ?? ""] ?? file.eventType ?? "evento"}`;
+  return "PDF da nota";
+}
 
 function errorText(error: unknown): string {
   const message = error instanceof Error ? error.message : "Não foi possível concluir.";
@@ -145,14 +160,42 @@ function DossierPanel({ id, onChanged }: { id: string; onChanged: () => void }):
               : <span className="muted">Não guardado</span>}
           </li>
           <li>
-            <span><strong>PDF da nota (DANFE)</strong><small>{originalPdf ? "PDF original anexado" : dossier.xmlAvailable ? "Gerado a partir do XML, no modelo padrão" : "Sem XML para gerar"}</small></span>
+            <span><strong>PDF da nota (DANFE)</strong><small>{originalPdf ? "PDF original anexado" : dossier.collectorPdf ? "PDF original, enviado pelo coletor" : dossier.xmlAvailable ? "Gerado a partir do XML, no modelo padrão" : "Sem XML para gerar"}</small></span>
             {originalPdf
               ? <Button loading={busy === "pdf"} onClick={() => void run("pdf", () => window.operationsCafe.nfeConsultDownloadAttachment(originalPdf.id))}>Baixar PDF</Button>
+              : dossier.collectorPdf
+                ? <Button loading={busy === "pdf"} onClick={() => void run("pdf", () => window.operationsCafe.nfeConsultDownloadCollectorDocument(dossier.collectorPdf!.id))}>Baixar PDF</Button>
               : dossier.xmlAvailable
                 ? <Button loading={busy === "pdf"} onClick={() => void run("pdf", () => window.operationsCafe.nfeConsultDownloadDanfe(id))}>Gerar PDF</Button>
                 : <span className="muted">—</span>}
           </li>
+          {dossier.eventPdfs.map((file) => (
+            <li key={file.id}>
+              <span><strong>{collectorFileLabel(file)}</strong><small>{fileSize(file.fileSize)}</small></span>
+              <Button loading={busy === `col-${file.id}`} onClick={() => void run(`col-${file.id}`, () => window.operationsCafe.nfeConsultDownloadCollectorDocument(file.id))}>Baixar</Button>
+            </li>
+          ))}
         </ul>
+      </section>
+
+      <section className="nfe-consult__section">
+        <h3>MDF-e</h3>
+        {dossier.mdfes.length ? dossier.mdfes.map((mdfe) => (
+          <div key={mdfe.accessKey} className="nfe-consult__group">
+            <h4>
+              MDF-e {mdfe.number ?? "-"}{mdfe.issuedAt ? <span className="muted"> · emitido em {formatDateTime(mdfe.issuedAt)}</span> : null}{" "}
+              <span className={`nfe-consult__status nfe-consult__status--${MDFE_STATUS[mdfe.status].tone}`}>{MDFE_STATUS[mdfe.status].label}</span>
+            </h4>
+            <ul className="nfe-consult__files">
+              {mdfe.files.map((file) => (
+                <li key={file.id}>
+                  <span><strong>{collectorFileLabel(file)}</strong><small>{file.originalFileName} · {fileSize(file.fileSize)}</small></span>
+                  <Button loading={busy === `col-${file.id}`} onClick={() => void run(`col-${file.id}`, () => window.operationsCafe.nfeConsultDownloadCollectorDocument(file.id))}>Baixar</Button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )) : <p className="muted">Nenhum MDF-e recebido do coletor para esta nota. Se houver, anexe em "Anexos" como MDF-e.</p>}
       </section>
 
       <section className="nfe-consult__section">

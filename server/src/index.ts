@@ -11,6 +11,7 @@ import { registerSqliteImportRoutes } from "./sqliteImport.js";
 import { registerSyncRoutes } from "./sync.js";
 import { registerViewerRoutes } from "./viewer.js";
 import { registerCollectorRoutes } from "./collector.js";
+import { listCollectorDocumentsForNfe, readCollectorDocument } from "./collectorDocuments.js";
 import { registerMarketRoutes } from "./market.js";
 import { registerAssistantRoutes } from "./assistant.js";
 import { registerCommercialManagementRoutes } from "./commercialManagement.js";
@@ -100,8 +101,9 @@ const loadEngine = (): Promise<Engine> => {
     // O substituto do Electron (chave do armazenamento seguro) usa a mesma pasta.
     process.env.ENGINE_DATA_DIR = dataDir;
     const modulePath = new URL("../../../dist-engine/host.mjs", import.meta.url).href;
+    type CollectorDocumentsProvider = { list: (key: string) => Promise<unknown[]>; read: (id: string) => Promise<{ name: string; content: Buffer; nfeKeys: string[] } | null> };
     type CentralStorage = { bytes: number; largestTables: Array<{ name: string; bytes: number }> };
-    const { createEngine } = await import(modulePath) as { createEngine(options: { dataDir: string; version: string; centralStorage?: () => Promise<CentralStorage>; discountLetters?: (actor: DiscountActor, payload: unknown) => Promise<unknown>; financeSheet?: (actor: { username: string }, payload: unknown) => Promise<unknown>; fiscalXml?: (accessKey: string) => Promise<Array<{ xmlType: string; content: Buffer }>> }): Engine };
+    const { createEngine } = await import(modulePath) as { createEngine(options: { dataDir: string; version: string; centralStorage?: () => Promise<CentralStorage>; discountLetters?: (actor: DiscountActor, payload: unknown) => Promise<unknown>; financeSheet?: (actor: { username: string }, payload: unknown) => Promise<unknown>; fiscalXml?: (accessKey: string) => Promise<Array<{ xmlType: string; content: Buffer }>>; collectorDocuments?: CollectorDocumentsProvider }): Engine };
     app.log.info({ dataDir }, "Motor do app carregado para o site");
     // Tamanho do banco central (Neon) para o aviso de armazenamento do dono.
     const centralStorage = async (): Promise<CentralStorage> => {
@@ -123,6 +125,11 @@ const loadEngine = (): Promise<Engine> => {
           [accessKey]
         );
         return result.rows.map((row) => ({ xmlType: row.xml_type, content: row.xml_content }));
+      },
+      // Consulta de NF-e: PDF da nota e MDF-e enviados pelo coletor.
+      collectorDocuments: {
+        list: (key) => listCollectorDocumentsForNfe(pool, key),
+        read: (id) => readCollectorDocument(pool, id)
       }
     });
   })().catch((error: unknown) => { enginePromise = null; throw error; });

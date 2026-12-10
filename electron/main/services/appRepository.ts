@@ -171,7 +171,7 @@ import type {
   CompanyPeriodNotesResult,
   ReceivedContract,
   ReceivedContractDetail,
-  SkippedXmlNote, FiscalDocumentAttachment, FiscalDocumentAttachmentKind, NfeConsultRow, NfeConsultSearchResult, NfeDossier, NfeDossierDeal } from "../../../src/shared/types/domain.js";
+  SkippedXmlNote, FiscalDocumentAttachment, FiscalDocumentAttachmentKind, NfeConsultRow, NfeConsultSearchResult, NfeDossier, NfeDossierDeal, CollectorDocumentInfo, CollectorDocumentsProvider, NfeDossierMdfe } from "../../../src/shared/types/domain.js";
 import { formatCurrencyFromCents, isValidCnpj } from "../../../src/shared/utils/format.js";
 import { CHARGE_BANK_FIELD_LABELS } from "../../../src/shared/utils/chargeBankDetails.js";
 import {
@@ -6483,6 +6483,51 @@ export class AppRepository {
     this.fiscalXmlProvider = provider;
   }
 
+  // No site, PDF da nota e MDF-e que o coletor enviou ao servidor.
+  private collectorDocumentsProvider: CollectorDocumentsProvider | null = null;
+
+  setCollectorDocumentsProvider(provider: CollectorDocumentsProvider | null): void {
+    this.collectorDocumentsProvider = provider;
+  }
+
+  private async nfeCollectorDocuments(accessKey: string | null): Promise<Pick<NfeDossier, "collectorPdf" | "eventPdfs" | "mdfes">> {
+    const empty = { collectorPdf: null, eventPdfs: [], mdfes: [] };
+    if (!accessKey || !this.collectorDocumentsProvider) return empty;
+    let documents: CollectorDocumentInfo[];
+    try { documents = await this.collectorDocumentsProvider.list(accessKey); }
+    catch (error) { log.warn("Consulta de NF-e: documentos do coletor indisponiveis", error); return empty; }
+    const own = documents.filter((item) => item.accessKey === accessKey);
+    const collectorPdf = own.filter((item) => item.kind === "NFE_PDF").sort((left, right) => right.receivedAt.localeCompare(left.receivedAt))[0] ?? null;
+    const eventPdfs = own.filter((item) => item.kind === "NFE_EVENT_PDF");
+    const byMdfe = new Map<string, CollectorDocumentInfo[]>();
+    for (const item of documents.filter((entry) => entry.kind.startsWith("MDFE"))) byMdfe.set(item.accessKey, [...(byMdfe.get(item.accessKey) ?? []), item]);
+    const mdfes: NfeDossierMdfe[] = [...byMdfe.entries()].map(([key, files]): NfeDossierMdfe => {
+      const xml = files.find((item) => item.kind === "MDFE_XML");
+      const events = new Set(files.filter((item) => item.kind === "MDFE_EVENT_XML" || item.kind === "MDFE_EVENT_PDF").map((item) => item.eventType));
+      return {
+        accessKey: key,
+        // Numero do MDF-e: do XML ou das posicoes 26-34 da chave.
+        number: xml?.documentNumber ?? String(Number(key.slice(25, 34))),
+        issuedAt: xml?.issuedAt ?? null,
+        status: events.has("110111") ? "CANCELED" : events.has("110112") ? "CLOSED" : "AUTHORIZED",
+        files: files.sort((left, right) => left.kind.localeCompare(right.kind))
+      };
+    }).sort((left, right) => (right.issuedAt ?? "").localeCompare(left.issuedAt ?? ""));
+    return { collectorPdf, eventPdfs, mdfes };
+  }
+
+  // Entrega um documento do coletor so se ele for de uma nota que o usuario ve.
+  async readCollectorDocumentForNfe(id: string): Promise<{ name: string; data: Buffer }> {
+    const file = this.collectorDocumentsProvider ? await this.collectorDocumentsProvider.read(id) : null;
+    if (!file) throw new Error("Arquivo do coletor nao encontrado.");
+    const keys = file.nfeKeys.filter((key) => /^\d{44}$/.test(key));
+    const organizations = keys.length
+      ? (this.db.prepare(`SELECT DISTINCT organization_id FROM fiscal_documents WHERE access_key IN (${keys.map(() => "?").join(",")})`).all(...keys) as Array<{ organization_id: string }>)
+      : [];
+    if (!organizations.some((row) => this.isOrganizationAllowed(row.organization_id))) throw new Error("Arquivo do coletor nao encontrado.");
+    return { name: file.name, data: Buffer.from(file.content) };
+  }
+
   private nfeConsultTableReady(): boolean {
     return this.tableExists("fiscal_document_attachments");
   }
@@ -6622,7 +6667,7 @@ export class AppRepository {
     return deals.sort((left, right) => right.confirmationDate.localeCompare(left.confirmationDate));
   }
 
-  getNfeDossier(fiscalDocumentId: string): NfeDossier {
+  async getNfeDossier(fiscalDocumentId: string): Promise<NfeDossier> {
     const row = this.nfeConsultRow(fiscalDocumentId);
     const document = this.getFiscalDocument(fiscalDocumentId).document;
     const localXml = Boolean(document.xmlFilePath && existsSync(document.xmlFilePath));
@@ -6631,7 +6676,8 @@ export class AppRepository {
       xmlAvailable: localXml || Boolean(document.accessKey && this.fiscalXmlProvider),
       cancellationXmlAvailable: document.status === "CANCELED" && Boolean(document.accessKey && this.fiscalXmlProvider),
       deals: this.nfeDossierDeals(fiscalDocumentId),
-      attachments: this.listFiscalDocumentAttachments(fiscalDocumentId)
+      attachments: this.listFiscalDocumentAttachments(fiscalDocumentId),
+      ...(await this.nfeCollectorDocuments(document.accessKey))
     };
   }
 
@@ -6717,12 +6763,24 @@ export class AppRepository {
 
   // Tudo o que esta ligado a nota num ZIP so: XML(s), fechamentos e anexos.
   async buildNfeDossierZip(fiscalDocumentId: string): Promise<{ fileName: string; data: Buffer }> {
-    const dossier = this.getNfeDossier(fiscalDocumentId);
+    const dossier = await this.getNfeDossier(fiscalDocumentId);
     const entries: Array<{ name: string; data: Buffer }> = [];
     const xmls = await this.readFiscalDocumentXmls(fiscalDocumentId);
     for (const xml of xmls) entries.push({ name: `XML/${safeFileName(xml.name)}`, data: xml.data });
-    // Sem o PDF original anexado, vai o DANFE gerado do XML.
-    if (!dossier.attachments.some((item) => item.kind === "NFE_PDF") && xmls.length) {
+    // PDF da nota e dos eventos e MDF-e enviados pelo coletor.
+    const collectorFile = async (folder: string, item: CollectorDocumentInfo) => {
+      try {
+        const file = await this.readCollectorDocumentForNfe(item.id);
+        entries.push({ name: `${folder}/${safeFileName(file.name)}`, data: file.data });
+      } catch { /* arquivo ausente: segue com o resto */ }
+    };
+    if (dossier.collectorPdf && !dossier.attachments.some((item) => item.kind === "NFE_PDF")) await collectorFile("PDF da nota", dossier.collectorPdf);
+    for (const item of dossier.eventPdfs) await collectorFile("PDF da nota", item);
+    for (const mdfe of dossier.mdfes) {
+      for (const item of mdfe.files) await collectorFile(`MDF-e ${safeFileName(mdfe.number ?? mdfe.accessKey)}`, item);
+    }
+    // Sem o PDF original (anexado ou do coletor), vai o DANFE gerado do XML.
+    if (!dossier.attachments.some((item) => item.kind === "NFE_PDF") && !dossier.collectorPdf && xmls.length) {
       try {
         const danfe = await this.buildNfeDanfe(fiscalDocumentId);
         entries.push({ name: `PDF da nota/${danfe.fileName}`, data: danfe.data });

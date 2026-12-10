@@ -1515,6 +1515,10 @@ export function registerIpcHandlers(ipcMain: IpcMain, context: AppContext, repos
     return repository.searchNfeConsult(data);
   });
   handle(IPC_CHANNELS.nfeConsultDossier, (_event, payload: unknown) => repository.getNfeDossier(z.string().uuid().parse(payload)));
+  handle(IPC_CHANNELS.nfeConsultDownloadCollectorDocument, async (_event, payload: unknown) => {
+    const file = await repository.readCollectorDocumentForNfe(z.string().uuid().parse(payload));
+    return nfeDownload(file.name, file.data);
+  });
   handle(IPC_CHANNELS.nfeConsultDownloadXml, async (_event, payload: unknown) => {
     const files = await repository.readFiscalDocumentXmls(z.string().uuid().parse(payload));
     if (!files.length) throw new Error("O XML desta nota nao esta guardado.");
