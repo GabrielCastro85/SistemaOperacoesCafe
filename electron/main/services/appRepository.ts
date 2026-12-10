@@ -3243,8 +3243,8 @@ export class AppRepository {
     if (!doc) return 0;
     const fiscal = mapFiscalDocument(doc);
     const result = this.db.prepare("UPDATE fiscal_document_events SET fiscal_document_id = ? WHERE access_key = ? AND fiscal_document_id IS NULL").run(fiscal.id, accessKey);
-    const cancellation = this.db.prepare("SELECT protocol_number FROM fiscal_document_events WHERE access_key = ? AND event_type = 'CANCELLATION' AND status_code IN ('135', '155') AND COALESCE(protocol_number, '') <> '' LIMIT 1").get(accessKey) as { protocol_number: string } | undefined;
-    if (cancellation && fiscal.status !== "CANCELED") this.cancelFiscalDocument(fiscal.id, `Cancelamento XML protocolo ${cancellation.protocol_number}`);
+    const cancellation = this.db.prepare("SELECT protocol_number, status_message FROM fiscal_document_events WHERE access_key = ? AND event_type = 'CANCELLATION' AND status_code IN ('135', '155') AND COALESCE(protocol_number, '') <> '' LIMIT 1").get(accessKey) as { protocol_number: string; status_message: string | null } | undefined;
+    if (cancellation && fiscal.status !== "CANCELED") this.cancelFiscalDocument(fiscal.id, cancellation.status_message?.startsWith("Estornada pela NF-e") ? cancellation.status_message : `Cancelamento XML protocolo ${cancellation.protocol_number}`);
     return Number(result.changes);
   }
 
@@ -6041,12 +6041,16 @@ export class AppRepository {
       status_code, status_message, correction_text, xml_file_path, file_hash, created_at
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
       .run(id, job.organizationId, document?.id ?? null, file.accessKey, eventType, String(extracted.sequenceNumber ?? "1"), extracted.eventDate ?? null, extracted.protocolNumber ?? null, extracted.statusCode ?? null, extracted.statusMessage ?? null, extracted.correctionText ?? null, file.storedFilePath, file.fileHash, now);
+    // Nota de estorno (xmlNfeService) chega como cancelamento da nota referenciada; o motivo diz qual nota estornou.
+    const cancelReason = extracted.rawEventCode === "ESTORNO" && extracted.statusMessage
+      ? String(extracted.statusMessage)
+      : `Cancelamento XML protocolo ${String(extracted.protocolNumber ?? "")}`.trim();
     if (eventType === "CANCELLATION" && document?.id && ["135", "155"].includes(String(extracted.statusCode ?? "")) && extracted.protocolNumber) {
-      this.cancelFiscalDocument(document.id, `Cancelamento XML protocolo ${String(extracted.protocolNumber ?? "")}`.trim());
+      this.cancelFiscalDocument(document.id, cancelReason);
     }
     if (eventType === "CANCELLATION" && ["135", "155"].includes(String(extracted.statusCode ?? "")) && extracted.protocolNumber && this.tableExists("warehouse_movements")) {
       this.db.prepare("UPDATE warehouse_movements SET status = 'CANCELED', notes = COALESCE(notes || ' ', '') || ?, updated_at = ? WHERE access_key = ?")
-        .run(`Cancelamento XML protocolo ${String(extracted.protocolNumber)}`.trim(), now, file.accessKey);
+        .run(cancelReason, now, file.accessKey);
     }
     this.db.prepare("UPDATE xml_import_files SET status = 'IMPORTED', fiscal_document_event_id = ?, fiscal_document_id = ?, updated_at = ? WHERE id = ?").run(id, document?.id ?? null, now, file.id);
     this.db.prepare("UPDATE xml_import_jobs SET imported_events = imported_events + 1 WHERE id = ?").run(job.id);

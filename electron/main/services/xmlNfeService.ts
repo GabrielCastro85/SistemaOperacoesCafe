@@ -106,7 +106,52 @@ function parseNfeProc(data: Record<string, unknown>): ParsedXmlNfe {
   return parseNfe(asRecord(data.NFe), prot);
 }
 
+// Nota de estorno ("ESTORNO DE NF-E NAO CANCELADA NO PRAZO LEGAL"): a empresa emite uma nota
+// que anula outra que ja nao podia ser cancelada. Autorizada e com uma unica nota referenciada,
+// ela vale como o cancelamento da referenciada: vira um evento de cancelamento da chave
+// referenciada (status 135, protocolo da propria nota de estorno), e todo o fluxo que ja
+// existe para cancelamento (busca, importacao, nota importada depois) cancela a original.
 function parseNfe(nfe: Record<string, unknown>, prot: Record<string, unknown> | null): ParsedXmlNfe {
+  const parsed = parseNfeDocument(nfe, prot);
+  const reversal = reversalOfNfe(parsed, prot);
+  return reversal ?? parsed;
+}
+
+export function isReversalNature(nature: unknown): boolean {
+  return /\bESTORNO\b/.test(String(nature ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase());
+}
+
+function reversalOfNfe(parsed: ParsedXmlNfe, prot: Record<string, unknown> | null): ParsedXmlNfe | null {
+  const data = parsed.extractedData as Record<string, unknown>;
+  const keys = Array.isArray(data.referencedAccessKeys) ? (data.referencedAccessKeys as string[]) : [];
+  const protInf = prot ? asRecord(prot.infProt) : {};
+  const authorized = ["100", "150"].includes(text(protInf.cStat)) && Boolean(text(protInf.nProt));
+  if (!isReversalNature(data.nature) || keys.length !== 1 || !authorized || !parsed.accessKey) return null;
+  const referencedKey = keys[0];
+  if (referencedKey === parsed.accessKey || !isValidAccessKey(referencedKey)) return null;
+  const number = String(data.number ?? "");
+  return {
+    xmlType: "EVENT_CANCELLATION",
+    accessKey: referencedKey,
+    warnings: parsed.warnings,
+    extractedData: {
+      accessKey: referencedKey,
+      eventType: "EVENT_CANCELLATION",
+      sequenceNumber: "1",
+      eventDate: data.issuedAt ?? null,
+      protocolNumber: text(protInf.nProt),
+      statusCode: "135",
+      statusMessage: `Estornada pela NF-e ${number} (chave ${parsed.accessKey}): ${String(data.nature ?? "")}`,
+      correctionText: null,
+      rawEventCode: "ESTORNO",
+      reversalAccessKey: parsed.accessKey,
+      reversalNumber: number,
+      reversalNature: data.nature ?? null
+    }
+  };
+}
+
+function parseNfeDocument(nfe: Record<string, unknown>, prot: Record<string, unknown> | null): ParsedXmlNfe {
   const inf = asRecord(nfe.infNFe);
   const ide = asRecord(inf.ide);
   const emit = asRecord(inf.emit);

@@ -866,6 +866,35 @@ describe("commercial import safeguards", () => {
     } finally { ctx.db.close(); }
   });
 
+  it("cancels the referenced invoice when a reversal note (estorno de NF-e nao cancelada no prazo) is imported, before or after it", async () => {
+    const ctx = await setup();
+    try {
+      const reversal = reversalXml(makeAccessKey(9002), makeAccessKey());
+      const parsed = parseXmlContent(reversal);
+      expect(parsed.xmlType).toBe("EVENT_CANCELLATION");
+      expect(parsed.accessKey).toBe(makeAccessKey());
+      expect(parsed.extractedData).toMatchObject({ statusCode: "135", rawEventCode: "ESTORNO", reversalNumber: "9002" });
+      // Estorno sem protocolo de autorizacao continua sendo nota comum.
+      expect(parseXmlContent(reversal.replace("<cStat>100</cStat>", "<cStat>204</cStat>")).xmlType).toBe("NFE_PROC");
+
+      const result = await importAuditXml(ctx, nfeXml(makeAccessKey()));
+      const id = result.files[0].fiscalDocumentId as string;
+      expect(ctx.repo.getFiscalDocument(id).document.status).toBe("CONFIRMED");
+      await importAuditXml(ctx, reversal);
+      const canceled = ctx.repo.getFiscalDocument(id).document;
+      expect(canceled.status).toBe("CANCELED");
+      expect(canceled.cancelReason).toMatch(/Estornada pela NF-e 9002/);
+    } finally { ctx.db.close(); }
+    const later = await setup();
+    try {
+      await importAuditXml(later, reversalXml(makeAccessKey(9002), makeAccessKey()));
+      const result = await importAuditXml(later, nfeXml(makeAccessKey()));
+      const document = later.repo.getFiscalDocument(result.files[0].fiscalDocumentId as string).document;
+      expect(document.status).toBe("CANCELED");
+      expect(document.cancelReason).toMatch(/Estornada pela NF-e 9002/);
+    } finally { later.db.close(); }
+  });
+
   it("records a rejected cancellation without canceling the invoice", async () => {
     const ctx = await setup();
     try {
@@ -1139,6 +1168,18 @@ function nfeXmlWithDescription(key: string, nNF: string, description: string): s
   </NFe>
   <protNFe><infProt><chNFe>${key}</chNFe><dhRecbto>2026-07-16T10:05:00-03:00</dhRecbto><nProt>131260000000001</nProt><cStat>100</cStat><xMotivo>Autorizado o uso da NF-e</xMotivo></infProt></protNFe>
 </nfeProc>`;
+}
+
+// Nota de estorno emitida pela propria empresa, referenciando a nota que nao pode mais ser cancelada.
+function reversalXml(key: string, referencedKey: string): string {
+  return nfeXml(key)
+    .replace("<natOp>Venda de cafe</natOp>", "<natOp>999 - ESTORNO DE NF-E NAO CANCELADA NO PRAZO LEGAL</natOp>")
+    .replace("<nNF>9001</nNF>", "<nNF>9002</nNF>")
+    .replace("<tpNF>1</tpNF>", "<tpNF>0</tpNF>")
+    .replace("<finNFe>1</finNFe>", `<finNFe>3</finNFe><NFref><refNFe>${referencedKey}</refNFe></NFref>`)
+    .replace("<CFOP>5102</CFOP>", "<CFOP>1102</CFOP>")
+    .replace("<infCpl>Informacao complementar</infCpl>", "<infCpl>NOTA FISCAL DE ESTORNO REFERENTE A NF 9001.</infCpl>")
+    .replace("<nProt>131260000000001</nProt>", "<nProt>131260000000099</nProt>");
 }
 
 function cancelXml(key: string): string {
