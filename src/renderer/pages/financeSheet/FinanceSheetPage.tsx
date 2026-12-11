@@ -453,12 +453,13 @@ function AccountStatement({ detail, onClose, onPeriod }: { detail: AccountDetail
 
 function PeriodView({ period, accountKey }: { period: Period; accountKey: string }) {
   const { summary } = period;
-  const cards: Array<[string, Bucket, string]> = [
-    ["Pagamentos feitos", summary.payments, "Débitos novos nas abas dos clientes"],
-    ["Dinheiro que entrou", summary.receipts, "Créditos novos e valores que caíram sem lista"],
-    ["Cobranças descontadas", summary.companyCharges, "Débitos “planilha” (serviço da empresa)"],
-    ["DAEs / despesas anotadas", summary.daes, `${summary.daesSettled.count} acertadas no período`],
-    ["Correções", summary.corrections, "Lançamentos apagados ou alterados"]
+  const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
+  const cards: Array<[string, string, string]> = [
+    ["Pagamentos feitos", formatMoney(summary.payments.cents), `${plural(summary.payments.count, "lançamento", "lançamentos")} · Débitos novos nas abas dos clientes`],
+    ["Quantidade de pagamentos", String(summary.payments.count), `${plural(summary.payments.count, "pagamento registrado", "pagamentos registrados")} no período`],
+    ["Dinheiro que entrou", formatMoney(summary.receipts.cents), `${plural(summary.receipts.count, "lançamento", "lançamentos")} · Créditos novos e valores que caíram sem lista`],
+    ["Cobranças descontadas", formatMoney(summary.companyCharges.cents), `${plural(summary.companyCharges.count, "lançamento", "lançamentos")} · Débitos “planilha” (serviço da empresa)`],
+    ["DAEs / despesas anotadas", formatMoney(summary.daes.cents), `${plural(summary.daes.count, "lançamento", "lançamentos")} · ${summary.daesSettled.count} acertadas no período`]
   ];
   const opening = accountKey ? period.opening?.accounts[accountKey]?.cents ?? null : period.opening?.bankCents ?? null;
   const closing = accountKey ? period.closing?.accounts[accountKey]?.cents ?? null : period.closing?.bankCents ?? null;
@@ -475,10 +476,10 @@ function PeriodView({ period, accountKey }: { period: Period; accountKey: string
       <span>no fim: <strong>{formatMoney(closing)}</strong></span>
     </div>
     <div className="fs-summary">
-      {cards.map(([label, bucket, hint]) => <div key={label} className="fs-kpi">
+      {cards.map(([label, value, hint]) => <div key={label} className="fs-kpi">
         <span>{label}</span>
-        <strong>{formatMoney(bucket.cents)}</strong>
-        <small>{bucket.count} {bucket.count === 1 ? "lançamento" : "lançamentos"} · {hint}</small>
+        <strong>{value}</strong>
+        <small>{hint}</small>
       </div>)}
     </div>
     {period.events.length === 0 ? <p className="fs-muted">{period.partial
