@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { Badge, Button, EmptyState, PageHeader } from "../../design-system";
 import type { StatusTone } from "../../types/ui";
 import { requestDecision } from "../../utils/dialogs";
+import { ReceivedDiscountLetters } from "./ReceivedDiscountLetters";
 
 type WebWindow = Window & { graobaseDiscountLetters?: (payload: unknown) => Promise<unknown> };
 export function queryDiscountLetters<T>(payload: object): Promise<T> {
@@ -207,6 +208,9 @@ function downloadFile(bytes: Uint8Array, name: string, type = "application/octet
 }
 
 export function DiscountLettersPage({ initialNote }: { initialNote: string | null }) {
+  // "Emitidas" sao as cartas que nos montamos; "Recebidas" sao as que outra
+  // empresa emitiu para nos e que so assinamos e guardamos.
+  const [tab, setTab] = useState<"issued" | "received">("issued");
   const [letters, setLetters] = useState<DiscountLetterSummary[]>([]);
   const [detail, setDetail] = useState<Detail | null>(null);
   const [form, setForm] = useState<Form | null>(() => initialNote ? { ...empty, notes: [{ id: initialNote, quantity: "", allocation: "" }] } : null);
@@ -363,12 +367,25 @@ export function DiscountLettersPage({ initialNote }: { initialNote: string | nul
   const closeEditor = () => { setForm(null); setDetail(null); setPreview(null); setCancelReason(null); };
   const detailTotals = detail?.document_snapshot.prepared.totals;
 
+  const tabs = <div className="discount-segmented discount-tabs" role="tablist" aria-label="Tipo de carta">
+    <label><input type="radio" name="discount-tab" checked={tab === "issued"} onChange={() => setTab("issued")} />Emitidas por nós</label>
+    <label><input type="radio" name="discount-tab" checked={tab === "received"} onChange={() => setTab("received")} />Recebidas de outras empresas</label>
+  </div>;
+  if (tab === "received") {
+    return <section className="content-section discount-letters">
+      <PageHeader eyebrow="Comercial" title="Cartas de Deságio" description="Cartas que outra empresa emitiu para nós: guarde o PDF e assine com o certificado A1 da empresa ativa." />
+      {tabs}
+      <ReceivedDiscountLetters />
+    </section>;
+  }
+
   return <section className="content-section discount-letters">
     <PageHeader eyebrow="Comercial" title="Cartas de Deságio" description="Abatimento combinado sobre notas fiscais: monte a carta, emita para assinatura e acompanhe a aplicação."
       actions={<Button variant="primary" disabled={busy} onClick={() => void execute(async () => {
         setDetail(null); setForm(empty); setPreview(null); setCancelReason(null); setNotesSearched(false);
         setNotes(await queryDiscountLetters({ action: "notes" }));
       })}>Nova carta</Button>} />
+    {tabs}
     {error && !form && <p ref={errorRef} role="alert" className="discount-error">{error}</p>}
 
     <section className="discount-card" aria-label="Cartas cadastradas">

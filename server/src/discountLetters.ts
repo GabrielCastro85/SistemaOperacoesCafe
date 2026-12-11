@@ -7,6 +7,7 @@ import { loadCertificateSigner } from "../../electron/main/services/certificateS
 import { buildDiscountLetterPdf, signDiscountLetterPdf } from "../../electron/main/services/discountLetterPdf.js";
 import { countExistingSignatures } from "../../electron/main/services/incrementalPdfSigning.js";
 import { decimalTextToScaled } from "../../src/shared/utils/decimal.js";
+import { handleReceivedDiscountLetter, RECEIVED_LETTER_ACTIONS } from "./discountReceivedLetters.js";
 import { discountLetterDraftSchema, prepareDiscountLetter, type DiscountFiscalSource, type ManualDiscount } from "./discountLetterDraft.js";
 
 export interface DiscountActor {
@@ -62,7 +63,9 @@ function company(xml: Row, registry: Row) {
 
 export function createDiscountLetterService(pool: pg.Pool) {
   return async (actor: DiscountActor, payload: unknown): Promise<unknown> => {
-    const input = actions.parse(payload);
+    // Cartas recebidas de outras empresas tem validacao propria (discountReceivedLetters).
+    const receivedAction = (RECEIVED_LETTER_ACTIONS as readonly string[]).includes(String(object(payload).action));
+    const input = actions.parse(receivedAction ? { action: "list" } : payload);
     const scope = [actor.organizationId, actor.legalEntityId];
     const client = await pool.connect();
     try {
@@ -76,6 +79,12 @@ export function createDiscountLetterService(pool: pg.Pool) {
       );
       const issuer = entities.rows[0]?.row_data;
       if (!issuer || !digits(issuer.cnpj)) throw new Error("Selecione uma empresa emissora com CNPJ.");
+      if (receivedAction) {
+        const received = await handleReceivedDiscountLetter(client, { organizationId: actor.organizationId, legalEntityId: actor.legalEntityId,
+          settingsDir: actor.settingsDir, userId, issuer }, payload);
+        await client.query("COMMIT");
+        return received;
+      }
 
       async function record(table: string, key: unknown): Promise<Row> {
         if (!key) return {};

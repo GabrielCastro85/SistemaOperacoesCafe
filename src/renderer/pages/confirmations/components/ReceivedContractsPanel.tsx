@@ -369,7 +369,7 @@ function ReceivedContractDetailView({ detail, organizationId, ownEntities, entit
 }
 
 // Mostra todas as paginas do PDF (so leitura).
-function PdfViewer({ pdf }: { pdf: PdfDocumentProxy }): JSX.Element {
+export function PdfViewer({ pdf }: { pdf: PdfDocumentProxy }): JSX.Element {
   const containerRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
     const container = containerRef.current;
@@ -390,7 +390,7 @@ function PdfViewer({ pdf }: { pdf: PdfDocumentProxy }): JSX.Element {
 
 // Escolha do local do carimbo: pagina + quadro arrastavel/redimensionavel. O
 // site sugere o local procurando o nome/CNPJ da nossa empresa no texto do PDF.
-function SignaturePlacer({ pdf, ownEntity, onCancel, onSign }: {
+export function SignaturePlacer({ pdf, ownEntity, onCancel, onSign }: {
   pdf: PdfDocumentProxy;
   ownEntity: LegalEntity | null;
   onCancel: () => void;
