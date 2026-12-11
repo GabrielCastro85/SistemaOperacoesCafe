@@ -8084,6 +8084,7 @@ html.site .fs-kpi--link:hover, .fs-kpi--link:hover { border-color: var(--fs-acti
 .fs-date { display: inline-flex; align-items: center; gap: 6px; color: var(--fs-ink-2); font-size: .85rem; }
 .fs-check { display: inline-flex; align-items: center; gap: 6px; color: var(--fs-ink-2); font-size: .85rem; }
 .fs-presets { display: flex; flex-wrap: wrap; gap: 6px; }
+.finance-sheet .fs-asof { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 0 0 14px; }
 html.site .fs-chip, .fs-chip {
   min-height: 34px !important; padding: 5px 12px !important;
   border: 1px solid var(--fs-line-strong) !important; border-radius: 999px !important;

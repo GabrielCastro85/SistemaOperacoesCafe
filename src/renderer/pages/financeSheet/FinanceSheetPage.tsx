@@ -53,6 +53,7 @@ interface Status {
 interface Overview {
   configured: boolean;
   status?: Status;
+  asOf?: { date: string; runAt: string | null };
   data: null | {
     totals: Totals;
     bankLines: SummaryLine[];
@@ -174,6 +175,9 @@ export function FinanceSheetPage(): JSX.Element {
   const [runs, setRuns] = useState<Run[] | null>(null);
   const [today, setToday] = useState<Period | null>(null);
   const [generatingImage, setGeneratingImage] = useState(false);
+  const [asOfDate, setAsOfDate] = useState("");
+  const [asOf, setAsOf] = useState<Overview | null>(null);
+  const [loadingAsOf, setLoadingAsOf] = useState(false);
 
   const loadOverview = useCallback(async () => {
     try {
@@ -204,12 +208,24 @@ export function FinanceSheetPage(): JSX.Element {
   useEffect(() => {
     if (tab !== "balances" || !overview?.data) return;
     let active = true;
-    const day = presetRange("today");
-    queryFinanceSheet<Period>({ action: "period", from: day.from, to: day.to })
+    const day = asOfDate || presetRange("today").from;
+    queryFinanceSheet<Period>({ action: "period", from: day, to: day })
       .then((result) => { if (active) setToday(result); })
       .catch(() => { if (active) setToday(null); });
     return () => { active = false; };
-  }, [tab, overview?.status?.publishedAt, Boolean(overview?.data)]);
+  }, [tab, asOfDate, overview?.status?.publishedAt, Boolean(overview?.data)]);
+
+  // "Ver como estava em": saldos no fim do dia escolhido.
+  useEffect(() => {
+    if (!asOfDate) { setAsOf(null); return; }
+    let active = true;
+    setLoadingAsOf(true);
+    queryFinanceSheet<Overview>({ action: "overview", date: asOfDate })
+      .then((result) => { if (active) { setAsOf(result); setError(""); } })
+      .catch((cause: Error) => { if (active) { setAsOf(null); setError(cause.message); } })
+      .finally(() => { if (active) setLoadingAsOf(false); });
+    return () => { active = false; };
+  }, [asOfDate, overview?.status?.publishedAt]);
 
   useEffect(() => {
     if (tab !== "check") return;
@@ -264,7 +280,7 @@ export function FinanceSheetPage(): JSX.Element {
   }
 
   function openToday() {
-    setRange(presetRange("today"));
+    setRange(asOfDate ? { from: asOfDate, to: asOfDate } : presetRange("today"));
     setPeriodAccount("");
     setTab("movements");
   }
@@ -279,14 +295,18 @@ export function FinanceSheetPage(): JSX.Element {
 
   const data = overview?.data ?? null;
   const status = overview?.status;
+  const todayIso = presetRange("today").from;
+  const historyStart = status?.historyStartsAt ? isoDay(new Date(status.historyStartsAt)) : undefined;
+  // Na aba de saldos, com uma data escolhida, os numeros sao daquele dia.
+  const view = asOfDate ? (asOf?.asOf?.date === asOfDate ? asOf.data : null) : data;
   const accounts = useMemo(() => {
     const term = normalize(search.trim());
-    return (data?.accounts ?? [])
+    return (view?.accounts ?? [])
       .filter((account) => showZero || account.balanceCents !== 0)
       .filter((account) => !term || normalize(`${account.displayName} ${account.title}`).includes(term))
       .sort((a, b) => b.balanceCents - a.balanceCents);
-  }, [data, search, showZero]);
-  const zeroCount = (data?.accounts ?? []).filter((account) => account.balanceCents === 0).length;
+  }, [view, search, showZero]);
+  const zeroCount = (view?.accounts ?? []).filter((account) => account.balanceCents === 0).length;
   const blocking = (data?.issues ?? []).filter((issue) => issue.severity !== "INFO");
 
   const header = (
@@ -325,46 +345,55 @@ export function FinanceSheetPage(): JSX.Element {
 
       {tab === "balances" && detail && <AccountStatement detail={detail} onClose={() => setDetail(null)} onPeriod={() => { setPeriodAccount(detail.account.key); setTab("movements"); }} />}
 
-      {tab === "balances" && !detail && <>
+      {tab === "balances" && !detail && <div className="fs-asof" role="group" aria-label="Data dos saldos">
+        <label className="fs-date">Ver como estava em <input type="date" value={asOfDate} min={historyStart} max={todayIso}
+          onChange={(event) => setAsOfDate(event.target.value && event.target.value < todayIso ? event.target.value : "")} /></label>
+        {asOfDate && <button type="button" className="fs-chip" onClick={() => setAsOfDate("")}>Voltar para agora</button>}
+        <span className="fs-muted">{asOfDate
+          ? loadingAsOf ? "Carregando…" : asOf?.asOf?.runAt ? `Fim do dia ${asOfDate.split("-").reverse().join("/")} · última leitura do dia: ${formatWhen(asOf.asOf.runAt)}` : asOf ? `Antes do acompanhamento (começou em ${formatWhen(status?.historyStartsAt ?? null)}).` : ""
+          : "Mostrando como está agora."}</span>
+      </div>}
+
+      {tab === "balances" && !detail && view && <>
         <section className="fs-composition" aria-label="De quem é o dinheiro na conta">
           <div className="fs-kpi fs-kpi--main">
             <span>Saldo nos bancos</span>
-            <strong>{formatMoney(data.totals.bankCents)}</strong>
-            <ul>{data.bankLines.map((line) => <li key={`${line.row}-${line.label}`}>{line.label}: {formatMoney(line.amountCents)}</li>)}</ul>
+            <strong>{formatMoney(view.totals.bankCents)}</strong>
+            <ul>{view.bankLines.map((line) => <li key={`${line.row}-${line.label}`}>{line.label}: {formatMoney(line.amountCents)}</li>)}</ul>
           </div>
           <div className="fs-kpi">
             <span>É de clientes</span>
-            <strong>{formatMoney(data.totals.clientsNetCents)}</strong>
-            <small>{formatMoney(data.totals.clientsPositiveCents)} com saldo{data.totals.clientsNegativeCents ? `, ${formatMoney(Math.abs(data.totals.clientsNegativeCents))} devendo` : ""}</small>
+            <strong>{formatMoney(view.totals.clientsNetCents)}</strong>
+            <small>{formatMoney(view.totals.clientsPositiveCents)} com saldo{view.totals.clientsNegativeCents ? `, ${formatMoney(Math.abs(view.totals.clientsNegativeCents))} devendo` : ""}</small>
           </div>
           <div className="fs-kpi">
             <span>Caiu e falta a lista</span>
-            <strong>{formatMoney(data.totals.pendingCents)}</strong>
-            <small>{data.pendingReceipts.length} {data.pendingReceipts.length === 1 ? "valor" : "valores"} a identificar</small>
+            <strong>{formatMoney(view.totals.pendingCents)}</strong>
+            <small>{view.pendingReceipts.length} {view.pendingReceipts.length === 1 ? "valor" : "valores"} a identificar</small>
           </div>
-          {data.totals.daeCents !== 0 && <div className="fs-kpi">
+          {view.totals.daeCents !== 0 && <div className="fs-kpi">
             <span>DAEs / despesas anotadas</span>
-            <strong>{formatMoney(data.totals.daeCents)}</strong>
-            <small>{data.daeLines.length} {data.daeLines.length === 1 ? "linha" : "linhas"} ainda não acertadas</small>
+            <strong>{formatMoney(view.totals.daeCents)}</strong>
+            <small>{view.daeLines.length} {view.daeLines.length === 1 ? "linha" : "linhas"} ainda não acertadas</small>
           </div>}
           {today && <>
-            <button type="button" className="fs-kpi fs-kpi--link" onClick={openToday} title="Ver o que foi feito hoje">
-              <span>Pagamentos hoje</span>
+            <button type="button" className="fs-kpi fs-kpi--link" onClick={openToday} title="Ver o que foi feito no dia">
+              <span>{asOfDate ? "Pagamentos do dia" : "Pagamentos hoje"}</span>
               <strong>{formatMoney(today.summary.payments.cents)}</strong>
               <small>{formatMoney(today.summary.receipts.cents)} entrou · ver o dia →</small>
             </button>
-            <button type="button" className="fs-kpi fs-kpi--link" onClick={openToday} title="Ver o que foi feito hoje">
-              <span>Pagamentos registrados hoje</span>
+            <button type="button" className="fs-kpi fs-kpi--link" onClick={openToday} title="Ver o que foi feito no dia">
+              <span>{asOfDate ? "Pagamentos registrados no dia" : "Pagamentos registrados hoje"}</span>
               <strong>{today.summary.payments.count}</strong>
               <small>{today.summary.payments.count === 1 ? "lançamento" : "lançamentos"} de pagamento · ver o dia →</small>
             </button>
           </>}
         </section>
 
-        {data.pendingReceipts.length > 0 && <section className="fs-card" aria-label="Valores a identificar">
+        {view.pendingReceipts.length > 0 && <section className="fs-card" aria-label="Valores a identificar">
           <h2>Caiu na conta e ainda falta a lista de pagamento</h2>
           <ul className="fs-lines">
-            {data.pendingReceipts.map((line) => <li key={`${line.row}-${line.label}`}>
+            {view.pendingReceipts.map((line) => <li key={`${line.row}-${line.label}`}>
               <span>{line.label}{line.firstSeenAt ? <small> · desde {formatWhen(line.firstSeenAt)}</small> : null}</span>
               <Amount cents={line.amountCents} />
             </li>)}

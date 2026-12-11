@@ -1,9 +1,9 @@
 import { createHash } from "node:crypto";
-import { gzipSync } from "node:zlib";
+import { gunzipSync, gzipSync } from "node:zlib";
 import type pg from "pg";
 import { z } from "zod";
 import { diffModels, type FinanceEvent } from "./diff.js";
-import { DATE_LOOKAHEAD_DAYS, DATE_LOOKBACK_DAYS, eventDays } from "./eventDates.js";
+import { brazilDay, DATE_LOOKAHEAD_DAYS, DATE_LOOKBACK_DAYS, eventDays } from "./eventDates.js";
 import { GoogleSheetsReader, loadServiceAccountKey, type SheetGrid } from "./googleClient.js";
 import { parseFinanceSheet, type FinanceSheetModel, type SheetIssue } from "./parser.js";
 
@@ -41,7 +41,7 @@ const EVENT_BATCH = 400;
 
 const dateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const actions = z.discriminatedUnion("action", [
-  z.object({ action: z.literal("overview") }),
+  z.object({ action: z.literal("overview"), date: dateSchema.optional() }),
   z.object({ action: z.literal("refresh") }),
   z.object({ action: z.literal("account"), key: z.string().min(1).max(40) }),
   z.object({ action: z.literal("period"), from: dateSchema, to: dateSchema, accountKey: z.string().max(40).optional() }),
@@ -241,13 +241,13 @@ export function createFinanceSheetModule(pool: pg.Pool, settings: FinanceSheetSe
       syncMinutes: settings.syncMinutes
     };
     if (!published) return { configured: true, status, data: null };
-    const { model } = published;
+    return { configured: true, status, data: overviewData(published.model) };
+  }
+
+  function overviewData(model: FinanceSheetModel) {
     const lastActivity = (entries: Array<{ firstSeenAt?: string | null }>) =>
       entries.reduce<string | null>((latest, entry) => (entry.firstSeenAt && (!latest || entry.firstSeenAt > latest) ? entry.firstSeenAt : latest), null);
     return {
-      configured: true,
-      status,
-      data: {
         totals: model.totals,
         bankLines: model.bankLines,
         pendingReceipts: model.pendingReceipts,
@@ -268,8 +268,46 @@ export function createFinanceSheetModule(pool: pg.Pool, settings: FinanceSheetSe
         })),
         sheets: model.sheets,
         issues: model.issues
-      }
     };
+  }
+
+  // Planilha como estava no fim de um dia: remonta a ultima leitura publicada
+  // daquele dia a partir das copias das abas guardadas em cada leitura.
+  const rebuilt = new Map<number, FinanceSheetModel>();
+  async function overviewAt(date: string) {
+    const base = await overview();
+    const endExclusive = new Date(new Date(`${date}T00:00:00${BRT_OFFSET}`).getTime() + 86_400_000).toISOString();
+    const run = (await pool.query<{ id: string; finished_at: Date; manifest: Record<string, string> }>(
+      `SELECT id, finished_at, manifest FROM finance_sheet_sync_runs WHERE source_id = $1 AND status = 'PUBLISHED' AND finished_at < $2 ORDER BY finished_at DESC LIMIT 1`,
+      [sourceId, endExclusive]
+    )).rows[0];
+    if (!run) return { ...base, asOf: { date, runAt: null }, data: null };
+    const runId = Number(run.id);
+    const runAt = run.finished_at.toISOString();
+    let model = rebuilt.get(runId);
+    if (!model) {
+      const hashes = Object.values(run.manifest);
+      const rows = (await pool.query<{ sheet_gid: string | number; sha256: string; content_gzip: Buffer }>(
+        "SELECT sheet_gid, sha256, content_gzip FROM finance_sheet_snapshots WHERE source_id = $1 AND sha256 = ANY($2::text[])", [sourceId, hashes]
+      )).rows;
+      const byKey = new Map(rows.map((row) => [`${row.sheet_gid}:${row.sha256}`, row.content_gzip]));
+      const published = await publishedModel(pool);
+      const order = new Map((published?.model.sheets ?? []).map((sheet, index) => [String(sheet.gid), index]));
+      const gids = Object.keys(run.manifest).sort((a, b) => (order.get(a) ?? 1e6) - (order.get(b) ?? 1e6));
+      const grids: SheetGrid[] = gids.map((gid) => {
+        const gzip = byKey.get(`${gid}:${run.manifest[gid]}`);
+        if (!gzip) throw new FinanceSheetAccessError("A cópia da planilha daquele dia está incompleta.");
+        const content = JSON.parse(gunzipSync(gzip).toString("utf8")) as { title: string; hidden: boolean; values: unknown[][]; formulas: unknown[][] };
+        return { gid: Number(gid), title: content.title, hidden: content.hidden, rowCount: content.values.length, values: content.values, formulas: content.formulas };
+      });
+      model = parseFinanceSheet(grids, { today: brazilDay(runAt) });
+      // "Mexeu em": aproveita quando cada lancamento foi visto pela primeira vez.
+      if (published) diffModels(published.model, model, runAt);
+      for (const account of model.accounts) for (const entry of account.entries) if (entry.firstSeenAt && entry.firstSeenAt > runAt) entry.firstSeenAt = null;
+      rebuilt.set(runId, model);
+      if (rebuilt.size > 20) rebuilt.delete(rebuilt.keys().next().value as number);
+    }
+    return { ...base, asOf: { date, runAt }, data: overviewData(model) };
   }
 
   async function account(keyValue: string) {
@@ -374,7 +412,7 @@ export function createFinanceSheetModule(pool: pg.Pool, settings: FinanceSheetSe
   async function invoke(actor: FinanceSheetActor, payload: unknown): Promise<unknown> {
     const input = actions.parse(payload);
     switch (input.action) {
-      case "overview": return overview();
+      case "overview": return input.date ? overviewAt(input.date) : overview();
       case "account": return account(input.key);
       case "period": return period(input.from, input.to, input.accountKey);
       case "runs": return runs();
