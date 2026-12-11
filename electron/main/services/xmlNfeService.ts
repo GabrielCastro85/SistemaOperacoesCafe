@@ -214,6 +214,7 @@ function parseNfeDocument(nfe: Record<string, unknown>, prot: Record<string, unk
       emissionType: text(ide.tpEmis),
       referencedAccessKeys,
       contractNumber: extractContractNumber([text(infAdic.infCpl), ...items.map((item) => item.additionalInfo)]),
+      lotReference: extractLotReference([text(infAdic.infCpl), ...items.map((item) => item.additionalInfo)]),
       issuer: partySnapshot(emit),
       recipient: partySnapshot(dest),
       items,
@@ -244,9 +245,33 @@ function parseNfeDocument(nfe: Record<string, unknown>, prot: Record<string, unk
 // Apenas referencias explicitamente identificadas como contrato; pedidos de compra
 // e numeros soltos nao sao contratos. Multiplas referencias exigem revisao.
 export function extractContractNumber(values: string[]): string | null {
-  const matches = values.flatMap((value) => Array.from(value.matchAll(/\bCONTRATO\b\s*(?:(?:NUMERO\b|NÚMERO\b|N[º°.]|N\b)\s*)?[:#-]?\s*([A-Z0-9]+(?:[-/][A-Z0-9]+)*)/gi), (match) => match[1])).filter((value) => /\d/.test(value));
-  const unique = Array.from(new Set(matches.map((value) => value.toUpperCase())));
+  // "CONTRATO 123", "CONTRATO Nº 123", "CONTRATO DE COMPRA SM-104464" (Diamante).
+  const labeled = values.flatMap((value) => Array.from(value.matchAll(/\bCONTRATO\b(?:\s+DE\s+(?:COMPRA|VENDA)\b)?\s*(?:(?:NUMERO\b|NÚMERO\b|N[º°.]|N\b)\s*)?[:#-]?\s*([A-Z]{1,4}-\s?\d+(?:[-/][A-Z0-9]+)*|[A-Z0-9]+(?:[-/][A-Z0-9]+)*)/gi), (match) => match[1])).filter((value) => /\d/.test(value));
+  // Sem a palavra contrato, o codigo do contrato vem logo antes do lote:
+  // "SM-104020, LOTE: SM-24866" / "MCU-104246 LOTE: ..." / "SM-104303 - LOTE ...".
+  const beforeLot = labeled.length ? [] : values.flatMap((value) => Array.from(value.matchAll(/(?:^|[\s.,;])([A-Z]{1,4}-\s?\d{4,7})\s*[,;-]?\s*LOTES?\b/gi), (match) => match[1]));
+  const unique = Array.from(new Set([...labeled, ...beforeLot].map((value) => value.toUpperCase().replace(/\s+/g, ""))));
   return unique.length === 1 ? unique[0] : null;
+}
+
+const LOT_CODE = String.raw`(?:[A-Z]{1,4}-?\s?)?\d{3,8}(?:-[A-Z0-9]{1,2}\b)?`;
+
+// Lote(s) escritos na nota: "LOTE SM-025935", "LOTE: SM-25923", "LOTES SM-1 / SM-2",
+// "LOTE MCU-026066-C", "LOTE 12345". Devolve o texto para as observacoes da cobranca
+// ("LOTE SM-025935" / "LOTES SM-1 / SM-2") ou null se nao houver lote.
+export function extractLotReference(values: string[]): string | null {
+  const pattern = new RegExp(`\\bLOTES?\\b\\s*(?:N[º°.]?\\s*)?:?\\s*(${LOT_CODE}(?:\\s*(?:\\/{1,2}|,|\\bE\\b)\\s*${LOT_CODE})*)`, "gi");
+  const lots: string[] = [];
+  for (const value of values) {
+    for (const match of value.matchAll(pattern)) {
+      for (const code of match[1].split(/\s*(?:\/{1,2}|,|\bE\b)\s*/i)) {
+        const normalized = code.toUpperCase().replace(/\s+/g, "");
+        if (/\d/.test(normalized) && !lots.includes(normalized)) lots.push(normalized);
+      }
+    }
+  }
+  if (!lots.length) return null;
+  return `${lots.length > 1 ? "LOTES" : "LOTE"} ${lots.join(" / ")}`;
 }
 
 function parseProcEvento(data: Record<string, unknown>): ParsedXmlNfe {

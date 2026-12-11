@@ -18,7 +18,7 @@ export function XmlImportDataColumn({ selectedXmlFile, view, xml, setMessage }: 
   setMessage: React.Dispatch<React.SetStateAction<string | null>>;
 }): JSX.Element {
   const { xmlBillingObservations, xmlContractNumbers, xmlFinancialServiceEnabled, xmlFreightDaeAmounts, xmlFreightDaeEnabled, xmlFreightDaeReferences, xmlInvoiceDaeAmounts, xmlInvoiceDaeEnabled, xmlInvoiceDaeReferences, setXmlBillingObservations, setXmlContractNumbers, setXmlFinancialServiceEnabled, setXmlFreightDaeAmounts, setXmlFreightDaeEnabled, setXmlFreightDaeReferences, setXmlInvoiceDaeAmounts, setXmlInvoiceDaeEnabled, setXmlInvoiceDaeReferences, setXmlJob } = xml;
-  const { selectedXmlEvent, selectedXmlPreview, selectedWarehouseMovement, selectedXmlExtractedContract, selectedXmlParties, selectedXmlItem, selectedXmlSacks, selectedXmlOwnMismatch } = view;
+  const { selectedXmlEvent, selectedXmlPreview, selectedWarehouseMovement, selectedXmlExtractedContract, selectedXmlExtractedLot, selectedXmlParties, selectedXmlItem, selectedXmlSacks, selectedXmlOwnMismatch } = view;
   return (
     <>
             <div className="xml-preview-heading">
@@ -96,8 +96,8 @@ export function XmlImportDataColumn({ selectedXmlFile, view, xml, setMessage }: 
                   <details className="xml-preview-disclosure" open={!isWebSite()}>
                     <summary>Contrato, observações e valores adicionais</summary>
                     <div className="xml-notes-block">
-                    <label>Contrato desta nota<input maxLength={200} value={xmlContractNumbers[selectedXmlFile.token] ?? selectedXmlExtractedContract} onChange={(event) => { setXmlJob(null); setXmlContractNumbers((current) => ({ ...current, [selectedXmlFile.token]: event.target.value })); }} placeholder="Ex.: contrato 123/2026" /></label>
-                    <label>Observações desta nota (saem na cobrança)<textarea rows={3} maxLength={500} value={xmlBillingObservations[selectedXmlFile.token] ?? ""} onChange={(event) => { setXmlJob(null); setXmlBillingObservations((current) => ({ ...current, [selectedXmlFile.token]: event.target.value })); }} placeholder="Ex.: lote, pedido ou referencia comercial" /></label>
+                    <label>Contrato desta nota<input maxLength={200} value={xmlContractNumbers[selectedXmlFile.token] ?? selectedXmlExtractedContract} onChange={(event) => { setXmlJob(null); setXmlContractNumbers((current) => ({ ...current, [selectedXmlFile.token]: event.target.value })); }} placeholder="Ex.: contrato 123/2026" />{selectedXmlExtractedContract && xmlContractNumbers[selectedXmlFile.token] === undefined ? <small>Lido do XML da nota.</small> : null}</label>
+                    <label>Observações desta nota (saem na cobrança)<textarea rows={3} maxLength={500} value={xmlBillingObservations[selectedXmlFile.token] ?? selectedXmlExtractedLot} onChange={(event) => { setXmlJob(null); setXmlBillingObservations((current) => ({ ...current, [selectedXmlFile.token]: event.target.value })); }} placeholder="Ex.: lote, pedido ou referencia comercial" />{selectedXmlExtractedLot && xmlBillingObservations[selectedXmlFile.token] === undefined ? <small>Lote lido do XML da nota.</small> : null}</label>
                     <div className="note-options" role="group" aria-label="Itens desta nota que entram na cobranca">
                       <span className="note-options__title">O que esta nota tem</span>
                       <div className={`note-option${xmlFinancialServiceEnabled[selectedXmlFile.token] ? " is-on" : ""}`}>

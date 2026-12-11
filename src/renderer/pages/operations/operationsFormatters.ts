@@ -194,6 +194,9 @@ export function buildSelectedXmlView(input: {
   const selectedXmlExtractedContract = typeof selectedXmlFile?.extractedData?.contractNumber === "string"
     ? selectedXmlFile.extractedData.contractNumber
     : "";
+  const selectedXmlExtractedLot = typeof selectedXmlFile?.extractedData?.lotReference === "string"
+    ? selectedXmlFile.extractedData.lotReference
+    : "";
   const selectedXmlParties = resolveOwnAndCounterparty(selectedXmlPreview, input.legalEntities);
   const selectedXmlItem = selectedXmlPreview?.items[0] ?? null;
   const selectedXmlSacks = xmlQuantityInSacks(selectedXmlItem?.commercialQuantity, selectedXmlItem?.commercialUnit);
@@ -207,7 +210,7 @@ export function buildSelectedXmlView(input: {
   );
   return {
     selectedXmlIsEvent, selectedXmlEvent, selectedXmlPartnerId, selectedXmlPreview, selectedWarehouseMovement,
-    selectedXmlExtractedContract, selectedXmlParties, selectedXmlItem, selectedXmlSacks, selectedXmlInferredScope,
+    selectedXmlExtractedContract, selectedXmlExtractedLot, selectedXmlParties, selectedXmlItem, selectedXmlSacks, selectedXmlInferredScope,
     selectedXmlScope, selectedXmlOperationType, selectedXmlOwnMismatch
   };
 }
