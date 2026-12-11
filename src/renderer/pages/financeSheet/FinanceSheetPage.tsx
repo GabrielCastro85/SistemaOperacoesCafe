@@ -244,6 +244,7 @@ export function FinanceSheetPage(): JSX.Element {
     try {
       const accountName = periodAccount ? overview?.data?.accounts.find((account) => account.key === periodAccount)?.displayName ?? null : null;
       const blob = await renderSummaryImage({
+        events: period.events,
         from: period.from,
         to: period.to,
         historyStartsAt: period.historyStartsAt,

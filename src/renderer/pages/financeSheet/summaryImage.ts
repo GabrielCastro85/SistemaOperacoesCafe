@@ -4,7 +4,41 @@
 
 interface Bucket { count: number; cents: number }
 interface Balances { bankCents: number; pendingCents: number; accounts: Record<string, { name: string; cents: number }> }
+interface ImageEvent { kind: string; category: string; accountKey: string | null; accountName: string | null; amountCents: number | null; previousAmountCents: number | null }
+export interface ClientMovement { key: string; name: string; inCents: number; inCount: number; paidCents: number; paidCount: number; balanceCents: number | null }
+
+// Movimento de cada cliente no periodo: o que entrou (credito novo ou valor
+// identificado), o que pagou e em quantos pagamentos. Lancamento apagado ou
+// alterado no mesmo periodo e' descontado, para nao contar pagamento desfeito.
+export function clientMovements(events: ImageEvent[], closing: Balances | null): ClientMovement[] {
+  const byKey = new Map<string, ClientMovement>();
+  const of = (event: ImageEvent) => {
+    const key = event.accountKey as string;
+    let item = byKey.get(key);
+    if (!item) {
+      item = { key, name: closing?.accounts[key]?.name ?? event.accountName ?? key, inCents: 0, inCount: 0, paidCents: 0, paidCount: 0, balanceCents: closing?.accounts[key]?.cents ?? null };
+      byKey.set(key, item);
+    }
+    return item;
+  };
+  for (const event of events) {
+    if (!event.accountKey || !event.kind.startsWith("ENTRY_")) continue;
+    const isIn = event.category === "RECEIPT" || event.category === "RECEIPT_ALLOCATED";
+    const isPaid = event.category === "PAYMENT";
+    if (!isIn && !isPaid) continue;
+    const item = of(event);
+    const amount = event.amountCents ?? 0;
+    const sign = event.kind === "ENTRY_ADDED" ? 1 : event.kind === "ENTRY_REMOVED" ? -1 : 0;
+    const delta = event.kind === "ENTRY_CHANGED" ? amount - (event.previousAmountCents ?? amount) : sign * amount;
+    if (isIn) { item.inCents += delta; item.inCount += sign; } else { item.paidCents += delta; item.paidCount += sign; }
+  }
+  return [...byKey.values()]
+    .filter((item) => item.inCents !== 0 || item.paidCents !== 0 || item.inCount > 0 || item.paidCount > 0)
+    .sort((a, b) => (b.inCents + b.paidCents) - (a.inCents + a.paidCents));
+}
+
 export interface SummaryImageInput {
+  events: ImageEvent[];
   from: string;
   to: string;
   historyStartsAt: string | null;
@@ -67,6 +101,7 @@ export async function renderSummaryImage(input: SummaryImageInput): Promise<Blob
     .map(([, account]) => account)
     .sort((a, b) => b.cents - a.cents);
   const clientsTotal = clients.reduce((total, account) => total + account.cents, 0);
+  const movements = clientMovements(input.events, input.closing);
 
   const cards: Array<{ label: string; value: string; hint: string; tone?: string }> = [
     { label: "Total movimentado", value: formatMoney(payments.cents + receipts.cents), hint: "pagamentos + entradas" },
@@ -92,8 +127,10 @@ export async function renderSummaryImage(input: SummaryImageInput): Promise<Blob
   const rowH = 52;
   const listRows = twoColumns ? Math.ceil(clients.length / 2) : Math.max(clients.length, 1);
   const listH = input.closing ? 90 + listRows * rowH : 0;
+  const blockH = 104;
+  const movementH = movements.length ? 90 + movements.length * blockH : 0;
   const notesH = 40 + notes.length * 40;
-  const height = headerH + 48 + cardRows * (cardH + gap) + listH + notesH + 40;
+  const height = headerH + 48 + cardRows * (cardH + gap) + movementH + listH + notesH + 40;
 
   const canvas = document.createElement("canvas");
   canvas.width = WIDTH;
@@ -137,6 +174,31 @@ export async function renderSummaryImage(input: SummaryImageInput): Promise<Blob
     ctx.fillText(fit(ctx, card.hint, cardW - 56), x + 28, top + 146);
   });
   y += cardRows * (cardH + gap);
+
+  if (movements.length) {
+    y += 20;
+    ctx.fillStyle = INK;
+    ctx.font = `700 34px ${font}`;
+    ctx.fillText("Movimento por cliente", PAD, y + 30);
+    y += 60;
+    for (const item of movements) {
+      ctx.fillStyle = SOFT;
+      roundRect(ctx, PAD, y, WIDTH - PAD * 2, blockH - 14, 16);
+      ctx.fill();
+      const balance = item.balanceCents === null ? "saldo —" : `saldo ${formatMoney(item.balanceCents)}`;
+      ctx.font = `700 28px ${font}`;
+      const balanceW = ctx.measureText(balance).width;
+      ctx.fillStyle = item.balanceCents !== null && item.balanceCents < 0 ? "#b3362d" : GREEN;
+      ctx.fillText(balance, WIDTH - PAD - 24 - balanceW, y + 40);
+      ctx.fillStyle = INK;
+      ctx.fillText(fit(ctx, item.name, WIDTH - PAD * 2 - balanceW - 72), PAD + 24, y + 40);
+      const parts = [`entrou ${formatMoney(item.inCents)}`, `pagou ${formatMoney(item.paidCents)} em ${item.paidCount} ${item.paidCount === 1 ? "pagamento" : "pagamentos"}`];
+      ctx.fillStyle = MUTED;
+      ctx.font = `400 25px ${font}`;
+      ctx.fillText(fit(ctx, parts.join(" · "), WIDTH - PAD * 2 - 48), PAD + 24, y + 76);
+      y += blockH;
+    }
+  }
 
   if (input.closing) {
     y += 20;

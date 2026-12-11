@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { alignSequences, diffModels } from "../server/src/financeSheet/diff";
 import type { SheetGrid } from "../server/src/financeSheet/googleClient";
 import { eventDays } from "../server/src/financeSheet/eventDates";
+import { clientMovements } from "../src/renderer/pages/financeSheet/summaryImage";
 import { parseFinanceSheet, serialToIsoDate, textToIsoDate, toCents } from "../server/src/financeSheet/parser";
 
 // Dados sinteticos: a mesma estrutura da planilha do financeiro, sem dados reais.
@@ -205,5 +206,29 @@ describe("planilha financeiro: data digitada no lancamento", () => {
     expect(diffModels(withoutDate, later, "2026-12-08T17:15:00.000Z")).toEqual([]);
     const row = { ...event, observedAt, accountKey: event.accountKey ?? null, amountCents: event.amountCents ?? null, description: event.description ?? null, details: event.details ?? null };
     expect(eventDays([row], later)[0]).toMatchObject({ day: "2026-12-05", usesEntryDate: true, undated: false });
+  });
+});
+
+describe("planilha financeiro: movimento por cliente na imagem", () => {
+  it("soma entradas e pagamentos por cliente e desconta o que foi apagado ou alterado", () => {
+    const ev = (kind: string, category: string, accountKey: string, amountCents: number, previousAmountCents: number | null = null) =>
+      ({ kind, category, accountKey, accountName: accountKey, amountCents, previousAmountCents });
+    const closing = { bankCents: 0, pendingCents: 0, accounts: { M: { name: "MARCELO", cents: 200000 }, P: { name: "PEDRO", cents: -5000 } } };
+    const result = clientMovements([
+      ev("ENTRY_ADDED", "RECEIPT", "M", 50000000),
+      ev("ENTRY_ADDED", "PAYMENT", "M", 30000000),
+      ev("ENTRY_ADDED", "PAYMENT", "M", 19800000),
+      ev("ENTRY_ADDED", "PAYMENT", "M", 622400),
+      ev("ENTRY_REMOVED", "PAYMENT", "M", 622400),
+      ev("ENTRY_ADDED", "RECEIPT_ALLOCATED", "P", 18252500),
+      ev("ENTRY_ADDED", "PAYMENT", "P", 8700000),
+      ev("ENTRY_CHANGED", "PAYMENT", "P", 9000000, 8700000),
+      ev("ENTRY_ADDED", "COMPANY_CHARGE", "P", 5165),
+      ev("BANK_BALANCE", "BANK", "", 1)
+    ], closing);
+    expect(result).toEqual([
+      { key: "M", name: "MARCELO", inCents: 50000000, inCount: 1, paidCents: 49800000, paidCount: 2, balanceCents: 200000 },
+      { key: "P", name: "PEDRO", inCents: 18252500, inCount: 1, paidCents: 9000000, paidCount: 1, balanceCents: -5000 }
+    ]);
   });
 });
