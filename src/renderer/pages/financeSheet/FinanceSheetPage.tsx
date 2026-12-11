@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Badge, Button, EmptyState, PageHeader } from "../../design-system";
 import type { StatusTone } from "../../types/ui";
-import { downloadBlob, renderSummaryImage, summaryImageFileName } from "./summaryImage";
+import { downloadBlob, renderSummaryImage, summaryImageFileName, type ClientMovement } from "./summaryImage";
 
 // Planilha Financeiro: consulta da planilha do financeiro (Google Sheets).
 // Somente leitura: nada aqui altera a planilha nem os numeros do resto do site.
@@ -88,6 +88,7 @@ interface FinanceEvent {
 interface Bucket { count: number; cents: number }
 interface Balances { at: string; bankCents: number; pendingCents: number; daeCents: number; companyCents: number; accounts: Record<string, { name: string; cents: number }> }
 interface Period {
+  clients?: ClientMovement[];
   from: string;
   to: string;
   historyStartsAt: string | null;
@@ -260,7 +261,7 @@ export function FinanceSheetPage(): JSX.Element {
     try {
       const accountName = periodAccount ? overview?.data?.accounts.find((account) => account.key === periodAccount)?.displayName ?? null : null;
       const blob = await renderSummaryImage({
-        events: period.events,
+        clients: period.clients ?? [],
         from: period.from,
         to: period.to,
         historyStartsAt: period.historyStartsAt,

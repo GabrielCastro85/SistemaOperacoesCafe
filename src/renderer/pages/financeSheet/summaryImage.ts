@@ -4,41 +4,10 @@
 
 interface Bucket { count: number; cents: number }
 interface Balances { bankCents: number; pendingCents: number; accounts: Record<string, { name: string; cents: number }> }
-interface ImageEvent { kind: string; category: string; accountKey: string | null; accountName: string | null; amountCents: number | null; previousAmountCents: number | null }
 export interface ClientMovement { key: string; name: string; inCents: number; inCount: number; paidCents: number; paidCount: number; balanceCents: number | null }
 
-// Movimento de cada cliente no periodo: o que entrou (credito novo ou valor
-// identificado), o que pagou e em quantos pagamentos. Lancamento apagado ou
-// alterado no mesmo periodo e' descontado, para nao contar pagamento desfeito.
-export function clientMovements(events: ImageEvent[], closing: Balances | null): ClientMovement[] {
-  const byKey = new Map<string, ClientMovement>();
-  const of = (event: ImageEvent) => {
-    const key = event.accountKey as string;
-    let item = byKey.get(key);
-    if (!item) {
-      item = { key, name: closing?.accounts[key]?.name ?? event.accountName ?? key, inCents: 0, inCount: 0, paidCents: 0, paidCount: 0, balanceCents: closing?.accounts[key]?.cents ?? null };
-      byKey.set(key, item);
-    }
-    return item;
-  };
-  for (const event of events) {
-    if (!event.accountKey || !event.kind.startsWith("ENTRY_")) continue;
-    const isIn = event.category === "RECEIPT" || event.category === "RECEIPT_ALLOCATED";
-    const isPaid = event.category === "PAYMENT";
-    if (!isIn && !isPaid) continue;
-    const item = of(event);
-    const amount = event.amountCents ?? 0;
-    const sign = event.kind === "ENTRY_ADDED" ? 1 : event.kind === "ENTRY_REMOVED" ? -1 : 0;
-    const delta = event.kind === "ENTRY_CHANGED" ? amount - (event.previousAmountCents ?? amount) : sign * amount;
-    if (isIn) { item.inCents += delta; item.inCount += sign; } else { item.paidCents += delta; item.paidCount += sign; }
-  }
-  return [...byKey.values()]
-    .filter((item) => item.inCents !== 0 || item.paidCents !== 0 || item.inCount > 0 || item.paidCount > 0)
-    .sort((a, b) => (b.inCents + b.paidCents) - (a.inCents + a.paidCents));
-}
-
 export interface SummaryImageInput {
-  events: ImageEvent[];
+  clients: ClientMovement[];
   from: string;
   to: string;
   historyStartsAt: string | null;
@@ -101,7 +70,7 @@ export async function renderSummaryImage(input: SummaryImageInput): Promise<Blob
     .map(([, account]) => account)
     .sort((a, b) => b.cents - a.cents);
   const clientsTotal = clients.reduce((total, account) => total + account.cents, 0);
-  const movements = clientMovements(input.events, input.closing);
+  const movements = input.clients;
 
   const cards: Array<{ label: string; value: string; hint: string; tone?: string }> = [
     { label: "Total movimentado", value: formatMoney(payments.cents + receipts.cents), hint: "pagamentos + entradas" },

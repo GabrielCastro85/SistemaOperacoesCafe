@@ -1,8 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { alignSequences, diffModels } from "../server/src/financeSheet/diff";
 import type { SheetGrid } from "../server/src/financeSheet/googleClient";
-import { eventDays } from "../server/src/financeSheet/eventDates";
-import { clientMovements } from "../src/renderer/pages/financeSheet/summaryImage";
+import { clientMovements, eventDays } from "../server/src/financeSheet/eventDates";
 import { parseFinanceSheet, serialToIsoDate, textToIsoDate, toCents } from "../server/src/financeSheet/parser";
 
 // Dados sinteticos: a mesma estrutura da planilha do financeiro, sem dados reais.
@@ -210,25 +209,28 @@ describe("planilha financeiro: data digitada no lancamento", () => {
 });
 
 describe("planilha financeiro: movimento por cliente na imagem", () => {
-  it("soma entradas e pagamentos por cliente e desconta o que foi apagado ou alterado", () => {
-    const ev = (kind: string, category: string, accountKey: string, amountCents: number, previousAmountCents: number | null = null) =>
-      ({ kind, category, accountKey, accountName: accountKey, amountCents, previousAmountCents });
-    const closing = { bankCents: 0, pendingCents: 0, accounts: { M: { name: "MARCELO", cents: 200000 }, P: { name: "PEDRO", cents: -5000 } } };
-    const result = clientMovements([
-      ev("ENTRY_ADDED", "RECEIPT", "M", 50000000),
-      ev("ENTRY_ADDED", "PAYMENT", "M", 30000000),
-      ev("ENTRY_ADDED", "PAYMENT", "M", 19800000),
-      ev("ENTRY_ADDED", "PAYMENT", "M", 622400),
-      ev("ENTRY_REMOVED", "PAYMENT", "M", 622400),
-      ev("ENTRY_ADDED", "RECEIPT_ALLOCATED", "P", 18252500),
-      ev("ENTRY_ADDED", "PAYMENT", "P", 8700000),
-      ev("ENTRY_CHANGED", "PAYMENT", "P", 9000000, 8700000),
-      ev("ENTRY_ADDED", "COMPANY_CHARGE", "P", 5165),
-      ev("BANK_BALANCE", "BANK", "", 1)
-    ], closing);
-    expect(result).toEqual([
-      { key: "M", name: "MARCELO", inCents: 50000000, inCount: 1, paidCents: 49800000, paidCount: 2, balanceCents: 200000 },
-      { key: "P", name: "PEDRO", inCents: 18252500, inCount: 1, paidCents: 9000000, paidCount: 1, balanceCents: -5000 }
+  it("le da planilha atual pela data de cada linha: valor corrigido conta pelo atual", () => {
+    const entry = (kind: string, category: string, amountCents: number, date: string | null, firstSeenAt: string | null) =>
+      ({ row: 1, kind, category, amountCents, description: null, date, sacks: null, order: null, firstSeenAt });
+    const model = { accounts: [
+      { key: "N", displayName: "NAYARA", balanceCents: 0, entries: [
+        // credito visto no dia 9 com outro valor, corrigido e datado no dia 10
+        entry("CREDIT", "RECEIPT", 14669600, "2026-12-10", "2026-12-09T20:00:00.000Z"),
+        entry("DEBIT", "PAYMENT", 5250000, null, "2026-12-10T15:00:00.000Z"),
+        entry("DEBIT", "PAYMENT", 9419600, null, "2026-12-10T18:00:00.000Z"),
+        entry("DEBIT", "COMPANY_CHARGE", 5165, null, "2026-12-10T18:00:00.000Z")
+      ] },
+      { key: "M", displayName: "MARCELO", balanceCents: 100, entries: [
+        entry("CREDIT", "RECEIPT", 59399100, "2026-12-09", "2026-12-09T13:00:00.000Z"),
+        entry("DEBIT", "PAYMENT", 225600, null, "2026-12-09T14:00:00.000Z"),
+        entry("DEBIT", "PAYMENT", 100000, "2026-12-01", null)
+      ] }
+    ] } as unknown as Parameters<typeof clientMovements>[0];
+    expect(clientMovements(model, "2026-12-10", "2026-12-10")).toEqual([
+      { key: "N", name: "NAYARA", inCents: 14669600, inCount: 1, paidCents: 14669600, paidCount: 2, balanceCents: 0 }
+    ]);
+    expect(clientMovements(model, "2026-12-01", "2026-12-09").map((item) => [item.key, item.inCents, item.paidCents, item.paidCount])).toEqual([
+      ["M", 59399100, 225600, 1]
     ]);
   });
 });

@@ -46,3 +46,39 @@ export function eventDays(events: DatableEvent[], model: FinanceSheetModel | nul
     return { day: plausible ? entryDate! : observedDay, entryDate, usesEntryDate: plausible, undated: !entryDate };
   });
 }
+
+// Dia de cada linha da planilha como esta agora: a data digitada (se for
+// plausivel perto de quando o GrãoBase viu a linha) ou o dia em que foi vista.
+export function entryDay(entry: { date: string | null; firstSeenAt?: string | null }): string | null {
+  const seen = entry.firstSeenAt ? brazilDay(entry.firstSeenAt) : null;
+  if (entry.date) {
+    if (!seen) return entry.date;
+    const gap = (Date.parse(entry.date) - Date.parse(seen)) / DAY_MS;
+    if (gap >= -DATE_LOOKBACK_DAYS && gap <= DATE_LOOKAHEAD_DAYS) return entry.date;
+  }
+  return seen;
+}
+
+export interface ClientMovement { key: string; name: string; inCents: number; inCount: number; paidCents: number; paidCount: number; balanceCents: number | null }
+
+// Movimento de cada cliente no periodo lido da planilha atual: o que entrou
+// (creditos), o que pagou e em quantos pagamentos. Valor corrigido conta pelo
+// valor atual; linha apagada nao conta. Bate com o que se ve na aba do cliente.
+export function clientMovements(model: FinanceSheetModel | null, from: string, to: string, accountKey?: string): ClientMovement[] {
+  const result: ClientMovement[] = [];
+  for (const account of model?.accounts ?? []) {
+    if (accountKey && account.key !== accountKey) continue;
+    const item: ClientMovement = { key: account.key, name: account.displayName, inCents: 0, inCount: 0, paidCents: 0, paidCount: 0, balanceCents: account.balanceCents };
+    for (const entry of account.entries) {
+      const isIn = entry.category === "RECEIPT";
+      const isPaid = entry.category === "PAYMENT";
+      // So o que entrou depois do inicio do acompanhamento (como o resto do relatorio).
+      if ((!isIn && !isPaid) || !entry.firstSeenAt) continue;
+      const day = entryDay(entry);
+      if (!day || day < from || day > to) continue;
+      if (isIn) { item.inCents += entry.amountCents; item.inCount += 1; } else { item.paidCents += entry.amountCents; item.paidCount += 1; }
+    }
+    if (item.inCount || item.paidCount) result.push(item);
+  }
+  return result.sort((a, b) => (b.inCents + b.paidCents) - (a.inCents + a.paidCents));
+}

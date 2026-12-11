@@ -3,7 +3,7 @@ import { gunzipSync, gzipSync } from "node:zlib";
 import type pg from "pg";
 import { z } from "zod";
 import { diffModels, type FinanceEvent } from "./diff.js";
-import { brazilDay, DATE_LOOKAHEAD_DAYS, DATE_LOOKBACK_DAYS, eventDays } from "./eventDates.js";
+import { brazilDay, clientMovements, DATE_LOOKAHEAD_DAYS, DATE_LOOKBACK_DAYS, eventDays } from "./eventDates.js";
 import { GoogleSheetsReader, loadServiceAccountKey, type SheetGrid } from "./googleClient.js";
 import { parseFinanceSheet, type FinanceSheetModel, type SheetIssue } from "./parser.js";
 
@@ -388,6 +388,8 @@ export function createFinanceSheetModule(pool: pg.Pool, settings: FinanceSheetSe
       },
       opening,
       closing,
+      // Saldo de cada cliente no fim do periodo (leitura daquele momento).
+      clients: clientMovements(published?.model ?? null, from, to, accountKey).map((item) => ({ ...item, balanceCents: closing ? closing.accounts[item.key]?.cents ?? null : item.balanceCents })),
       events: rows
     };
   }
