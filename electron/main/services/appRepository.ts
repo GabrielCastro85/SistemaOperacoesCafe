@@ -6575,7 +6575,9 @@ export class AppRepository {
         UNION SELECT o.fiscal_document_id, dco.deal_confirmation_id FROM deal_confirmation_operations dco JOIN operations o ON o.id = dco.operation_id
       ) GROUP BY fiscal_document_id
     `).all() as Array<{ id: string; total: number }>) dealCounts.set(row.id, Number(row.total));
-    const partyName = (party?: Record<string, unknown>): string | null => this.stringOrNull(party?.legalName) ?? this.stringOrNull(party?.tradeName);
+    // Alguns XML trazem o nome com "&amp;" escapado duas vezes: mostra o "&".
+    const decodeEntities = (value: string | null): string | null => value?.replace(/&(amp|lt|gt|quot|apos|#39);/g, (_match, entity: string) => ({ amp: "&", lt: "<", gt: ">", quot: "\"", apos: "'", "#39": "'" } as Record<string, string>)[entity]) ?? null;
+    const partyName = (party?: Record<string, unknown>): string | null => decodeEntities(this.stringOrNull(party?.legalName) ?? this.stringOrNull(party?.tradeName));
     const result: NfeConsultRow[] = [];
     let total = 0;
     const limit = Math.max(1, Math.min(Number(input.limit) || 200, 1000));
@@ -6592,8 +6594,15 @@ export class AppRepository {
         const numberDigits = (row.document_number ?? "").replace(/^0+/, "");
         const haystack = [row.document_number, row.series, row.access_key, row.contract_number, row.client_name, row.partner_name, row.partner_trade, row.partner_cnpj,
           issuerName, snapshot?.issuer?.tradeName, issuerCnpj, recipientName, snapshot?.recipient?.tradeName, recipientCnpj, own].map(normalize);
-        const numericTerm = /^\d+$/.test(term) ? term.replace(/^0+/, "") : null;
-        if (!(numericTerm && numberDigits === numericTerm) && !haystack.some((value) => value.includes(term))) continue;
+        if (/^\d+$/.test(term)) {
+          // So digitos: numero curto e o numero da nota (exato, sem zeros a
+          // esquerda) -- "1000" nao pode achar a chave ou o CNPJ que tem "1000"
+          // no meio. A partir de 8 digitos vale tambem parte do CNPJ ou da chave.
+          const matchesNumber = numberDigits === (term.replace(/^0+/, "") || "0");
+          const matchesContract = normalize(row.contract_number) === term;
+          const matchesKeyOrCnpj = term.length >= 8 && [row.access_key, row.partner_cnpj, issuerCnpj, recipientCnpj].some((value) => normalize(value).includes(term));
+          if (!matchesNumber && !matchesContract && !matchesKeyOrCnpj) continue;
+        } else if (!haystack.some((value) => value.includes(term))) continue;
       }
       total += 1;
       if (result.length >= limit) continue;

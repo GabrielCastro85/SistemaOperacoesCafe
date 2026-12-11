@@ -71,9 +71,18 @@ describe("Consulta de NF-e", () => {
       expect(repo.searchNfeConsult({ search: "12.775.208/0001-61" }).rows.map((row) => row.id)).toEqual([barreiras]);
       expect(repo.searchNfeConsult({ search: "0003129" }).rows.map((row) => row.id)).toEqual([barreiras]);
       expect(repo.searchNfeConsult({ search: "pedro" }).total).toBe(2);
+      // Numero curto e so o numero da nota: "1000" nao acha pela chave/CNPJ que tem "1000" no meio.
+      const keyWith1000 = "32261244963370000280550010000010201287167555";
+      const nf1020 = makeDoc("1020", { legalName: "TESTE &amp; CIA LTDA", cnpjCpf: "11000222000133" }, keyWith1000);
+      const nf1000 = makeDoc("1000", { legalName: "MIL LTDA", cnpjCpf: "33444555000166" });
+      expect(repo.searchNfeConsult({ search: "1000" }).rows.map((row) => row.id)).toEqual([nf1000]);
+      expect(repo.searchNfeConsult({ search: "001000" }).rows.map((row) => row.id)).toEqual([nf1000]);
+      expect(repo.searchNfeConsult({ search: keyWith1000 }).rows.map((row) => row.id)).toEqual([nf1020]);
+      expect(repo.searchNfeConsult({ search: "11.000.222" }).rows.map((row) => row.id)).toEqual([nf1020]);
+      expect(repo.searchNfeConsult({ search: "1020" }).rows[0].recipientName).toBe("TESTE & CIA LTDA");
       const canceled = repo.searchNfeConsult({ status: "CANCELED" });
       expect(canceled.rows.map((row) => [row.id, row.status])).toEqual([[other, "CANCELED"]]);
-      expect(repo.searchNfeConsult({ status: "ACTIVE" }).rows.map((row) => row.id)).toEqual([barreiras]);
+      expect(repo.searchNfeConsult({ status: "ACTIVE" }).rows.map((row) => row.id)).not.toContain(other);
     } finally { db.close(); }
   });
 
